@@ -59,7 +59,8 @@ def plan(b, r):
         for _, u, v in parts[:1]:
             for i in f.names(f.have[u] | f.have[v]):
                 if i not in S.SOLID: carry[i].append(b.main[k] + 1)
-    carry = {i: l[::max(1, len(l) // 300)] for i, l in carry.items()}
+    for l in carry.values(): l.sort(key=lambda k: b.at[k - 1])                     # the oldest belts all, the rest thinned out
+    carry = {i: l[:80] + l[80::max(1, len(l) // 200)] for i, l in carry.items()}
     orders = []
     for k, st in enumerate(b.steps):
         e = [i + 1 for i in range(len(E)) if b.at[i] == k]; have = Counter(E[i - 1]["name"] for i in e)

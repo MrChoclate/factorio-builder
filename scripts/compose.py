@@ -39,15 +39,17 @@ def route_belts(b, nets, box, iters=60):
     K = len(nets); cap = 3 * 4000 * K; out, ln, bad = (ctypes.c_int * cap)(), (ctypes.c_int * K)(), (ctypes.c_int * 2)()
     r = _lib().route(w, h, bytes(block), bytes(under), own, K, (ctypes.c_int * len(flat))(*flat), iters, out, ln, cap, bad)
     if r: return dict(net=nets[bad[0]], left=r, at=(bad[1] % w + x0, bad[1] // w + y0))
+    b.net_of = {}                                             # entity number: the net it belongs to
     i = 0; tl = lambda v: (v % w + x0, v // w + y0)
     for k in range(K):
-        b.tag = nets[k][4]
+        b.tag = nets[k][4]; n0 = len(b.ents)
         for _ in range(ln[k]):
             t, d, u = out[i:i + 3]; i += 3; d = DIRS[d]
             if u < 0: b.add("transport-belt", *tl(t), d)
             else:
                 b.add("underground-belt", *tl(t), d, type="input"); b.add("underground-belt", *tl(u), d, type="output")
                 b.bsegs.append((d in (E, W), min(tl(t), tl(u)), max(tl(t), tl(u))))
+        for e in b.ents[n0:]: b.net_of[e["entity_number"]] = k
     return None
 
 
@@ -119,8 +121,11 @@ class Block:
 def compose(site, links, label="Goal-down base", margin=14, iters=80, pipe_order=None, wells=(), box=None, log=lambda *a: None):
     """site: {key: (Block, x, y, stage)}. Returns the blueprint with every piece tagged by stage."""
     b = BP(label, ["automation-science-pack", "chemical-science-pack"], ""); b.tag = 1
-    for k, (bl, x, y, st) in site.items(): b.tag = st; b.paste(bl.bp, x, y, k)
-    b.nets, b.ports, nets = {}, {}, []
+    own = {}
+    for k, (bl, x, y, st) in site.items(): b.tag = st; n0 = len(b.ents); b.paste(bl.bp, x, y, k); own.update({i: k for i in range(n0 + 1, len(b.ents) + 1)})
+    b.nets, b.ports, nets, b.net_users = {}, {}, [], []; b.part = own      # part: entity number: key of the block it belongs to
+    def mine(k): b.part.update({i: k for i in range(b_n[0] + 1, len(b.ents) + 1)}); b_n[0] = len(b.ents)
+    b_n = [len(b.ents)]
     users = defaultdict(list); feeds = defaultdict(list)
     for _, p, o, c, r, j in links: users[p, o].append((j, c, r)); feeds[c, j].append((p, o, r))
     start = {}; busy = set()                                    # tiles in front of inputs and outputs, which splitters must leave free
@@ -144,15 +149,16 @@ def compose(site, links, label="Goal-down base", margin=14, iters=80, pipe_order
             if len(feeds[c, j]) == 1 and len(feeds[us[-1][1], us[-1][0]]) > 1: b.ents[-1]["output_priority"] = "left" if up == (d in (E, N)) else "right"
             tx += dx; ty += dy; m = -1 if up else 1; start[p, o, c, j] = ((tx + sx * m, ty + sy * m), d)
             b.add("transport-belt", tx, ty, d); tx += dx; ty += dy
+        mine(p)
     for (c, j), fs in feeds.items():
         bl, x, y, st = site[c]; (tx, ty), d, _ = bl.ins[j]; tx += x; ty += y; goals = [((tx, ty), d)]
         if len(fs) == 2:                                         # two sources meet in a splitter in front of the input
             b.tag = st; dx, dy = VEC[d]
             if d in (E, W): b.add("transport-belt", tx, ty, d); b.splitter(tx - dx, ty, d); goals = [((tx - 2 * dx, ty), d), ((tx - 2 * dx, ty + 1), d)]
             else: b.add("transport-belt", tx, ty, d); b.splitter(tx, ty - dy, d); goals = [((tx, ty - 2 * dy), d), ((tx + 1, ty - 2 * dy), d)]
-            fs = sorted(fs, key=lambda f: start[f[0], f[1], c, j][0][1])
+            mine(c); fs = sorted(fs, key=lambda f: start[f[0], f[1], c, j][0][1])
         for (p, o, r), (g, gd) in zip(fs, goals):
-            s, sd = start[p, o, c, j]; nets.append((s, sd, g, gd, max(st, site[p][3])))
+            s, sd = start[p, o, c, j]; b.net_users.append((p, c)); nets.append((s, sd, g, gd, max(st, site[p][3], 0 if p.startswith("burner") else getattr(bl, "start", {}).get(j, 0))))
     xs, ys = [t[0] for t in b.tile], [t[1] for t in b.tile]
     box = box or (min(xs), min(ys), max(xs) + margin, max(ys) + margin)
     # pipes first; belts pass under them. Tiles in front of belt ends stay free.
@@ -188,6 +194,7 @@ def compose(site, links, label="Goal-down base", margin=14, iters=80, pipe_order
     return b
 
 
-def power(b, stages):
-    for k in range(1, stages + 1): b.tag = k; b.link(only=lambda e: e["_s"] <= k)
+def power(b, stages, small=0):
+    """small: up to this stage only small poles, because medium ones need steel and a technology."""
+    for k in range(1, stages + 1): b.tag = k; b.link(*["small-electric-pole"] * (k <= small), only=lambda e: e["_s"] <= k)
     b.tag = None; b.powered = True

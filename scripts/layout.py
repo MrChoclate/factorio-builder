@@ -39,6 +39,8 @@ def put(cols, gaps, corr):
 
 WALK = 1.5          # belt tiles that cost as much time as one tile further from the mall, per trip
 
+EARLY = 5           # belts of the first stage cost this much more, because little makes them yet
+
 
 def kinds(b):
     """{(machine, recipe): (count, sum of x, sum of y)} of a block."""
@@ -59,7 +61,7 @@ def cost(site, links):
     L = 0.0; load = defaultdict(int)
     for _, p, o, c, r, j in links:
         (pb, px, py, _), (cb, cx, cy, _) = site[p], site[c]; a, z = pb.outs[o][0], cb.ins[j][0]
-        dx, dy = cx + z[0] - px - a[0], abs(cy + z[1] - py - a[1]); L += dy + (dx if dx >= 0 else -dx + 30)      # going back west means a loop around both blocks
+        early = 1 + EARLY / max(site[p][3], site[c][3]) ** 2; dx, dy = cx + z[0] - px - a[0], abs(cy + z[1] - py - a[1]); L += early * ( dy + (dx if dx >= 0 else -dx + 30))      # going back west means a loop around both blocks
     mx, my = next(((x + 40, y + 5) for k, (b, x, y, _) in site.items() if k == "mall"), (0, 0))
     seen = defaultdict(lambda: [0, 0, 0])                          # machines of one kind that a stage adds: the player goes there from the mall in a few trips
     for b, x, y, st in site.values():
