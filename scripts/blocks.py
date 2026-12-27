@@ -105,20 +105,20 @@ def bootstrap(n=10):
             b.ins(x, y0 + 4, N); b.ins(x, y0 + 6, S); b.drills += [(ore, (x + 1, y0 + 2)), (ore, (x, y0 + 8))]
         b.belt((x0, y0 + 5), (end, y0 + 5)); b.poles += [(x0 + 4 * k + 1, y0 + 4) for k in range((n + 1) // 2)]
     b.poles = [(-1, y) for y in range(4, 29, 6)]; X = 2 * n; end = X + 15
-    smelt(0, 0, n, "iron-plate", ((2, 1), (5, 3), (n, 5)), end); smelt(0, 12, n, "iron-plate", ((n, 9),), end); smelt(0, 24, 4, "copper-plate", ((1, 2), (4, 6)), end)
+    smelt(0, 0, n, "iron-plate", ((2, 1), (5, 4), (n, 6)), end); smelt(0, 12, n, "iron-plate", ((n, 9),), end); smelt(0, 24, 4, "copper-plate", ((1, 2), (4, 7)), end)
     for y, m, i, o in ((2, 4, N, 0), (8, 6, S, 10)):             # gears go straight into the belt assembler, belts into a chest
         for x in (X + 1, ):
             b.machine(A1, x + 1, y, "iron-gear-wheel"); b.machine(A1, x + 5, y, "transport-belt"); b.ins(x + 3, y, W); b.ins(x + 1, m, i); b.ins(x + 5, m, i)
             b.ins(x + 7, y, W); b.add("iron-chest", x + 8, y)
         b.poles += [(X + 4, m), (X + 8, m)]
-    for i, r in enumerate(("iron-gear-wheel", "copper-cable", "electronic-circuit", "inserter")): at(7, b.machine(A1, X + 2 + 3 * i, 13, r))      # fed by hand
-    at(7, b.machine(A1, X + 13, 9, "assembling-machine-1"))
+    for i, r in enumerate(("iron-gear-wheel", "copper-cable", "electronic-circuit", "inserter")): at(5, b.machine(A1, X + 2 + 3 * i, 13, r))      # fed by hand
+    at(5, b.machine(A1, X + 13, 9, "assembling-machine-1"))
     b.poles += [(X + 4, 15), (X + 10, 15), (X + 13, 11)]
     for i in range(3):
-        x = X + 2 + 5 * i; at(4, b.add("lab", x, 20)); at(8, b.machine(A1, x, 24, "automation-science-pack")); at(8, b.ins(x, 22, S)); b.poles += [(x + 1, 22)]
+        x = X + 2 + 5 * i; at(3 if not i else 8, b.add("lab", x, 20)); at(8, b.machine(A1, x, 24, "automation-science-pack")); at(8, b.ins(x, 22, S)); b.poles += [(x + 1, 22)]
     for i in range(4):                                          # stone drops onto its belt
         x = 11 + 2 * i
-        for e, t in ((b.add(D, x, 31, S), (x + 1, 33)), (b.add(D, x, 34), (x, 33))): at(6, e); b.drills.append(("stone", t))
+        for e, t in ((b.add(D, x, 31, S), (x + 1, 33)), (b.add(D, x, 34), (x, 33))): at(7, e); b.drills.append(("stone", t))
     b.belt((11, 33), (end, 33))
     b.poles = [p for p in dict.fromkeys(b.poles) if p not in b.tile]; b.power("small-electric-pole")
     out = lambda y, item, r: ((end + 1, y), E, {item: r})

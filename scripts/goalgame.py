@@ -1,10 +1,12 @@
 """Goal-down optimiser, last step: paste a generated base stage by stage in a headless Factorio, with ring, landing pad and mall.
-Usage: goalgame.py <factorio dir> <base.pkl> <minutes of stage 1> <2> <3> <4>          (0: go on to the next stage at once)
+Usage: goalgame.py <factorio dir> <base.pkl> <minutes of stage 1> <2> ...          (0: go on to the next stage at once; the ring and the wall come last)
 Every stage must only add pieces; the report shows what each ten minutes made and what the chests of the mall hold."""
 import json, os, pickle, re, shutil, subprocess, sys, tempfile, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import goalbase as G, test_base as T
 from bplib import encode
+
+PACKS = {1: 1, 2: 2, 3: 2, 4: 3, 5: 4, 6: 4, 7: 5, 8: 6, 9: 6, 10: 7}      # colours that a stage has
 
 
 def ports(b, stages):
@@ -12,17 +14,18 @@ def ports(b, stages):
     out = []
     starts = {(x, y): j for j, l in G.inputs(b).items() for x, y in l}
     outer = {t: o for j, l in G.inputs(b).items() for t, o in zip(l, b.outer[j])}
-    for k in (1, G.RING, G.WALL, 2, 3, 4):
-        s = stages[{G.RING: 4, G.WALL: 5}.get(k, k - 1)]
-        n = 1 if k >= G.RING else k; have = {(t, e["_s"]) for t, e in b.tile.items() if t in starts}
-        belts = [[j, *(outer[t] if out else t)] for t, j in starts.items() if any(u == t and st <= n for u, st in have)]
-        out.append(dict(id=str(k), string=encode(s.obj()), belts=belts, sinks=[], fluids=[[f, *t] for f, t in b.outer_pipes.items()] if 2 <= k <= 4 else [], packs=T.PACKS[:{1: 2, 2: 4, 3: 5, 4: 7}[n]]))
+    last = len(stages) - 2
+    for k in (*range(1, last + 1), G.RING, G.WALL):
+        s = stages[{G.RING: last, G.WALL: last + 1}.get(k, k - 1)]
+        n = min(k, last); have = {(t, e["_s"]) for t, e in b.tile.items() if t in starts}
+        belts = [[j, *(outer[t] if k >= G.RING else t)] for t, j in starts.items() if any(u == t and st <= n for u, st in have)]
+        out.append(dict(id=str(k), string=encode(s.obj()), belts=belts, sinks=[], fluids=[[f, *t] for f, t in b.outer_pipes.items()] if n > 3 else [], packs=T.PACKS[:PACKS[n]]))
     return out
 
 
 def run(game, b, minutes, echo=True):
     game = os.path.abspath(game); st = ports(b, G.finish(b))
-    for s, m in zip(st, (0, 0, *minutes)): s["minutes"] = m
+    for s, m in zip(st, (*minutes, 1, 1)): s["minutes"] = m
     c = dict(stages=st, dx=-b.origin[0], dy=-b.origin[1], watch=T.WATCH, stocked=False, probe=[])
     d = tempfile.mkdtemp(prefix="factorio-goal-"); mod = d + "/mods/basetest"; os.makedirs(mod)
     json.dump({"name": "basetest", "version": "0.0.1", "title": "t", "author": "t", "factorio_version": "2.1", "dependencies": ["base", "space-age"]}, open(mod + "/info.json", "w"))
@@ -34,7 +37,7 @@ def run(game, b, minutes, echo=True):
             seen.append(re.sub(r".*RESULT ", "", l.rstrip()))
             if echo: print(seen[-1], flush=True)
     for l in subprocess.run(exe + ["--create", d + "/t.zip"], capture_output=True, text=True).stdout.splitlines(): take(l)
-    p = subprocess.Popen(exe + ["--benchmark", d + "/t.zip", "--benchmark-ticks", str(sum(minutes) * 3600 + 10)], stdout=subprocess.PIPE, text=True)
+    p = subprocess.Popen(exe + ["--benchmark", d + "/t.zip", "--benchmark-ticks", str((sum(minutes) + 2) * 3600 + 10)], stdout=subprocess.PIPE, text=True)
     for l in p.stdout: take(l)
     shutil.rmtree(d); return seen
 

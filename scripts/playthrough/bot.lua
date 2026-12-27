@@ -430,7 +430,7 @@ local function flow_in()                               -- every 4 ticks: ore, po
   for _, x in pairs(S.dr) do
     x[5] = math.min(x[5] + x[1]*4/60, 3)
     if x[5] >= 1 then
-      local e = x[6]; if not (e and e.valid) then e = s.find_entities_filtered{position={x[3]+0.5, x[4]+0.5}, radius=0.4, type={"transport-belt","furnace"}}[1]; x[6] = e end
+      local e = x[6]; if not (e and e.valid) then e = s.find_entities_filtered{position={x[3]+0.5, x[4]+0.5}, type={"transport-belt","furnace"}}[1]; x[6] = e end
       if e then
         local ok
         if e.type == "furnace" then ok = e.get_item_count(x[2]) < 10 and e.insert{name=x[2], count=1} > 0

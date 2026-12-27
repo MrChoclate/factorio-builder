@@ -10,7 +10,8 @@ import goalbase as G
 from base import STACK
 from bplib import BP, encode
 
-BOOT = {1: "iron", 2: "copper", 3: "more iron", 3.5: "power", 4: "labs", 5: "all iron", 6: "copper and stone", 7: "assemblers", 8: "red science", 9: "second iron belt"}
+BOOT = {1: "iron", 2: "copper", 3: "power and one lab", 4: "more iron", 5: "assemblers", 6: "all iron", 7: "copper and stone", 8: "red science", 9: "second iron belt"}
+LOOSE = {1: {"coal": 2, "stone": 2}, 4: {"coal": 2, "stone": 2}, 6: {"coal": 2, "stone": 2}, 9: {"coal": 4}}      # burner drills that stand anywhere: fuel, and stone for the first furnaces
 PER_DRILL = 30                                                  # ore a minute of an electric drill
 BASIC = {"advanced-oil-processing": "basic-oil-processing"}
 
@@ -51,7 +52,7 @@ def cut(b, cap=2500, ring=False):
             l = g[k]
             if k == "boot":                                      # its own small steps, because each pair of drill and furnace pays for the next
                 n0 = min(n for n, q in b.part.items() if q == "boot") - 1; step = b.site["boot"][0].bp.order; by_step = defaultdict(list)
-                for e in l: by_step[step.get(e["entity_number"] - n0, 3.5 if "pole" in e["name"] else 10)].append(e)
+                for e in l: by_step[step.get(e["entity_number"] - n0, 3 if "pole" in e["name"] else 10)].append(e)
                 parts += [(f"bootstrap {i + 1}: {BOOT.get(q, 'belts and belt makers')}", by_step[q], True, q) for i, q in enumerate(sorted(by_step))]
             else: parts.append((k, l, False, 0 if k == "power" and s > 1 else 11))
         if s == 1: parts.sort(key=lambda p: p[3])
@@ -88,24 +89,26 @@ def document(b, cap=2500, silo=12):
         drills = [e for e in l if e["name"] == "burner-mining-drill"]; keep = [e for e in l if e["name"] != "burner-mining-drill"]
         p.ents = [{**{a: v for a, v in e.items() if a != "_s"}, "entity_number": i + 1} for i, e in enumerate(keep)]
         num = {e["entity_number"]: i + 1 for i, e in enumerate(keep)}; p.wires = [[num[a], c, num[z], d] for a, c, z, d in b.wires if a in num and z in num]
-        name = names if isinstance(names, str) else ", ".join(names); st = dict(id=f"{n + 1:02}", name=name, stage=min(s, 90), blueprint=encode(p.obj()), pieces=len(l)); out = defaultdict(Counter)
+        name = names if isinstance(names, str) else ", ".join(names); st = dict(id=f"{n + 1:02}", name=name, stage=min(s, 90), blueprint=encode(p.obj()), pieces=len(l)); out = defaultdict(Counter); extra = Counter()
         if drills:
             boxes = {(e["position"]["x"], e["position"]["y"]) for e in drills}; st["burner"] = Counter(); st["drills"] = []
             for k, w in where.items():
                 for ore, x, y in w:
                     if any(abs(x + .5 - q[0]) <= 1 and abs(y + .5 - q[1]) < 2 for q in boxes): st["burner"][ore] += 1; st["drills"].append(["burner-mining-drill", ore, x - ox, y - oy])
-        if hand: st["hand_fed"] = True
+        if hand:
+            st["hand_fed"] = True
+            for ore, c in LOOSE.get(n + 1, {}).items(): st.setdefault("burner", Counter())[ore] += c; extra["burner-mining-drill"] += c
         if s <= last:
             for (k, ore), r in need[s].items():                   # drills come with the step that brings their belt, or with the first of a later stage that needs more
                 c = math.ceil(r / PER_DRILL)
                 if s > 1 and c > pulled[k, ore] and (b.site[k][3] < s or any(q == k for q in (names if not isinstance(names, str) else [names]))):
                     out["electric-mining-drill"][ore] += c - pulled[k, ore]; pulled[k, ore] = c
         kw += p.kw() + 90 * sum(out["electric-mining-drill"].values()); e2 = math.ceil(kw / 900) if any(p.ents) else 0
-        if e2 > engines and names != [] and not (hand and n < 3): out["steam-engine"] = e2 - engines; out["boiler"] = math.ceil(e2 / 2) - math.ceil(engines / 2); engines = e2
+        if e2 > engines and names != [] and not (hand and n < 4): out["steam-engine"] = e2 - engines; out["boiler"] = math.ceil(e2 / 2) - math.ceil(engines / 2); engines = e2
         ref = sum(e["name"] == "oil-refinery" for e in l)
         if ref: out["pumpjack"] = 2 * ref
         if out: st["outside"] = {k: dict(v) if isinstance(v, Counter) else v for k, v in out.items() if v}
-        m = Counter(e["name"] for e in l); d = sum(out["electric-mining-drill"].values()) if "electric-mining-drill" in out else 0
+        m = Counter(e["name"] for e in l) + extra; d = sum(out["electric-mining-drill"].values()) if "electric-mining-drill" in out else 0
         for k, v in out.items(): m[k] += sum(v.values()) if isinstance(v, Counter) else v
         if d: m["small-electric-pole"] += math.ceil(d / 2); m["transport-belt"] += 2 * d
         if engines and "offshore-pump" not in at and out.get("boiler"): m["offshore-pump"] += 1; at["offshore-pump"] = 1
