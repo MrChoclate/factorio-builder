@@ -90,27 +90,39 @@ def smelter_block(item, n=24, furnace="stone-furnace", west=False):
     return bl
 
 
-def burner(item, n):
-    """Bootstrap: burner drills that drop ore straight into stone furnaces, or stone onto the belt; n columns with two drills each.
-    Drills and furnaces are fuelled by hand. b.drills: [(ore, tile the ore drops on)]."""
-    b = BP("Burner " + item, ["burner-mining-drill"]); b.belt((0, 5), (2 * n, 5)); b.drills = []; direct = item == "stone"; D = "burner-mining-drill"
-    for i in range(n):
-        x = 2 * i
-        if direct: b.add(D, x, 3, S); b.add(D, x, 6); drop = ((x + 1, 5), (x, 5))
-        else: b.add(D, x, 0, S); b.add("stone-furnace", x, 2); b.ins(x, 4, N); b.ins(x, 6, S); b.add("stone-furnace", x, 7); b.add(D, x, 9); drop = ((x + 1, 2), (x, 8))
-        b.drills += [(item.replace("plate", "ore"), t) for t in drop]
-    if not direct:
-        b.poles = [(4 * k + 1, 4) for k in range((n + 1) // 2)]; b.power("small-electric-pole")
-    return Block("burner " + item, b, {}, {"out": ((2 * n + 1, 5), E, {item: 30 * n * (1 if direct else 1)})})
-
-
-def first_science(n=4):
-    """Bootstrap: labs that are fed by hand, each beside an assembler that makes red science for it."""
-    b = BP("First labs", ["lab"])
-    for i in range(n):
-        y = 3 * i; b.add("lab", 1, y + 1); b.ins(3, y + 1, E); b.machine(A1, 5, y + 1, "automation-science-pack")
-    b.poles = [(3, 3 * i) for i in range(n)]; b.power("small-electric-pole")
-    return Block("first science", b)
+def bootstrap(n=10):
+    """The first base, small enough to reach everything with a few steps: burner drills that drop ore straight into stone furnaces,
+    assemblers for the first parts, labs with red science, and belt makers. Fuel comes by hand; later its belts feed the mall.
+    b.drills: [(ore, tile the ore drops on)]; b.order: {entity number: building step}."""
+    b = BP("Bootstrap", ["burner-mining-drill"]); b.drills = []; b.order = {}; D = "burner-mining-drill"
+    def at(k, e): b.order[e["entity_number"]] = k
+    def smelt(x0, y0, n, item, steps, end):
+        """n columns of two furnaces around one belt."""
+        ore = item.replace("plate", "ore")
+        for i in range(n):
+            x = x0 + 2 * i; k = next(s for m, s in steps if i < m)
+            for e in (b.add(D, x, y0, S), b.add("stone-furnace", x, y0 + 2), b.add("stone-furnace", x, y0 + 7), b.add(D, x, y0 + 9)): at(k, e)
+            b.ins(x, y0 + 4, N); b.ins(x, y0 + 6, S); b.drills += [(ore, (x + 1, y0 + 2)), (ore, (x, y0 + 8))]
+        b.belt((x0, y0 + 5), (end, y0 + 5)); b.poles += [(x0 + 4 * k + 1, y0 + 4) for k in range((n + 1) // 2)]
+    b.poles = [(-1, y) for y in range(4, 29, 6)]; X = 2 * n; end = X + 15
+    smelt(0, 0, n, "iron-plate", ((2, 1), (5, 4), (n, 6)), end); smelt(0, 12, n, "iron-plate", ((n, 9),), end); smelt(0, 24, 4, "copper-plate", ((1, 2), (4, 7)), end)
+    for y, m, i, o in ((2, 4, N, 0), (8, 6, S, 10)):             # gears go straight into the belt assembler, belts into a chest
+        for x in (X + 1, ):
+            b.machine(A1, x + 1, y, "iron-gear-wheel"); b.machine(A1, x + 5, y, "transport-belt"); b.ins(x + 3, y, W); b.ins(x + 1, m, i); b.ins(x + 5, m, i)
+            b.ins(x + 7, y, W); b.add("iron-chest", x + 8, y)
+        b.poles += [(X + 4, m), (X + 8, m)]
+    for i, r in enumerate(("iron-gear-wheel", "copper-cable", "electronic-circuit", "inserter")): at(5, b.machine(A1, X + 2 + 3 * i, 13, r))      # fed by hand
+    at(5, b.machine(A1, X + 13, 9, "assembling-machine-1"))
+    b.poles += [(X + 4, 15), (X + 10, 15), (X + 13, 11)]
+    for i in range(3):
+        x = X + 2 + 5 * i; at(3 if not i else 8, b.add("lab", x, 20)); at(8, b.machine(A1, x, 24, "automation-science-pack")); at(8, b.ins(x, 22, S)); b.poles += [(x + 1, 22)]
+    for i in range(4):                                          # stone drops onto its belt
+        x = 11 + 2 * i
+        for e, t in ((b.add(D, x, 31, S), (x + 1, 33)), (b.add(D, x, 34), (x, 33))): at(7, e); b.drills.append(("stone", t))
+    b.belt((11, 33), (end, 33))
+    b.poles = [p for p in dict.fromkeys(b.poles) if p not in b.tile]; b.power("small-electric-pole")
+    out = lambda y, item, r: ((end + 1, y), E, {item: r})
+    return Block("bootstrap", b, {}, {"gear iron": out(5, "iron-plate", 60 * n // 2), "iron": out(17, "iron-plate", 60 * n // 2), "copper": out(29, "copper-plate", 120), "stone": out(33, "stone", 120)})
 
 
 def hub(item, k, rate):

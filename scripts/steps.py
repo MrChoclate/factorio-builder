@@ -124,7 +124,7 @@ class Base:
                 if t is None: return (math.inf, 0.0)
                 if t[0] > best[0] or t[0] == best[0] and t[1] > best[1]: best = t if t[0] >= own else best
             return best
-        for i in sorted(f.items, key=depth):
+        for i in sorted(f.items, key=lambda i: (depth(i), S.OIL.index(i) if i in S.OIL else 0)):
             bit = f.b(i); best = {}; heap = []
             def push(v, t, d):
                 if node[v] > t: t, d = node[v], 0.0

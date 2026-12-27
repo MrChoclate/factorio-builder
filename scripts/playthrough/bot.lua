@@ -67,11 +67,11 @@ end
 -- what is in the machines and chests, looked at every two seconds
 local function stock()
   local t = {}
-  local function note(i, n, x, y, inv) local l = t[i]; if not l then l = {n=0}; t[i] = l end; l.n = l.n + n; l[#l+1] = {n=n, x=x, y=y, inv=inv} end
+  local function note(i, n, x, y, inv, hand) local l = t[i]; if not l then l = {n=0}; t[i] = l end; l.n = l.n + n; l[#l+1] = {n=n, x=x, y=y, inv=inv, hand=hand} end
   for _, m in pairs(S.mach) do
     if m.t ~= "lab" then
       local o = m.e.get_output_inventory()
-      if not o.is_empty() then for _, c in pairs(o.get_contents()) do note(c.name, c.count, m.x, m.y, o) end end
+      if not o.is_empty() then for _, c in pairs(o.get_contents()) do note(c.name, c.count, m.x, m.y, o, m.h) end end
     end
   end
   for _, e in pairs(S.chests) do
@@ -384,7 +384,7 @@ local function act()
   local only = place and hungry; if only then S.turn = (S.streak or 0) < 8 and true or false; S.streak = S.turn and (S.streak or 0) + 1 or 0 end
   local best, bc
   local cum = 0; for _, j in ipairs(ores) do if S.hand < cum + math.min(j.n, 20) then j.skip = true end; cum = cum + j.n end   -- first things first while ore is scarce
-  for _, j in ipairs(jobs) do if not j.skip and not (j.direct and (j.what == 'take' or j.what == 'belt')) and (not only or j.res or j.what == 'ore') and (S.bad[j.key] or 0) < game.tick then local c = (j.x and math.max(0, dist(j.x, j.y) - REACH)/7 or 0) + (j.h and 8/math.min(j.h.n, 8) - 1 or 0) + j.pri*0.3 + j.rank*0.1; if not bc or c < bc then best, bc = j, c end end end
+  for _, j in ipairs(jobs) do if not j.skip and not (j.direct and (j.what == 'take' and not j.h.hand or j.what == 'belt')) and (not only or j.res or j.what == 'ore') and (S.bad[j.key] or 0) < game.tick then local c = (j.x and math.max(0, dist(j.x, j.y) - REACH)/7 or 0) + (j.h and 8/math.min(j.h.n, 8) - 1 or 0) + j.pri*0.3 + j.rank*0.1; if not bc or c < bc then best, bc = j, c end end end
   if not best then S.idle2 = (S.idle2 or 0) + 0.5; spend(0.5, "waiting"); return end
   S.idle2 = math.max(0, (S.idle2 or 0) - 5)
   if best.x then walk(best.x, best.y) end; S.dirty = true; local moved = best.what == "ore" and 1 or 0      -- ore: infinite and everywhere, so it is at hand
@@ -431,7 +431,7 @@ local function flow_in()                               -- every 4 ticks: ore, po
   for _, x in pairs(S.dr) do
     x[5] = math.min(x[5] + x[1]*4/60, 3)
     if x[5] >= 1 then
-      local e = x[6]; if not (e and e.valid) then e = s.find_entities_filtered{area={{x[3]+0.3, x[4]+0.3}, {x[3]+0.7, x[4]+0.7}}, type={"transport-belt","furnace"}}[1]; x[6] = e end
+      local e = x[6]; if not (e and e.valid) then e = s.find_entities_filtered{position={x[3]+0.5, x[4]+0.5}, type={"transport-belt","furnace"}}[1]; x[6] = e end
       if e then
         local ok
         if e.type == "furnace" then ok = e.get_item_count(x[2]) < 10 and e.insert{name=x[2], count=1} > 0

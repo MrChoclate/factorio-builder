@@ -1,16 +1,16 @@
-"""Goal-down optimiser, step 5: try many layouts of the whole base, with the real score. Bounded by the number of layouts, repeatable.
+"""Goal-down optimiser, step 5: try many layouts of the whole base, with the score of its building steps. Bounded by the number of layouts, repeatable.
 First --n fresh layouts, then --rounds rounds that change the best eight a little.
 Usage: goalsearch.py OUT_FOLDER [--first 0] [--n 64] [--rounds 0] [--jobs 4]"""
 import json, os, pickle, random, sys, time
 from multiprocessing import Pool
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import goalbase as G, score as S
+import goalbase as G, goalsteps, score as S, steps
 from goalbase import encode
 
 
 def settings(seed):
     rnd = random.Random(seed)
-    return dict(seed=seed, steps=rnd.choice((6000, 15000)), cols=rnd.choice((2, 3, 4)), gap=rnd.choice((4, 5, 6, 7)), corr=rnd.choice((12, 14, 16, 18)), late=99, walk=rnd.choice((.7, 1, 1.5, 2)))
+    return dict(seed=seed, steps=rnd.choice((4000, 8000)), cols=rnd.choice((2, 3, 4)), gap=rnd.choice((4, 5, 6, 7)), corr=rnd.choice((12, 14, 16, 18)), late=99, walk=rnd.choice((.7, 1, 1.5, 2)))
 
 
 def change(seed, row):
@@ -27,9 +27,9 @@ def run(s):
         b = G.build_base(LIB, log=lambda *a: None, **s); row.update(cost=round(b.cost), columns=b.columns)
         if b.bad: row["why"] = "belts: " + str(b.bad)[:80]
         else:
-            st = G.finish(b); r, _ = G.rate_base(GAME, b, st); row.update(score=r["score"], pieces=len(st[-1].ents), faults=len(r["connections"]))
-            if r["score"] < float("inf"): pickle.dump(b, open(os.path.join(OUT, f"{seed}.pkl"), "wb")); [open(os.path.join(OUT, f"{seed}-{i + 1}.txt"), "w").write(encode(x.obj()) + "\n") for i, x in enumerate(st)]
-            else: row["score"], row["why"] = None, "not at 60: " + str(r["connections"])[:300]
+            r = steps.run(steps.Base(GAME, goalsteps.document(b))); row.update(score=r["score"] if not r["stuck"] else None, silo=r["silo"], why=r["stuck"], pieces=len(b.ents), spent={k: round(v / 60) for k, v in r["spent"].items()})
+            if not r["stuck"] and r["score"] < float("inf"): pickle.dump(b, open(os.path.join(OUT, f"{seed}.pkl"), "wb"))
+            else: row["score"], row["why"] = None, row["why"] or "not at 60: " + str(r["missing"])[:300]
     except Exception as e: row["why"] = repr(e)[:120]
     row["seconds"] = round(time.time() - t, 1); return row
 

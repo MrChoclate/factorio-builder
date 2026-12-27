@@ -158,7 +158,7 @@ def compose(site, links, label="Goal-down base", margin=14, iters=80, pipe_order
             else: b.add("transport-belt", tx, ty, d); b.splitter(tx, ty - dy, d); goals = [((tx, ty - 2 * dy), d), ((tx + 1, ty - 2 * dy), d)]
             mine(c); fs = sorted(fs, key=lambda f: start[f[0], f[1], c, j][0][1])
         for (p, o, r), (g, gd) in zip(fs, goals):
-            s, sd = start[p, o, c, j]; b.net_users.append((p, c)); nets.append((s, sd, g, gd, max(st, site[p][3], 0 if p.startswith("burner") else getattr(bl, "start", {}).get(j, 0))))
+            s, sd = start[p, o, c, j]; b.net_users.append((p, c)); nets.append((s, sd, g, gd, max(st, site[p][3], 0 if p == "boot" else getattr(bl, "start", {}).get(j, 0))))
     xs, ys = [t[0] for t in b.tile], [t[1] for t in b.tile]
     box = box or (min(xs), min(ys), max(xs) + margin, max(ys) + margin)
     # pipes first; belts pass under them. Tiles in front of belt ends stay free.

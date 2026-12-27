@@ -22,7 +22,6 @@ STEPS = [("bootstrap and mall", {"mall": "mall"}),
          ("yellow science", {"pl2": "plastic", "battery": "battery", "lds1": "lds", "lds2": "lds", "pu1": "processing", "pu2": "processing", "frames": "frames", "yellow": "yellow"})]
 STAGES = {i + 1: name for i, (name, _) in enumerate(STEPS)}
 BLOCKS = {k: (n, i + 1) for i, (_, d) in enumerate(STEPS) for k, n in d.items()}
-BURNERS = 10           # columns of two burner drills for each of the two iron belts of the mall
 FULL_MALL = 3          # stage that adds the machines of the mall that need steel or bricks, or that no earlier stage uses
 CORE = {"transport-belt", "underground-belt", "splitter", "inserter", "long-handed-inserter", "assembling-machine-1", "electric-mining-drill", "steam-engine", "boiler", "offshore-pump",
         "stone-furnace", "lab", "iron-chest", "small-electric-pole", "copper-cable", "electronic-circuit", "iron-gear-wheel", "pipe"}
@@ -96,9 +95,9 @@ def plan(lib, blocks=BLOCKS, late=99, start=None):
         links += [("steel-plate", out, "out", c, r, j) for _, r, (c, j) in us]
     steel.sort(key=lambda q: (q[2], q[0]))
     # bootstrap: burner drills and furnaces beside the mall feed it until the real smelters stand
-    for j, item, n in (("iron-plate", "iron-plate", BURNERS), ("iron-plate#gears", "iron-plate", BURNERS), ("copper-plate", "copper-plate", 4), ("stone", "stone", 4)):
-        k = f"burner {j}"; B[k] = (burner(item, n), 1); links.append((item, k, "out", "mall", 30 * n, j))
-    B["first science"] = (first_science(), 1)
+    B["boot"] = (bootstrap(), 1)
+    for j, item, o in (("iron-plate", "iron-plate", "iron"), ("iron-plate#gears", "iron-plate", "gear iron"), ("copper-plate", "copper-plate", "copper"), ("stone", "stone", "stone")):
+        links.append((item, "boot", o, "mall", next(iter(B["boot"][0].outs[o][2].values())), j))
     # plates and bricks: columns made to measure; a full belt keeps 5 % free, because machines at full speed ask for a bit more than the plan
     for item, y in MADE.items():
         size = lambda rate, st=0: 6 * math.ceil(min(900 * y, 1.05 * rate) / (37.5 * 6 * y * (2 if "steel" in furnace(item, st) else 1)) - .01)
@@ -161,8 +160,8 @@ def build_base(lib, seed=0, steps=3000, cols=3, gap=7, corr=18, log=print, block
     t = time.time(); B, links, wall, steel = plan(lib, blocks, late); wall.sort(key=lambda w: w[2])
     one = lambda k: Item([(k, B[k][0], 0, 0, B[k][1])])
     S = stack(steel); head = S.parts[-1]; B[head[0]] = (head[1], head[4])
-    done = {w[0] for w in wall} | {s[0] for s in steel} | {"labs", "ring", head[0]}
-    items = [S] + [one(k) for k in B if k not in done] + [Item([("labs", lib["labs"], 0, 0, blocks["labs"][1]), ("labs+", lib["labs+"], 15, 0, blocks["blue"][1]), ("pad", lib["pad"], 0, 0, blocks["silo"][1])])]
+    done = {w[0] for w in wall} | {s[0] for s in steel} | {"labs", "ring", "mall", "boot", head[0]}
+    items = [S] + [one(k) for k in B if k not in done] + [Item([("mall", B["mall"][0], 0, 0, 1), ("boot", B["boot"][0], -72, -14, 1)]), Item([("labs", lib["labs"], 0, 0, blocks["labs"][1]), ("labs+", lib["labs+"], 15, 0, blocks["blue"][1]), ("pad", lib["pad"], 0, 0, blocks["silo"][1])])]
     raws = []
     for j in ("coal", "stone", "iron-ore"):
         w = [(max(st, getattr(b, "start", {}).get(i, 0)), r, (k, i)) for k, (b, st) in B.items() for i, (_, _, r) in b.ins.items() if i == j]
