@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Goal-down optimiser: cut a finished base into small building steps with the materials of each, for steps.py and the scripted player.
-Usage: goalsteps.py base.pkl steps.json [--cap 900]
+Usage: goalsteps.py base.pkl steps.json [--cap 2500]
 Inside a stage producers come before consumers, so that a step works as soon as it stands. The bootstrap comes first: burner drills and
 furnaces, then the assemblers of the mall that make parts for all the others, fed by hand until their belts arrive."""
 import json, math, os, pickle, sys
@@ -38,7 +38,7 @@ def order(b, keys, s):
 def stacks(c): return sum(math.ceil(n / STACK.get(k, 100 if "belt" in k or "wall" in k or "pipe" in k else 50)) for k, n in c.items())
 
 
-def cut(b, cap=900, ring=False):
+def cut(b, cap=2500, ring=False):
     """[(stage, name, entities, hand fed)]"""
     by = defaultdict(lambda: defaultdict(list)); out = []
     for e in b.ents: by[e["_s"]][group(b, e)].append(e)
@@ -85,7 +85,8 @@ def ores(b, s):
     return out
 
 
-def document(b, cap=900):
+def document(b, cap=2500, silo=12):
+    """silo: steps that the silo waits, because its processing units take long to make."""
     G.finish(b); last = max(e["_s"] for e in b.ents if e["_s"] < G.RING); at = {}; done = Counter(); steps = []; kw = 0; engines = 0; tier = 0
     ox, oy = b.origin; where = defaultdict(list)
     for k, (bl, x, y, _) in b.site.items():
@@ -121,6 +122,9 @@ def document(b, cap=900):
         st["materials"] = dict(m); st["stacks"] = stacks(m)
         if any(e.get("recipe") in BASIC for e in l): st["recipe_first"] = BASIC
         steps.append(st)
+    i = next((i for i, x in enumerate(steps) if "silo" in x["name"].split(", ")), None)
+    if i is not None: steps.insert(min(len(steps) - 1, i + silo), steps.pop(i))
+    for i, x in enumerate(steps): x["id"] = f"{i + 1:02}"
     supply = [[j, x - ox, y - oy] for (x, y, lane), j in G.supplied(b).items() if lane]
     for k, (bl, x, y, _) in b.site.items():
         if k.startswith("burner "): supply.append([next(iter(bl.outs["out"][2])), x - ox, y + 5 - oy])
@@ -128,6 +132,6 @@ def document(b, cap=900):
 
 
 if __name__ == "__main__":
-    b = pickle.load(open(sys.argv[1], "rb")); doc = document(b, int(sys.argv[sys.argv.index("--cap") + 1]) if "--cap" in sys.argv else 900)
+    b = pickle.load(open(sys.argv[1], "rb")); doc = document(b, int(sys.argv[sys.argv.index("--cap") + 1]) if "--cap" in sys.argv else 2500)
     json.dump(doc, open(sys.argv[2], "w"))
     for s in doc["steps"]: print(s["id"], s["stage"], s["pieces"], s["stacks"], "hand" if s.get("hand_fed") else "", s["name"][:80], s.get("outside", ""), dict(s.get("burner", {})))
