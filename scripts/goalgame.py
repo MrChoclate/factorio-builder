@@ -12,17 +12,17 @@ def ports(b, stages):
     out = []
     starts = {(x, y): j for j, l in G.inputs(b).items() for x, y in l}
     outer = {t: o for j, l in G.inputs(b).items() for t, o in zip(l, b.outer[j])}
-    for k in (1, G.RING, 2, 3, 4):
-        s = next(x for x in stages if x.label.startswith("Goal-down base: defence" if k == G.RING else f"Goal-down base {k}"))
-        n = 1 if k == G.RING else k; have = {(t, e["_s"]) for t, e in b.tile.items() if t in starts}
+    for k in (1, G.RING, G.WALL, 2, 3, 4):
+        s = stages[{G.RING: 4, G.WALL: 5}.get(k, k - 1)]
+        n = 1 if k >= G.RING else k; have = {(t, e["_s"]) for t, e in b.tile.items() if t in starts}
         belts = [[j, *(outer[t] if out else t)] for t, j in starts.items() if any(u == t and st <= n for u, st in have)]
-        out.append(dict(id=str(k), string=encode(s.obj()), belts=belts, sinks=[], fluids=[[f, *t] for f, t in b.outer_pipes.items()] if k in (2, 3, 4) else [], packs=T.PACKS[:{1: 2, 2: 4, 3: 5, 4: 7}[n]]))
+        out.append(dict(id=str(k), string=encode(s.obj()), belts=belts, sinks=[], fluids=[[f, *t] for f, t in b.outer_pipes.items()] if 2 <= k <= 4 else [], packs=T.PACKS[:{1: 2, 2: 4, 3: 5, 4: 7}[n]]))
     return out
 
 
 def run(game, b, minutes, echo=True):
     game = os.path.abspath(game); st = ports(b, G.finish(b))
-    for s, m in zip(st, (0, *minutes)): s["minutes"] = m
+    for s, m in zip(st, (0, 0, *minutes)): s["minutes"] = m
     c = dict(stages=st, dx=-b.origin[0], dy=-b.origin[1], watch=T.WATCH, stocked=False, probe=[])
     d = tempfile.mkdtemp(prefix="factorio-goal-"); mod = d + "/mods/basetest"; os.makedirs(mod)
     json.dump({"name": "basetest", "version": "0.0.1", "title": "t", "author": "t", "factorio_version": "2.1", "dependencies": ["base", "space-age"]}, open(mod + "/info.json", "w"))

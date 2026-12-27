@@ -63,6 +63,8 @@ def mall(limit, more=((), ()), makers=1):
         y, d = (-5, N) if extra else (-1, S)                    # many gears need an iron belt of their own
         b.ins(x - 1, y, d); b.ins(x, y, d); b.ins(x + 1, -1, N)
     b.ins(8, -1, S); b.ins(9, -1, N, "long-handed-inserter")
+    if extra:                                                   # more pipes too: long pipes need many
+        for x in (extra[-1] + 4, extra[-1] + 8): asm(x, -3, PIPE); b.ins(x - 1, -5, N); b.ins(x, -1, N, "long-handed-inserter")
     for m in range(0, 12 * makers, 12):
         asm(m + 1, 4, "copper-cable"); asm(m + 5, 4, GC); asm(m + 9, 4, "copper-cable")
         for x in (m + 1, m + 9):

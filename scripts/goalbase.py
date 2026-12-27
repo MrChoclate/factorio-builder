@@ -17,7 +17,7 @@ BLOCKS = {"mall": ("mall", 1), "rg": ("red-green", 1), "labs": ("labs", 1), "amm
           "lds1": ("lds", 4), "lds2": ("lds", 4), "pu1": ("processing", 4), "pu2": ("processing", 4), "frames": ("frames", 4), "yellow": ("yellow", 4), "modules": ("modules", 4), "furnaces": ("furnaces", 4),
           "rails1": ("rails", 4), "rails2": ("rails", 4), "purple1": ("purple", 4), "purple2": ("purple", 4)}
 STAGES = {1: "red and green science", 2: "blue and military science, robots", 3: "rocket silo", 4: "purple and yellow science"}
-RING = 9            # tag of the defence ring, a blueprint of its own
+RING, WALL = 9, 10  # tags of the ammo ring with its turrets and of the wall around it, blueprints of their own: the wall costs most and can wait for stage 2
 
 
 def pack(want, bins, new=None, tries=3000, seed=0, full=900):
@@ -133,21 +133,24 @@ def missing(b):
 
 
 def finish(b, n=4):
-    """Power, the mall's stock, then one blueprint per stage; each contains the stages before it. The ring is the last blueprint."""
+    """Power, the mall's stock, then one blueprint per stage; each contains the stages before it. The ring and the wall come last."""
     from collections import Counter
-    power(b, n); x0, y0, x1, y1 = b.ring; rx = b.entry
-    b.outer, b.outer_pipes = nauvis.ring(b, b.ring, RING, ((rx, y1), (x0, y1), (x0, y0), (x1, y0), (x1, y1), (rx + 2, y1)), "nswe", inputs(b), b.wells)
-    b.link("small-electric-pole", only=lambda e: e["_s"] in (1, RING)); b.tag = None
-    assert not missing(b), ("the mall does not make", missing(b))
-    pad = b.site["pad"]; b.origin = tuple(v - 20 - (v - 20 - p) % 2 for v, p in ((x0, pad[1] + 34), (y0, pad[2] - 3)))      # the game only places the landing pad on even tiles of its grid
+    if not hasattr(b, "outer"):                                # once: a finished base only gets its blueprints again
+        power(b, n); x0, y0, x1, y1 = b.ring; rx = b.entry
+        b.outer, b.outer_pipes = nauvis.ring(b, b.ring, RING, ((rx, y1), (x0, y1), (x0, y0), (x1, y0), (x1, y1), (rx + 2, y1)), "nswe", inputs(b), b.wells)
+        b.link("small-electric-pole", only=lambda e: e["_s"] in (1, RING)); b.tag = None
+        assert not missing(b), ("the mall does not make", missing(b))
+        pad = b.site["pad"]; b.origin = tuple(v - 20 - (v - 20 - p) % 2 for v, p in ((x0, pad[1] + 34), (y0, pad[2] - 3)))      # the game only places the landing pad on even tiles of its grid
     out = []
-    for k in (*range(1, n + 1), RING):
-        s = b.stage(k, f"Goal-down base {k}: {STAGES[k]}" if k != RING else "Goal-down base: defence ring", only=k == RING); s.grid, s.origin, s.absolute = (32, 32), b.origin, True
+    for e in b.ents:
+        if e["name"] == "stone-wall": e["_s"] = WALL
+    for k in (*range(1, n + 1), RING, WALL):
+        s = b.stage(k, {RING: "Goal-down base: ammo ring and turrets", WALL: "Goal-down base: wall"}.get(k) or f"Goal-down base {k}: {STAGES[k]}", only=k >= RING); s.grid, s.origin, s.absolute = (32, 32), b.origin, True
         # chests of the mall hold what this stage and the next one add, plus what is needed around the base
-        limit = base.limits(Counter(e["name"] for e in b.ents if e["_s"] in (k, k + 1) or e["_s"] == RING and k == 1))
+        limit = base.limits(Counter(e["name"] for e in b.ents if e["_s"] in (k, k + 1) or e["_s"] >= RING and k == 1))
         for e in s.ents:
             c = e.get("control_behavior", {}).get("circuit_condition", {}); i = c.get("first_signal", {}).get("name")
-            if k != RING and i in limit and c.get("comparator") == "<" and c["constant"] != 50: e["control_behavior"] = {"circuit_enabled": True, "circuit_condition": {**c, "constant": limit[i]}}
+            if k < RING and i in limit and c.get("comparator") == "<" and c["constant"] != 50: e["control_behavior"] = {"circuit_enabled": True, "circuit_condition": {**c, "constant": limit[i]}}
         out.append(s)
     return out
 
@@ -167,7 +170,7 @@ def rate_base(g, b, stages, rate=60, policies=None):
     """The real score of the finished blueprints, as score.py gives it."""
     import score as S, flow
     ox, oy = getattr(b, "origin", (0, 0)); sup = {(x - ox, y - oy, l): j for (x, y, l), j in supplied(b).items()}; S.trace = lambda g, e, w=None: flow.trace(g, e, w, sup)
-    try: loaded = [S.load(g, s.obj()["blueprint"]) for s in stages if "ring" not in s.label]
+    try: loaded = [S.load(g, s.obj()["blueprint"]) for s in stages if s.label[14] == " "]
     finally: S.trace = flow.trace
     return S.score(g, loaded, rate, True, False, policies=policies or S.POLICIES), loaded
 
