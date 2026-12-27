@@ -70,8 +70,14 @@ let atlas;
 const loadAtlas = () => atlas ??= (async () => {
   const image = new Image();
   image.src = 'sprites.webp';
-  const [data] = await Promise.all([fetch('sprites.json').then(r => r.ok ? r.json() : Promise.reject(new Error(r.status))), image.decode()]);
-  return { ...data, image };
+  const icons = new Image();
+  icons.src = 'icons.webp';
+  const json = f => fetch(f).then(r => r.ok ? r.json() : Promise.reject(new Error(r.status)));
+  const [data, cells] = await Promise.all([json('sprites.json'), json('icons.json'), image.decode(), icons.decode()]);
+  return { ...data, image, icon: (g, recipe, x, y, size) => {
+    const cell = cells.icons[`recipe/${recipe}`] ?? cells.icons[recipe], c = icons.width / cells.columns;
+    if (cell != null) g.drawImage(icons, cell % cells.columns * c, Math.floor(cell / cells.columns) * c, c, c, x - size / 2, y - size / 2, size, size);
+  } };
 })().catch(e => { console.error('Game graphics unavailable', e); return null; });
 
 const LETTER = 'NESW';
@@ -185,11 +191,10 @@ function drawSprites(g, list, b, s, art) {
         shadows.push(() => put(`${key}/shadow`, x, y));
         standing.push([y + h / 2 - .5, () => put(key, x, y)]);
       } else standing.push([y, () => { g.fillStyle = colour(n); g.fillRect((item.x - b.x) * s + 1, (item.y - b.y) * s + 1, w * s - 2, h * s - 2); }]);
-      const icon = e.recipe && art.sprites[`icon/${e.recipe}`];
-      if (icon) icons.push(() => {
+      if (e.recipe) icons.push(() => {
         const z = Math.min(w, h) * s * .5, X = (x - b.x) * s, Y = (y - b.y) * s;
         g.fillStyle = 'rgb(20 20 20 / .65)'; g.beginPath(); g.arc(X, Y, z * .62, 0, 7); g.fill();
-        g.drawImage(art.image, ...icon.slice(0, 4), X - z / 2, Y - z / 2 * icon[3] / icon[2], z, z * icon[3] / icon[2]);
+        art.icon(g, e.recipe, X, Y, z);
       });
     }
   }
@@ -204,7 +209,7 @@ const wanted = new WeakMap();
 export async function draw(canvas, bp) {
   wanted.set(canvas, bp);
   const art = await loadAtlas();
-  if (wanted.get(canvas) !== bp) return; // another blueprint was picked while loading
+  if (wanted.get(canvas) !== bp || !canvas.clientWidth) return; // replaced or left the page while loading
   const ratio = devicePixelRatio || 1, W = canvas.clientWidth, H = canvas.clientHeight;
   canvas.width = W * ratio; canvas.height = H * ratio;
   if (!bp) return;

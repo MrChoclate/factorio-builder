@@ -2,64 +2,54 @@
  "id": "science-blue",
  "title": "Blue science",
  "stage": "robots",
- "order": 8,
- "summary": "Two joined blocks that make 60 blue science packs per minute from plates, coal and crude oil.",
+ "order": 20,
+ "summary": "One compact block of 52 assemblers that makes 60 blue science packs per minute, with every intermediate made once.",
  "inputs": [
   {
-   "item": "iron-plate",
-   "per_min": 420,
-   "where": "west side, 1st belt from the top"
+   "item": "plastic-bar",
+   "per_min": 180,
+   "where": "west side, belt 1 from the top, from the oil site"
   },
   {
    "item": "copper-plate",
    "per_min": 450,
-   "where": "west side, 2nd belt"
+   "where": "west side, belt 2 from the top"
   },
   {
-   "item": "coal",
-   "per_min": 90,
-   "where": "west side, 4th belt"
+   "item": "iron-plate",
+   "per_min": 445,
+   "where": "west side, belt 3 from the top"
+  },
+  {
+   "item": "sulfur",
+   "per_min": 30,
+   "where": "west side, belt 4 from the top, from the oil site"
   },
   {
    "item": "steel-plate",
    "per_min": 60,
-   "where": "west side, bottom belt"
-  },
-  {
-   "item": "water",
-   "per_min": 450,
-   "where": "west side, upper pipe"
-  },
-  {
-   "item": "crude-oil",
-   "per_min": 5000,
-   "where": "west side, lower pipe"
+   "where": "west side, belt 5 from the top"
   }
  ],
  "outputs": [
   {
    "item": "chemical-science-pack",
    "per_min": 60,
-   "where": "west side, 3rd belt, flowing out"
+   "where": "east side"
   }
  ],
  "requires": [
   "chemical-science-pack",
   "automation-2",
   "fast-inserter",
-  "oil-processing",
-  "sulfur-processing",
-  "plastics",
-  "advanced-circuit",
-  "engine",
   "electric-energy-distribution-1"
  ],
  "steps": [
-  "On the west side, top to bottom: iron in, copper in, science out, coal in, steel in.",
-  "Connect the two pipes below them: water above, crude oil below.",
-  "Run the science belt to the lower belt of the lab block."
+  "Paste the oil site first: it makes the plastic and sulfur.",
+  "Connect steel, iron, copper, plastic and sulfur on the west side.",
+  "Run the east belt into the lower belt of the lab block."
  ],
- "expansion": "Switch the refineries to advanced oil processing later; upgrade assemblers in place.",
- "power_kw": 17174,
+ "expansion": "The assemblers can be swapped for faster ones in place.",
+ "power_kw": 10512,
  "tested": "in-game"
 }

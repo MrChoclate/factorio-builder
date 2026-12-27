@@ -62,10 +62,18 @@ def main(source=ROOT / "blueprints", out=ROOT / "dist"):
     items, errors = load(Path(source), {s["id"] for s in stages})
     if errors:
         sys.exit("\n".join(errors))
-    drawn = {k.split("/")[0] for k in json.loads((ROOT / "site" / "sprites.json").read_text("utf-8"))["sprites"]}
-    plain = {e["name"] for m in items for e in entities(decode(m["string"]))} - drawn
-    if plain:
-        print("::warning::Previews show plain boxes for " + ", ".join(sorted(plain)) + ". Run scripts/make_sprites.py.")
+    art = [json.loads((ROOT / "site" / f).read_text("utf-8")) for f in ("sprites.json", "icons.json")]
+    drawn, icons = {k.split("/")[0] for k in art[0]["sprites"]}, art[1]["icons"]
+    placed = [e for m in items for e in entities(decode(m["string"]))]
+    buildings = {e["name"] for e in placed} - drawn
+    recipes = {e["recipe"] for e in placed if e.get("recipe")}
+    recipes = {r for r in recipes if r not in icons and "recipe/" + r not in icons}
+    if buildings:
+        errors.append("no preview picture for " + ", ".join(sorted(buildings)) + ": run scripts/make_sprites.py")
+    if recipes:
+        errors.append("no icon for recipe " + ", ".join(sorted(recipes)) + ": run tools/build_icons.py")
+    if errors:
+        sys.exit("\n".join(errors))
     shutil.rmtree(out, ignore_errors=True)
     shutil.copytree(ROOT / "site", out)
     (Path(out) / "data.json").write_text(json.dumps({"stages": stages, "blueprints": items}), "utf-8")

@@ -12,7 +12,7 @@ from collections import defaultdict
 HERE = os.path.dirname(os.path.abspath(__file__))
 RECIPES = json.load(open(os.path.join(HERE, "recipes.json")))["recipes"]
 COST = json.load(open(os.path.join(HERE, "recipes.json")))["raw"]
-LANE = 450            # items per minute on one lane of a yellow belt
+LANE = 425            # items per minute to plan on one lane of a yellow belt (the limit is 450)
 SPEED = {"assembling-machine-1": .5, "assembling-machine-2": .75, "chemical-plant": 1, "oil-refinery": 1, "stone-furnace": 1}
 
 
@@ -101,7 +101,9 @@ class Layout:
             for i in silent: direct[row[i] + s.oside[i], j].append(i)
             homes = [p for p in range(R + 1) if direct.get((p, j))]
             if j in s.sinks:
-                links.append((min(homes, key=lambda p: (s.dir[p], p)), None, j))
+                home = min(homes, key=lambda p: (-s.dir[p], p)); links.append((home, None, j))
+                if len(homes) > 1: bad += 1; why.append(("two exits", j))
+                for p in missing: links.append((home, p, j)); incoming[p].add(j)
             elif missing or silent:
                 src = [p for p in homes if any(i in silent for i in direct[p, j])] or homes[:1]
                 # producers that reach no user send everything to the users that lack it
@@ -120,7 +122,7 @@ class Layout:
         lanes = []
         for p in range(R + 1):
             north, south, free = [], [], []
-            for j in set(need[p]) | {j for (q, j) in direct if q == p}:
+            for j in sorted(set(need[p]) | {j for (q, j) in direct if q == p}):
                 d = [row[i] for i in direct.get((p, j), ())]
                 if j in incoming[p]:
                     if d: bad += 2; why.append(("mixed", p, j))
@@ -132,6 +134,8 @@ class Layout:
             z = max(0, len(north) - 2) + max(0, len(south) - 2) + max(0, len(north) + len(south) + len(free) - 4)
             if z: bad += z; why.append(("lanes", p))
             lanes.append((north, south, free))
+        for i, r in row.items():                                # pipes come from outside, so only the first and last row can have them
+            if G[i].fluid and r not in (0, R - 1): bad += 1; why.append(("pipe", G[i].name))
         # positions along x: users stay downstream of makers
         pos = {}
         W = 0
@@ -169,7 +173,7 @@ class Layout:
             if s.dir[p] < 0: link += sum(1 for j in incoming[p] if j in s.ext) * W
         fluid = sum(6 * row[i] + max(0, W - start[i]) * .5 for i in row if G[i].fluid)  # near the oil corner
         area = W * (7 * R + 2)
-        total = area + 18 * feeds + 2 * link + fluid + 900 * bad
+        total = area + 25 * feeds + 3 * link + fluid + 900 * bad
         if not full: return total
         return dict(total=round(total), area=area, width=W, rows=[[(G[i].name, start[i]) for i in l] for l in s.rows], lanes=lanes, links=links,
                     dirs=s.dir, bad=bad, why=why, feeds=feeds, incoming=incoming, start=start, row=row, direct=dict(direct), users=dict(users), need=need)
@@ -193,61 +197,74 @@ def anneal(make, seconds, seed):
 
 
 A1, A2, CH = "assembling-machine-1", "assembling-machine-2", "chemical-plant"
-EXTERNAL = {"iron-plate", "copper-plate", "steel-plate", "coal"}
-SCIENCE = ("automation-science-pack", "logistic-science-pack", "chemical-science-pack")
-TARGETS = {**{s: 60 for s in SCIENCE}, "construction-robot": 5.5, "logistic-robot": 5.5}
+EXTERNAL = {"iron-plate", "copper-plate", "steel-plate", "coal", "stone-brick", "plastic-bar", "sulfur", "battery"}  # the last three come from the oil site
 FLUIDS = {"petroleum-gas", "sulfuric-acid", "lubricant", "water", "heavy-oil"}
-# machine per product: assembler 1 for what red and green science need (it exists first and is cheapest per item), assembler 2 after that
-KIND = {**{i: A1 for i in ("iron-gear-wheel", "electronic-circuit", "transport-belt", "inserter") + SCIENCE[:2]},
-        **{i: CH for i in ("plastic-bar", "sulfur", "sulfuric-acid", "battery")}}
+CHEMISTRY = ("plastic-bar", "sulfur", "sulfuric-acid", "battery")
+STAGES = {  # assembler, targets per minute, items that leave the block
+    "start": (A1, {"automation-science-pack": 60, "logistic-science-pack": 60}, ("automation-science-pack", "logistic-science-pack")),
+    "blue": (A2, {"chemical-science-pack": 60}, ("chemical-science-pack",)),
+    "robots": (A2, {"chemical-science-pack": 60, "military-science-pack": 60, "piercing-rounds-magazine": 15, "construction-robot": 5.5, "logistic-robot": 5.5},
+               ("chemical-science-pack", "military-science-pack", "piercing-rounds-magazine"))}
+CELL = {A1: 3, A2: 5}   # assemblers in one circuit cell: cable, circuit, cable (, circuit, cable)
 
 
-def groups(targets=TARGETS, part=8):
-    """Shared machine groups for the targets. Big groups are cut into parts of at most `part` machines so they can sit on both sides of a belt."""
+def groups(stage, part=8):
+    """Shared machine groups for a stage. Big groups are cut into parts of at most `part` machines so they can sit on both sides of a belt."""
+    asm, targets, _ = STAGES[stage]
     need, order = demand(targets, EXTERNAL | FLUIDS - {"sulfuric-acid"})
     out, count = [], {}
     for i in order:
-        kind = KIND.get(i, A2)
-        if i == "copper-cable":  # circuits get their cable straight from neighbouring assemblers; this is the rest
-            rate = need[i] - 3 * need["electronic-circuit"]
-        else: rate = need[i]
+        kind = CH if i in CHEMISTRY else asm
+        rate = need[i] - (3 * need["electronic-circuit"] if i == "copper-cable" else 0)  # circuits have their own cable assemblers beside them
+        if rate < .01: continue
         rec = RECIPES[i]; each = rec["out"] * 60 * SPEED[kind] / rec["time"]
-        n = math.ceil(rate / each - 1e-6)
+        n = max(1, math.ceil(rate / each - 1e-6))
         solid = {j: a for j, a in rec["in"].items() if j not in FLUIDS}
         fluid = len(solid) < len(rec["in"]) or i in FLUIDS
-        if i == "electronic-circuit":  # cells of cable, circuit, cable, circuit, cable
-            for k in range(math.ceil(n / 2)):
-                out.append(Group(f"circuits {k + 1}", i, kind, 5, {"iron-plate": 2 * each, "copper-plate": 3 * each}, i, 19, 2 * each))
-            count[i] = (math.ceil(n / 2) * 2, kind); count["cable for circuits"] = (math.ceil(n / 2) * 3, kind)
+        if i == "electronic-circuit":
+            g = CELL[kind] // 2
+            for k in range(math.ceil(n / g)):
+                f = min(1, rate / (math.ceil(n / g) * g * each) * 1.02)
+                out.append(Group(f"circuits {k + 1}", i, kind, CELL[kind], {"iron-plate": g * each * f, "copper-plate": 1.5 * g * each * f}, i, 4 * CELL[kind] - 1, g * each))
+            count[i] = (math.ceil(n / g) * g, kind, rate / each); count["cable for circuits"] = (math.ceil(n / g) * (g + 1), kind, rate / each * 1.5)
             continue
-        if i == "inserter": n = max(n, 2)
-        count[i] = (n, kind)
+        if i == "piercing-rounds-magazine": n = 3
+        count[i] = (n, kind, rate / each)
         m = math.ceil(n / part)
         for k in range(m):
             c = n // m + (k < n % m); r = min(c * each, rate * c / n * 1.02)
+            robot = i.endswith("-robot")
             out.append(Group(i + (f" {k + 1}" if m > 1 else ""), i, kind, c, {j: a * r / rec["out"] for j, a in solid.items()},
-                             None if i.endswith("-robot") or i in FLUIDS else i, 3 * c + (2 if i.endswith("-robot") else 0), c * each, fluid))
-    # ammo and roboports only run until their chests are full
-    out.append(Group("magazines", "firearm-magazine", A2, 2, {"iron-plate": 30, "steel-plate": 5, "copper-plate": 10}, None, 11, 0))
-    out.append(Group("roboport", "roboport", A2, 1, {"iron-gear-wheel": 5, "steel-plate": 5, "advanced-circuit": 1}, None, 5, 0))
-    count["ammo and roboport"] = (3, A2)
+                             None if robot or i in FLUIDS else i, 3 * c + (2 if robot else 0), c * each, fluid))
+    if stage == "robots":  # one roboport assembler; its gears wait in a buffer chest
+        out.append(Group("roboport", "roboport", A2, 1, {"iron-gear-wheel": 5, "steel-plate": 5, "advanced-circuit": 1}, None, 7, 0))
+        count["roboport"] = (1, A2, 0)
     return out, count, need
 
 
-if __name__ == "__main__":
+def solve(stage, rows, seconds, seeds=8, procs=4):
+    """Best layouts first."""
     import multiprocessing as mp
-    sec = float(sys.argv[1]) if len(sys.argv) > 1 else 20
-    gs, count, need = groups()
-    print(count)
-    def job(a):
-        R, seed = a
-        s = anneal(lambda rnd: Layout(gs, EXTERNAL, SCIENCE, R, rnd), sec, seed)
-        return s.score(True), s.copy(), R, s.n
-    with mp.get_context("fork").Pool(4) as p:
-        res = sorted(p.imap_unordered(job, [(R, k) for R in (6, 7, 8) for k in range(8)]), key=lambda r: r[0]["total"])
-    for r in res: print(r[2], r[3], r[0]["total"], "area", r[0]["area"], "w", r[0]["width"], "bad", round(r[0]["bad"], 2), "feeds", r[0]["feeds"], "links", len(r[0]["links"]))
-    b = res[0][0]
-    for r in b["rows"]: print(r)
-    print(b["why"]); print(b["dirs"]); print(b["links"])
-    for l in b["lanes"]: print(l)
-    json.dump({"rows": res[0][1][0], "side": [[i, j, v] for (i, j), v in res[0][1][1].items()], "oside": list(res[0][1][2].items()), "dir": res[0][1][3], "R": res[0][2]}, open("/tmp/plan.json", "w"))
+    gs, count, need = groups(stage)
+    global _job
+    def _job(a):
+        s = anneal(lambda rnd: Layout(gs, EXTERNAL, STAGES[stage][2], a[0], rnd), seconds, a[1])
+        return s.score(True)["total"], a[0], s.copy()
+    with mp.get_context("fork").Pool(procs) as p:
+        res = sorted(p.map(_job, [(R, k) for R in rows for k in range(seeds)], chunksize=1), key=lambda r: r[0])
+    return gs, count, res
+
+
+if __name__ == "__main__":
+    stage = sys.argv[1] if len(sys.argv) > 1 else "start"
+    sec = float(sys.argv[2]) if len(sys.argv) > 2 else 5
+    rows = [int(r) for r in sys.argv[3].split(",")] if len(sys.argv) > 3 else {"start": [2, 3, 4], "blue": [4, 5, 6], "robots": [6, 7, 8]}[stage]
+    gs, count, res = solve(stage, rows, sec)
+    for k, (n, kind, exact) in count.items(): print(f"{k:28} {n:3} x {kind:22} needs {exact:.2f}")
+    print(sum(c[0] for c in count.values()), "machines")
+    out = []
+    for total, R, st in res[:12]:
+        s = Layout(gs, EXTERNAL, STAGES[stage][2], R, random.Random(0)); s.restore(st); f = s.score(True)
+        print(R, total, "area", f["area"], "width", f["width"], "feeds", f["feeds"], "links", len(f["links"]), "broken rules", f["why"])
+        out.append(dict(R=R, rows=st[0], side=[[i, j, v] for (i, j), v in st[1].items()], oside=list(st[2].items()), dir=st[3], total=total))
+    json.dump(out, open(os.path.join(HERE, f"plan-{stage}.json"), "w"))

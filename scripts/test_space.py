@@ -164,9 +164,10 @@ if __name__ == "__main__":
     path = os.path.join(ROOT, "scripts", "tested.json")
     with ThreadPoolExecutor(3) as pool:
         res = dict(zip(ids, pool.map(one, ids)))
-    done = json.load(open(path)) if os.path.exists(path) else {}
-    for i, (lines, ok) in res.items():
+    for lines, _ in res.values():  # print first: a long run must not be lost if tested.json can't be read
         print("\n".join(lines))
+    done = json.load(open(path)) if os.path.exists(path) else {}
+    for i, (_, ok) in res.items():
         if i in bp:
             done.pop(i, None)
             if ok: done[i] = bp[i]

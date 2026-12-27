@@ -367,6 +367,23 @@
 },
 "out": 1,
 "time": 0.5
+},
+"grenade": {
+"in": {
+"iron-plate": 5,
+"coal": 10
+},
+"out": 1,
+"time": 8
+},
+"military-science-pack": {
+"in": {
+"piercing-rounds-magazine": 1,
+"grenade": 1,
+"stone-wall": 2
+},
+"out": 2,
+"time": 10
 }
 },
 "raw": {

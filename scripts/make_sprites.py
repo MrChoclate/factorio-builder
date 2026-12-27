@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Cut the game graphics the blueprint previews need into site/sprites.webp and site/sprites.json.
 
-Usage: python3 scripts/make_sprites.py <data-raw.json> <folder holding base/, space-age/...> [--list]
+Usage: python3 scripts/make_sprites.py <folder with data-raw*.json and factorio-graphics-*.zip>
+       python3 scripts/make_sprites.py <data-raw.json> <Factorio data folder> [--list]
 --list prints the picture files needed, without reading them. Needs Pillow.
+Recipe icons come from site/icons.webp, which tools/build_icons.py makes.
 """
-import base64, json, math, os, sys, zlib
+import base64, io, json, math, os, sys, zipfile, zlib
 from glob import glob
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
@@ -141,8 +143,13 @@ def ports(p):
 
 
 def main():
-    raw = json.load(open(sys.argv[1]))
-    root, listing = sys.argv[2], "--list" in sys.argv
+    source, listing = sys.argv[1], "--list" in sys.argv
+    zips = {}
+    if os.path.isdir(source):
+        for z in map(zipfile.ZipFile, sorted(glob(os.path.join(source, "factorio-graphics-*.zip")))):
+            zips.update(dict.fromkeys(z.namelist(), z))
+        source = sorted(glob(os.path.join(source, "data-raw*.json")))[-1]
+    raw = json.load(open(source))
     protos = {}
     for kind in raw.values():
         for n, p in kind.items():
@@ -159,24 +166,19 @@ def main():
     names |= {n.replace(k, "transport-belt") for n in names for k in ("underground-belt", "splitter") if n.endswith(k)}
 
     pictures = {key: ls for n in sorted(names) for key, ls in sprites_for(protos[n], sorted(used.get(n, [0])))}
-    for r in sorted(recipes):
-        rec = raw["recipe"][r]
-        products = [x["name"] for x in rec.get("results") or []]
-        main_product = rec.get("main_product") or (products[0] if products else r)
-        owner = rec if rec.get("icon") or rec.get("icons") else next(
-            k[main_product] for k in raw.values() if main_product in k and isinstance(k[main_product], dict)
-            and "stack_size" in k[main_product] or main_product in k and k[main_product].get("type") == "fluid")
-        icons = owner.get("icons") or [{"icon": owner["icon"], "icon_size": owner.get("icon_size", 64)}]
-        i = icons[0]
-        s = i.get("icon_size", owner.get("icon_size", 64))
-        pictures[f"icon/{r}"] = [{"filename": i["icon"], "width": s, "height": s, "scale": 32 / s}]
+    def picture(f):
+        path = f.replace("__", "", 1).replace("__/", "/", 1)
+        return io.BytesIO(zips["data/" + path].read("data/" + path)) if zips else os.path.join(sys.argv[2], path)
 
-    local = lambda f: os.path.join(root, *f.replace("__", "", 1).replace("__/", "/", 1).split("/"))
+    def found(f):
+        path = f.replace("__", "", 1).replace("__/", "/", 1)
+        return "data/" + path in zips if zips else os.path.exists(picture(f))
+
     if listing:
         print("\n".join(sorted({f["filename"] for ls in pictures.values() for f in ls})))
         return
 
-    lost = sorted({f["filename"] for ls in pictures.values() for f in ls if not os.path.exists(local(f["filename"]))})
+    lost = sorted({f["filename"] for ls in pictures.values() for f in ls if not found(f["filename"])})
     if lost:  # those buildings stay plain boxes
         print("missing files:", *lost, sep="\n  ")
         pictures = {k: ls for k, ls in pictures.items() if not any(f["filename"] in lost for f in ls)}
@@ -188,7 +190,7 @@ def main():
         parts = []
         for l in ls:
             f = l["filename"]
-            img = cache.setdefault(f, None) or Image.open(local(f)).convert("RGBA")
+            img = cache.setdefault(f, None) or Image.open(picture(f)).convert("RGBA")
             cache[f] = img
             w, h = size(l)
             x, y = l.get("x", 0), l.get("y", 0)

@@ -1,9 +1,9 @@
 {
  "id": "robot-milestone-book",
- "title": "Robot milestone (all nine in one book)",
+ "title": "Robot milestone (all in one book)",
  "stage": "robots",
  "order": 5,
- "summary": "Smelter, starter ammo, defence wall, mall, red, green and blue science, labs and the robot factory in one blueprint book.",
+ "summary": "Smelter, starter ammo, defence wall, mall, red, green and blue science, the oil site, labs and the robot factory in one blueprint book.",
  "inputs": [
   {
    "item": "iron-ore",
@@ -17,13 +17,13 @@
   },
   {
    "item": "coal",
-   "per_min": 327,
-   "where": "217 for the smelters, 90 for blue science, 20 for the robot factory"
+   "per_min": 343,
+   "where": "217 for the smelters, 106 for the oil site, 20 for the robot factory"
   },
   {
    "item": "water",
-   "per_min": 3350,
-   "where": "robot factory and blue science"
+   "per_min": 8000,
+   "where": "oil site and robot factory"
   },
   {
    "item": "stone",
@@ -32,8 +32,8 @@
   },
   {
    "item": "crude-oil",
-   "per_min": 6200,
-   "where": "5,000 for blue science, 1,200 for the robot factory"
+   "per_min": 4800,
+   "where": "3,600 for the oil site, 1,200 for the robot factory"
   }
  ],
  "outputs": [
@@ -50,7 +50,7 @@
   {
    "item": "chemical-science-pack",
    "per_min": 60,
-   "where": "west side, 3rd belt, flowing out"
+   "where": "east side"
   },
   {
    "item": "construction-robot",
@@ -79,7 +79,7 @@
   }
  ],
  "steps": [
-  "Import the book once, then use the nine blueprints from it."
+  "Import the book once, then use the blueprints from it."
  ],
  "tested": "in-game"
 }
