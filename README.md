@@ -21,6 +21,11 @@ Add two files to `blueprints/`:
 `id`, `title`, `stage`, `summary` and `tested` (`in-game`, `calculated` or `no`) are required. Stages are in `stages.json`.
 The site works out the preview, size and building list from the string.
 
+## Calculator
+
+`site/calculator.html` works out buildings, belts, power and raw materials for any Space Age item, using only the buildings marked as unlocked.
+`site/solver.js` does the maths, and `node tools/test_solver.mjs` checks it. After a game update, refresh `site/calculator.json` with `tools/extract_game_data.py`.
+
 ## Run it locally
 
 ```sh

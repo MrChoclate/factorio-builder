@@ -1,0 +1,58 @@
+// Checks the calculator against ratios known from the game. Run: node tools/test_solver.mjs
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { makeModel, solve, buildingsFor } from '../site/solver.js';
+
+const model = makeModel(JSON.parse(readFileSync(new URL('../site/calculator.json', import.meta.url))));
+const everything = [...Object.keys(model.machines), ...Object.keys(model.modules), 'beacon'];
+const run = (item, amount, o = {}) => solve(model, { targets: [{ item, amount, unit: 'min' }], recipes: {}, setups: {}, bonuses: {},
+  module: '', fuel: 'coal', mining: 0, ...o, unlocked: new Set(o.unlocked ?? everything) });
+const count = (r, id) => r.steps.find(s => s.recipeId === id)?.count ?? 0;
+const near = (a, b, what) => assert.ok(Math.abs(a - b) < 1e-3 * Math.max(1, Math.abs(b)), `${what}: got ${a}, expected ${b}`);
+const early = ['assembling-machine-1', 'stone-furnace', 'electric-mining-drill'];
+
+let r = run('electronic-circuit', 60, { unlocked: early });
+near(count(r, 'electronic-circuit'), 1, 'circuit assemblers');
+near(count(r, 'copper-cable'), 1.5, 'cable assemblers');
+near(count(r, 'iron-plate'), 3.2, 'iron furnaces');
+near(count(r, 'mine-iron-ore'), 2, 'iron drills');
+// Coal for the furnaces: 90 kW x (3.2 + 4.8) / 4 MJ
+near(r.made.coal, 0.18, 'coal');
+
+r = run('electronic-circuit', 60, { unlocked: ['assembling-machine-1'] });
+assert.deepEqual(r.supplied.map(s => s.item).sort(), ['copper-plate', 'iron-plate'], 'locked furnaces leave plates to bring in');
+assert.ok(buildingsFor(model, 'iron-plate').includes('stone-furnace'));
+
+r = run('iron-plate', 60, { module: 'productivity-module-3', unlocked: ['electric-furnace', 'electric-mining-drill', 'productivity-module-3'] });
+near(count(r, 'iron-plate'), 1 / 1.2 * 3.2 / (2 * 0.7), 'furnaces with productivity 3');
+
+r = run('iron-gear-wheel', 60, { setups: { 'iron-gear-wheel': { machine: 'assembling-machine-3', beacons: 4, beaconModule: 'speed-module-3' } } });
+near(count(r, 'iron-gear-wheel'), 0.5 / (1.25 * (1 + 4 * 2 * 1.5 * 0.5 * 0.5)), 'gears with 4 beacons');
+
+// 100 crude gives 25 heavy, 45 light and 55 petroleum, and cracking turns that into 97.5 petroleum.
+r = run('petroleum-gas', 97.5 * 60, {});
+near(count(r, 'advanced-oil-processing'), 5, 'refineries');
+near(r.made['crude-oil'], 100, 'crude oil');
+assert.equal(r.spare.length, 0, 'cracking leaves nothing over');
+r = run('petroleum-gas', 60, { recipes: { 'petroleum-gas': 'basic-oil-processing' } });
+near(r.made['crude-oil'], 100 / 45, 'basic oil');
+
+r = run('uranium-235', 1, { recipes: { 'uranium-235': 'kovarex-enrichment-process' } });
+// Each craft nets one U-235, and making its three U-238 yields a little more.
+near(count(r, 'kovarex-enrichment-process'), 1 / (1 + 3 * 0.007 / 0.993), 'Kovarex centrifuges');
+near(r.made['sulfuric-acid'], r.made['uranium-ore'], 'one sulfuric acid per uranium ore');
+
+for (const item of Object.keys(model.items)) {
+  for (const o of [{}, { casting: true, module: 'productivity-module-3' }, { unlocked: early }]) {
+    r = run(item, 60, o);
+    const net = Object.fromEntries(r.order.map(i => [i, 0]));
+    for (const s of r.steps) for (const [i, n] of Object.entries(s.flows)) net[i] += n * s.rate;
+    for (const s of r.supplied) net[s.item] += s.rate;
+    for (const s of r.spare) net[s.item] -= s.rate;
+    for (const [i, n] of Object.entries(net)) assert.ok(Math.abs(n - (i === item ? 1 : 0)) < 1e-4, `${item}: ${i} is off by ${n}`);
+  }
+  r = run(item, 60);
+  const short = r.supplied.filter(s => s.choice !== 'supply').map(s => s.item);
+  if (short.length) console.log(`${item}: cannot sustain ${short}`);
+}
+console.log('Calculator checks passed');

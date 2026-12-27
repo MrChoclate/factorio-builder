@@ -28,3 +28,5 @@ ol{padding-left:22px;margin-top:6px}
 #status:empty{display:none}
 @media(max-width:760px){.detail{grid-template-columns:minmax(0,1fr)}.detail canvas{height:360px}header input{flex:1 1 100%}}
 select{font:inherit;padding:9px 10px;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:4px;max-width:100%}
+.pages{display:flex;gap:18px;margin-right:auto}.pages a{color:var(--dim);text-decoration:none;padding:4px 0;border-bottom:2px solid transparent}
+.pages a:hover{color:var(--text)}.pages a[aria-current]{color:var(--text);border-color:var(--hot)}

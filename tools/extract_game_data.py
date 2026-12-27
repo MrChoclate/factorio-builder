@@ -1,0 +1,175 @@
+#!/usr/bin/env python3
+"""Write site/calculator.json from a Factorio install (the free headless server is enough).
+
+Run `factorio --dump-data` with Space Age enabled, then:
+    python3 tools/extract_game_data.py <factorio folder>
+"""
+import configparser, json, re, sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+UNITS = {"": 1, "k": 1e3, "M": 1e6, "G": 1e9}
+MACHINES = ("assembling-machine", "furnace", "rocket-silo", "mining-drill")
+MODULE_EFFECTS = ("speed", "productivity", "consumption")
+TOWER_PLOTS = 48  # 7 x 7 plots around the tower, less the tower itself
+
+
+def watts(text):
+    n, unit = re.fullmatch(r"([\d.]+)([kMG]?)[WJ]", text).groups()
+    return float(n) * UNITS[unit]
+
+
+def locale(data):
+    names = {}
+    for mod in ("core", "base", "quality", "recycler", "elevated-rails", "space-age"):
+        for f in (data / mod / "locale/en").glob("*.cfg"):
+            c = configparser.RawConfigParser(delimiters="=", strict=False, comment_prefixes=(";", "#"),
+                                             allow_no_value=True, interpolation=None)
+            c.optionxform = str
+            c.read_string("[_top]\n" + f.read_text("utf-8-sig"))
+            for s in c.sections():
+                names.setdefault(s, {}).update(c[s])
+    return names
+
+
+def expected(p):
+    """Average yield of one product. The part that productivity does not multiply comes second."""
+    n = p.get("amount", (p.get("amount_min", 0) + p.get("amount_max", 0)) / 2) + p.get("extra_count_fraction", 0)
+    chance = p.get("independent_probability", p.get("probability", 1))
+    if "shared_probability" in p:
+        chance *= p["shared_probability"]["max"] - p["shared_probability"]["min"]
+    return [p["name"], round(n * chance, 9), round(min(p.get("ignored_by_productivity", 0), n) * chance, 9)]
+
+
+def main(game):
+    raw = json.loads((game / "script-output/data-raw-dump.json").read_text("utf-8"))
+    text = locale(game / "data")
+    items = {n: x for group in raw.values() for n, x in group.items() if isinstance(x, dict) and "stack_size" in x}
+
+    def label(section, n, fallback=None):
+        t = text.get(section, {}).get(n)
+        if t and "__" not in t:
+            return t
+        return fallback or n.replace("-", " ").capitalize()
+
+    def item_label(n):
+        if n in raw["fluid"]:
+            return label("fluid-name", n)
+        place = items[n].get("place_result")
+        if n.endswith("-barrel"):
+            return label("fluid-name", n[:-7]) + " barrel"
+        for section, key in (("item-name", n), ("entity-name", place), ("equipment-name", n), ("tile-name", n)):
+            if key and key in text.get(section, {}):
+                return label(section, key)
+        return label("item-name", n)
+
+    machines, recipes = {}, {}
+
+    def machine(kind, n, m, categories, speed):
+        src = m["energy_source"]
+        electric = src["type"] == "electric"
+        power = watts(m["energy_usage"])
+        allowed = m.get("allowed_effects", list(MODULE_EFFECTS))
+        machines[n] = {
+            "name": label("entity-name", n), "kind": kind, "categories": categories, "speed": speed,
+            "power": power, "drain": (watts(src["drain"]) if "drain" in src else power / 30) if electric else 0,
+            "energy": src["type"], "slots": m.get("module_slots", 0),
+            "effects": [e for e in MODULE_EFFECTS if e in allowed],
+            "beacons": (m.get("effect_receiver") or {}).get("uses_beacon_effects", True) and bool(allowed),
+            "productivity": ((m.get("effect_receiver") or {}).get("base_effect") or {}).get("productivity", 0)}
+        if src["type"] == "burner":
+            machines[n]["fuel"] = src["fuel_categories"]
+
+    for group in MACHINES:
+        for n, m in raw[group].items():
+            if m.get("hidden"):
+                continue
+            if group == "mining-drill":
+                machine("mining", n, m, ["mining-" + c for c in m["resource_categories"]], m["mining_speed"])
+            else:
+                machine("crafting", n, m, m["crafting_categories"], m.get("crafting_speed", 1))
+    pump = raw["offshore-pump"]["offshore-pump"]
+    machines["offshore-pump"] = {"name": label("entity-name", "offshore-pump"), "kind": "mining", "categories": ["pumping"],
+                                 "speed": 1, "power": 0, "drain": 0, "energy": "void", "slots": 0, "effects": [],
+                                 "beacons": False, "productivity": 0}
+    tower = raw["agricultural-tower"]["agricultural-tower"]
+    machine("mining", "agricultural-tower", {**tower, "module_slots": 0, "allowed_effects": []}, ["farming"], 1)
+    boiler = raw["boiler"]["boiler"]
+    machine("crafting", "boiler", {**boiler, "energy_usage": boiler["energy_consumption"], "allowed_effects": []}, ["boiling"], 1)
+
+    def condition(r):
+        return {c["property"]: [c.get("min"), c.get("max")] for c in r.get("surface_conditions") or []}
+
+    unlock = {e["recipe"]: t for t, x in raw["technology"].items() for e in x.get("effects") or [] if e["type"] == "unlock-recipe"}
+    for n, r in raw["recipe"].items():
+        if r.get("parameter") or not r.get("results") or (r.get("hidden") and n != "biter-egg"):
+            continue
+        if n.startswith("empty-") and n.endswith("-barrel"):
+            continue
+        out = [expected(p) for p in r["results"]]
+        name = label("recipe-name", n, item_label(n) if n in items or n in raw["fluid"] else None)
+        recipes[n] = {"name": name, "categories": r.get("categories", ["crafting"]), "time": r.get("energy_required", 0.5),
+                      "in": [[i["name"], i["amount"]] for i in r.get("ingredients") or []], "out": out,
+                      "productivity": bool(r.get("allow_productivity")), "tech": unlock.get(n), "where": condition(r)}
+
+    def source(n, categories, time, ins, out, title, extra=None):
+        recipes[n] = {"name": title, "categories": categories, "time": time, "in": ins, "out": out,
+                      "productivity": True, "tech": None, "where": {}, "raw": True, **(extra or {})}
+
+    for n, r in raw["resource"].items():
+        m = r["minable"]
+        out = [expected(p) for p in m["results"]] if "results" in m else [[m["result"], m.get("count", 1), 0]]
+        # The engine charges the fluid once per ten mining operations.
+        ins = [[m["required_fluid"], m["fluid_amount"] / 10]] if "required_fluid" in m else []
+        source("mine-" + n, ["mining-" + r.get("category", "basic-solid")], m["mining_time"], ins, out,
+               ("Pump " if r.get("category") == "basic-fluid" else "Mine ") + label("entity-name", n).lower())
+    for fluid in sorted({t["fluid"] for t in raw["tile"].values() if t.get("fluid")}):
+        source("pump-" + fluid, ["pumping"], 1, [], [[fluid, pump["pumping_speed"] * 60, 0]], "Offshore pump: " + label("fluid-name", fluid).lower())
+    for seed, x in items.items():
+        if x.get("plant_result"):
+            plant = raw["plant"][x["plant_result"]]
+            source("farm-" + x["plant_result"], ["farming"], plant["growth_ticks"] / 60 / TOWER_PLOTS, [[seed, 1]],
+                   [expected(p) for p in plant["minable"]["results"]], "Farm " + label("entity-name", x["plant_result"]).lower(),
+                   {"where": condition(plant)})
+    steam, water = raw["fluid"]["steam"], raw["fluid"]["water"]
+    joules = (boiler["target_temperature"] - water["default_temperature"]) * watts(water["heat_capacity"])
+    rate = watts(boiler["energy_consumption"]) / joules
+    ratio = watts(water["heat_capacity"]) / watts(steam["heat_capacity"])
+    source("boil-water", ["boiling"], 1, [["water", rate]], [["steam", rate * ratio, 0]], "Boil water", {"raw": False})
+
+    used = {i[0] for r in recipes.values() for i in r["in"] + r["out"]}
+    fuels = {n: x for n, x in items.items() if x.get("fuel_value") and n in used}
+    techs = {r["tech"] for r in recipes.values() if r["tech"]}
+
+    def bare(n):
+        return re.sub(r"-\d+$", "", n)
+
+    beacon = raw["beacon"]["beacon"]
+    planets = {n: {k: p.get("surface_properties", {}).get(k, d["default_value"]) for k, d in raw["surface-property"].items()}
+               for n, p in raw["planet"].items()}
+    planets["space platform"] = {**{k: d["default_value"] for k, d in raw["surface-property"].items()},
+                                 **raw["surface"]["space-platform"]["surface_properties"]}
+    result = {
+        "version": json.loads((game / "data/base/info.json").read_text())["version"],
+        "items": {n: {"name": item_label(n), **({"fluid": True} if n in raw["fluid"] else {}),
+                      **({"fuel": [fuels[n]["fuel_categories"][0], watts(fuels[n]["fuel_value"])]} if n in fuels else {})}
+                  for n in sorted(used)},
+        "machines": machines, "recipes": recipes,
+        "techs": {n: label("technology-name", n, label("technology-name", bare(n))) + (" " + n.rsplit("-", 1)[1] if bare(n) != n else "") for n in sorted(techs)},
+        "modules": {n: {"name": item_label(n), "kind": m["category"], "tier": m["tier"],
+                        **{e: m["effect"].get(e, 0) for e in MODULE_EFFECTS}}
+                    for n, m in raw["module"].items() if m["category"] != "quality"},
+        "beacon": {"efficiency": beacon["distribution_effectivity"], "slots": beacon["module_slots"], "profile": [round(p, 4) for p in beacon["profile"]]},
+        "belts": {n: {"name": item_label(n), "rate": round(b["speed"] * 480, 3)} for n, b in raw["transport-belt"].items()},
+        "bonuses": {n: {"name": label("technology-name", n), "recipes": {e["recipe"]: e["change"] for e in t["effects"]}}
+                    for n, t in raw["technology"].items()
+                    if t.get("effects") and all(e["type"] == "change-recipe-productivity" for e in t["effects"])},
+        "planets": planets,
+    }
+    out = ROOT / "site/calculator.json"
+    out.write_text(json.dumps(result, separators=(",", ":"), ensure_ascii=False) + "\n", "utf-8")
+    print(f"{len(recipes)} recipes, {len(machines)} buildings, {len(result['items'])} items, {out.stat().st_size // 1024} KB")
+
+
+if __name__ == "__main__":
+    main(Path(sys.argv[1]))
