@@ -119,7 +119,8 @@ class BP:
 
     def route(self, order, reach=10, pad=(3, 3)):
         xs, ys = [t[0] for t in self.tile], [t[1] for t in self.tile]
-        x0, x1, y0, y1 = min(xs), max(xs) + pad[0], min(ys), max(ys) + pad[1]
+        left, top = pad[2:] or (0, 0)   # pad: right, bottom and optionally left, top
+        x0, x1, y0, y1 = min(xs) - left, max(xs) + pad[0], min(ys) - top, max(ys) + pad[1]
         keep = {}
         for n, ts in self.nets.items():
             for t, into in ts:

@@ -1,83 +1,96 @@
 {
  "id": "robot-factory",
- "title": "Robot factory",
+ "title": "Robots, military science and ammo",
  "stage": "robots",
- "order": 10,
- "summary": "One compact block that makes about 5 construction and 5 logistic robots per minute, plus roboports and ammo.",
+ "order": 30,
+ "summary": "One compact block that makes 5.5 construction and 5.5 logistic robots, 60 military science packs and 15 spare red ammo magazines per minute, plus roboports.",
  "inputs": [
   {
-   "item": "steel-plate",
-   "per_min": 40,
-   "where": "west side, 1st belt from the top"
+   "item": "stone-brick",
+   "per_min": 300,
+   "where": "west side, belt 1 from the top"
   },
   {
    "item": "iron-plate",
-   "per_min": 300,
-   "where": "west side, 2nd belt"
-  },
-  {
-   "item": "copper-plate",
-   "per_min": 240,
-   "where": "west side, 3rd belt"
+   "per_min": 462,
+   "where": "west side, belt 2 from the top"
   },
   {
    "item": "coal",
-   "per_min": 20,
-   "where": "west side, bottom belt"
+   "per_min": 300,
+   "where": "west side, belt 3 from the top"
   },
   {
-   "item": "water",
-   "per_min": 2900,
-   "where": "south-east, left pipe"
+   "item": "copper-plate",
+   "per_min": 199,
+   "where": "west side, belt 4 from the top"
   },
   {
-   "item": "crude-oil",
-   "per_min": 1200,
-   "where": "south-east, right pipe"
+   "item": "steel-plate",
+   "per_min": 45,
+   "where": "west side, belt 5 from the top"
+  },
+  {
+   "item": "battery",
+   "per_min": 22,
+   "where": "west side, belt 6 from the top, from the oil site"
+  },
+  {
+   "item": "plastic-bar",
+   "per_min": 22,
+   "where": "west side, belt 7 from the top, from the oil site"
+  },
+  {
+   "item": "lubricant",
+   "per_min": 165,
+   "where": "west side pipe, from the oil site"
   }
  ],
  "outputs": [
   {
    "item": "construction-robot",
-   "per_min": 5.6,
-   "where": "north-west chest, right; stops at 100"
+   "per_min": 5.5,
+   "where": "red chest beside its assembler; stops at 100. The two kinds share 11 a minute"
   },
   {
    "item": "logistic-robot",
-   "per_min": 5.6,
-   "where": "north-west chest, left; stops at 100"
+   "per_min": 5.5,
+   "where": "red chest beside its assembler; stops at 100. The two kinds share 11 a minute"
   },
   {
-   "item": "roboport",
-   "per_min": 0.2,
-   "where": "south-west chest; stops at 2 in stock"
-  },
-  {
-   "item": "firearm-magazine",
-   "per_min": 8.8,
-   "where": "south chest, left of the ammo pair; stops when 3 slots are full"
+   "item": "military-science-pack",
+   "per_min": 60,
+   "where": "east side, upper belt"
   },
   {
    "item": "piercing-rounds-magazine",
-   "per_min": 8.8,
-   "where": "south chest, right of the ammo pair; stops when 3 slots are full"
+   "per_min": 15,
+   "where": "east side, lower belt, for the ammo ring"
+  },
+  {
+   "item": "roboport",
+   "per_min": 0.1,
+   "where": "red chest beside its assembler; stops at 2"
   }
  ],
  "requires": [
   "construction-robotics",
   "logistic-robotics",
-  "advanced-oil-processing",
+  "lubricant",
+  "military-science-pack",
   "military-2",
+  "stone-wall",
   "automation-2",
   "fast-inserter",
   "electric-energy-distribution-1"
  ],
  "steps": [
-  "Paste it, then connect the four belts on the west side, top to bottom: steel, iron, copper, coal.",
-  "Connect the south-east pipes: water on the left, crude oil on the right.",
-  "Take robots, roboports and ammo from the red chests."
+  "Paste the oil site and its advanced version first: they make the plastic, batteries and lubricant.",
+  "Connect the belts on the west side, and the lubricant pipe at the north-west.",
+  "Send military science to the free lane of the lab block, and the ammo belt to your turrets.",
+  "Take robots and roboports from the red chests."
  ],
- "expansion": "Keep 12 tiles free on the north side for beacons; upgrade the assemblers, belts and inserters in place.",
- "power_kw": 7850,
+ "expansion": "Assemblers and inserters can be swapped for faster ones in place.",
+ "power_kw": 8150,
  "tested": "in-game"
 }
