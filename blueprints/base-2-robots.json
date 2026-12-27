@@ -3,12 +3,12 @@
  "title": "Whole base 2: blue and military science, robots",
  "stage": "robots",
  "order": 1,
- "summary": "Paste it over base 1. It adds blue and military science at 60 a minute, an oil site with advanced processing, robots, roboports and red ammo, and removes nothing.",
+ "summary": "Paste it over base 1. It adds blue and military science at 60 a minute, an oil site, robots, roboports and red ammo, and removes nothing.",
  "outputs": [
   {
    "item": "chemical-science-pack",
    "per_min": 60,
-   "where": "straight into the labs"
+   "where": "straight into the labs; about 35 until advanced oil processing"
   },
   {
    "item": "military-science-pack",
@@ -18,7 +18,7 @@
   {
    "item": "construction-robot",
    "per_min": 5,
-   "where": "steel chest in the robots block"
+   "where": "steel chest in the robots block, after advanced oil processing"
   },
   {
    "item": "logistic-robot",
@@ -34,8 +34,7 @@
  "requires": [
   "chemical-science-pack",
   "military-science-pack",
-  "advanced-oil-processing",
-  "lubricant",
+  "oil-processing",
   "battery",
   "automation-2",
   "fast-inserter",
@@ -44,6 +43,7 @@
  ],
  "steps": [
   "Paste it on the same spot; it lines up by itself, and pieces that are already there stay.",
+  "The three refineries start on basic oil. As soon as advanced oil processing is researched, set them to that recipe: blue science speeds up and the robots start.",
   "The robots block makes roboports, but the blueprint places none: put them where you want robots to work, then drop robots in.",
   "Blue science takes about 30 minutes to reach full speed, and the older sciences run slower while the new belts fill.",
   "Power: about 70 steam engines in total at this stage."
