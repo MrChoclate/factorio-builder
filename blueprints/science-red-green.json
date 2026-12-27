@@ -3,7 +3,7 @@
  "title": "Red and green science",
  "stage": "start",
  "order": 40,
- "summary": "Two joined blocks that make 60 red and 60 green science packs per minute with basic assemblers.",
+ "summary": "One compact block of 30 basic assemblers that makes 60 red and 60 green science packs per minute, with every intermediate made once.",
  "inputs": [
   {
    "item": "iron-plate",
@@ -37,7 +37,7 @@
   "Connect iron and copper on the west side.",
   "Run the east belt into the upper belt of the lab block."
  ],
- "expansion": "Upgrade to assembler 2 in place for 90 of each per minute.",
- "power_kw": 4020,
+ "expansion": "Swap to assembler 2 and fast inserters in place for up to 90 of each per minute.",
+ "power_kw": 3352,
  "tested": "in-game"
 }

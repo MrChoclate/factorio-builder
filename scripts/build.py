@@ -8,6 +8,9 @@ TESTED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tested.json")
 A2, CH, LONG, FAST = "assembling-machine-2", "chemical-plant", "long-handed-inserter", "fast-inserter"
 
 
+from realize import block
+
+
 def robot_factory():
     b = BP("Robot factory: 10 robots/min", ["construction-robot", "logistic-robot"],
            "Inputs on the west side, top to bottom: steel, iron, copper, coal. Water and crude oil from the south-east.")
@@ -146,25 +149,10 @@ def defence():
 
 
 def science_red_green():
-    b = BP("Red and green science: 30/min", ["automation-science-pack", "logistic-science-pack"],
-           "West side, top to bottom: iron, copper. Red and green leave on one belt on the east side.")
-    A1 = "assembling-machine-1"
-    asm = lambda x, y, r: b.machine(A1, x, y, r)
-    b.belt((-4, -1), (-1, -1), last=S); b.belt((-4, 1), (-1, 1), last=N)
-    b.belt((-1, 0), (23, 0)); b.belt((1, 1), (32, 1))         # A: iron|copper, B: belts|gears
-    for x in (2, 6):
-        asm(x, -3, "iron-gear-wheel"); b.ins(x - 1, -1, S); b.ins(x, -1, S); b.ins(x + 1, -1, N, LONG)
-    for x in (10, 13, 16, 19, 22):
-        asm(x, -3, "automation-science-pack"); b.ins(x - 1, -1, S); b.ins(x, -1, S, LONG); b.ins(x, -5, S)
-    asm(2, 4, "copper-cable"); b.ins(2, 2, N, LONG); b.ins(4, 3, W); b.ins(4, 4, W)
-    asm(6, 4, "electronic-circuit"); b.ins(6, 2, N, LONG); b.ins(8, 4, W)
-    asm(10, 4, "inserter"); b.ins(9, 2, N); b.ins(10, 2, N, LONG); b.ins(10, 6, N)
-    asm(13, 4, "transport-belt"); b.ins(12, 2, N); b.ins(13, 2, N, LONG); b.ins(14, 2, S)
-    for x in range(16, 32, 3):
-        asm(x, 4, "logistic-science-pack"); b.ins(x, 2, N); b.ins(x - 1, 6, S); b.ins(x, 6, N, LONG)
-    b.belt((10, 7), (31, 7))
-    b.belt((10, -6), (35, -6), (35, 0), last=S); b.belt((16, 8), (35, 8), (35, 2), last=N); b.belt((35, 1), (38, 1))
-    return b
+    """One block that makes each intermediate once; layout found by planner.py, belts by realize.py."""
+    return block("start", "Red and green science: 60/min", ["automation-science-pack", "logistic-science-pack"],
+                 "West side: iron on the upper belt, copper on the lower one. Red (north lane) and green (south lane) leave on one belt on the east side.",
+                 [({"N": "automation-science-pack", "S": "logistic-science-pack"}, 8)], "small-electric-pole").b
 
 
 def science_blue():
@@ -236,11 +224,11 @@ META = {
            {"item": "steel-plate", "per_min": 60, "where": "west side, 3rd belt; can come later"}, {"item": "stone", "per_min": 100, "where": "west side, 4th belt"},
            {"item": "coal", "per_min": 5, "where": "west side, bottom belt"}, {"item": "wood", "per_min": 0, "where": "by hand, in the chest beside the small pole assembler"}],
    outputs=[], requires=["automation", "logistics"], steps=["Connect the five belts on the west side. Steel can wait until you have it.", "Put wood in the chest west of the small pole assembler.", "To change how much is kept, click the inserter that fills a chest and edit its number."], expansion="Upgrade to assembler 2 in place."),
- "science-red-green": dict(title="Red and green science", stage="start", order=40, summary="Two joined blocks that make 60 red and 60 green science packs per minute with basic assemblers.",
+ "science-red-green": dict(title="Red and green science", stage="start", order=40, summary="One compact block of 30 basic assemblers that makes 60 red and 60 green science packs per minute, with every intermediate made once.",
    inputs=[{"item": "iron-plate", "per_min": 450, "where": "west side, upper belt"}, {"item": "copper-plate", "per_min": 150, "where": "west side, lower belt"}],
    outputs=[{"item": "automation-science-pack", "per_min": 60, "where": "east side, left lane"}, {"item": "logistic-science-pack", "per_min": 60, "where": "east side, right lane"}],
    requires=["automation", "logistics", "logistic-science-pack"], steps=["Connect iron and copper on the west side.", "Run the east belt into the upper belt of the lab block."],
-   expansion="Upgrade to assembler 2 in place for 90 of each per minute."),
+   expansion="Swap to assembler 2 and fast inserters in place for up to 90 of each per minute."),
  "labs": dict(title="30 labs", stage="start", order=50, summary="30 labs that hand science packs to each other, enough for 60 packs of each colour per minute at 30 seconds a pack.",
    inputs=[{"item": "automation-science-pack", "per_min": 60, "where": "west side, upper belt"}, {"item": "logistic-science-pack", "per_min": 60, "where": "west side, upper belt"},
            {"item": "chemical-science-pack", "per_min": 60, "where": "west side, lower belt"}], outputs=[],
@@ -283,9 +271,9 @@ def routed(make, pad=(3, 3)):
 def main():
     os.makedirs(OUT, exist_ok=True)
     import base
-    red_green = science_red_green(); red_green.power("small-electric-pole")
+    red_green = science_red_green()
     blue = routed(science_blue, pad=(0, 1)); blue.power()
-    bps = {"smelter-column": smelter(), "smelter-tile": smelter_tile(), "ammo-starter": ammo_starter(), "defence-wall": defence(), "science-red-green": base.science_60(red_green),
+    bps = {"smelter-column": smelter(), "smelter-tile": smelter_tile(), "ammo-starter": ammo_starter(), "defence-wall": defence(), "science-red-green": red_green,
            "labs": labs(), "science-blue": base.blue_60(blue), "robot-factory": routed(robot_factory)}
     for id, b in bps.items():
         if not b.powered: b.power("medium-electric-pole" if id == "robot-factory" else "small-electric-pole"); b.powered = True

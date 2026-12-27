@@ -1,0 +1,26 @@
+{
+ "burner-inserter": {
+  "belt-belt": 51.5,
+  "belt-chest": 51.5,
+  "chest-belt": 47.5,
+  "chest-chest": 47.5
+ },
+ "inserter": {
+  "belt-belt": 54.5,
+  "belt-chest": 54.5,
+  "chest-belt": 51.5,
+  "chest-chest": 51.5
+ },
+ "long-handed-inserter": {
+  "belt-belt": 72.0,
+  "belt-chest": 72.0,
+  "chest-belt": 75.0,
+  "chest-chest": 75.0
+ },
+ "fast-inserter": {
+  "belt-belt": 164.0,
+  "belt-chest": 164.0,
+  "chest-belt": 150.0,
+  "chest-chest": 150.0
+ }
+}
