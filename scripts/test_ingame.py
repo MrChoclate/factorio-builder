@@ -7,10 +7,10 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 BP = os.path.join(ROOT, "blueprints")
 # belts: item, tile, items per second on each lane (left, right); fluids: name, tile; watch: outputs to count
 CASES = {
- "robot-factory": dict(belts=[["steel-plate", -9, -3], ["iron-plate", -9, -1], ["copper-plate", -9, 1], ["coal", -9, 10]],
-    fluids=[["water", 65, 14], ["crude-oil", 67, 14]], origin=["electronic-circuit", 6, -3], drain=True, expect={"construction-robot": 5, "logistic-robot": 5},
-    watch=["construction-robot", "logistic-robot", "roboport", "firearm-magazine", "piercing-rounds-magazine", "flying-robot-frame", "electric-engine-unit",
-           "engine-unit", "battery", "electronic-circuit", "advanced-circuit", "plastic-bar", "sulfur", "iron-plate", "copper-plate", "steel-plate"]),
+ "robot-factory": dict(belts=[], fluids=[], origin=["assembling-machine-2", 2, 4], drain=True, sink_rates=[False, 15],
+    expect={"flying-robot-frame": 10.8, "military-science-pack": 59.5, "piercing-rounds-magazine": 44},
+    watch=["construction-robot", "logistic-robot", "roboport", "military-science-pack", "firearm-magazine", "piercing-rounds-magazine", "grenade", "stone-wall", "flying-robot-frame", "electric-engine-unit",
+           "engine-unit", "electronic-circuit", "advanced-circuit", "battery", "plastic-bar", "lubricant", "iron-plate", "copper-plate", "steel-plate", "coal", "stone-brick"]),
  "smelter-column": dict(stack=2, belts=[["iron-ore", -7, 9], ["coal", -7, 11], ["iron-ore", -7, 30], ["coal", -7, 32]], fluids=[], origin=["stone-furnace", 0, 2], sinks=[[25, 10], [25, 31]], expect={"iron-plate": 1780}, watch=["iron-plate"]),
  "smelter-tile": dict(belts=[["iron-ore", 0, 0, 1], ["coal", 0, 0, 2], ["iron-ore", 0, 10, 1], ["coal", 0, 10, 2],
       ["iron-ore", 0, 11, 1], ["coal", 0, 11, 2], ["iron-ore", 0, 21, 1], ["coal", 0, 21, 2]], fluids=[], origin=["stone-furnace", 0, 2],
@@ -125,7 +125,13 @@ script.on_event(defines.events.on_tick, function(ev)
     for _, b in pairs(r.belts) do
       for l = b[3] or 1, b[3] or 2 do local t = b[1].get_transport_line(l); if t.can_insert_at_back() then t.insert_at_back({name=b[2]}, 1) end end
     end
-    for _, k in pairs(r.sinks) do k.get_transport_line(1).clear(); k.get_transport_line(2).clear() end
+    for n, k in pairs(r.sinks) do
+      local rate = CASES[id].sink_rates and CASES[id].sink_rates[n]   -- items per minute this exit takes, or everything
+      if not rate then k.get_transport_line(1).clear(); k.get_transport_line(2).clear()
+      elseif ev.tick % math.floor(3600 / rate) == 0 then
+        for l = 1, 2 do local t = k.get_transport_line(l); if #t > 0 then t.remove_item({name=t[1].name, count=1}); break end end
+      end
+    end
     if ev.tick % 60 == 0 then for _, t in pairs(r.taps) do t[1].remove_fluid(1, t[3] / 60) end end
     local c = CASES[id]
     if c.research and ev.tick % (60 * c.research) == 0 then  -- every lab uses one pack of each colour, as real research would
@@ -169,6 +175,9 @@ script.on_event(defines.events.on_tick, function(ev)
         if c.drain or c.detail then
           local fl = {}
           for i = 1, e.fluids_count do local f = e.get_fluid(i); fl[#fl+1] = f and (f.name .. ":" .. math.floor(f.amount)) or "-" end
+          if st == "item_ingredient_shortage" and e.get_recipe() then
+            for _, g in pairs(e.get_recipe().ingredients) do if g.type == "item" and e.get_item_count(g.name) < g.amount then fl[#fl+1] = "lacks " .. g.name end end
+          end
           log(string.format("RESULT %s @%d,%d %s %s made=%d %s", id, e.position.x-r.dx, e.position.y-r.dy, e.get_recipe() and e.get_recipe().name or e.name, st, e.products_finished, table.concat(fl, " ")))
         else r.sum = r.sum or {}; r.sum[e.name .. " " .. st] = (r.sum[e.name .. " " .. st] or 0) + 1 end
       end
