@@ -217,7 +217,7 @@ need = function(i, n)                                  -- how many are in hand; 
       end
     end
     if n > 0 and r.hand and (not some or S.starter.r == name) and not seen.starter then       -- the first assembler makes what no other machine makes
-      local m = S.starter; local cr = m.e.get_recipe(); local idle = not cr or (not m.e.is_crafting() and crafts_inside(m, R[cr.name]) == 0)
+      local m = S.starter; local cr = m.e.get_recipe(); local idle = not cr or m.e.status == defines.entity_status.full_output or (not m.e.is_crafting() and crafts_inside(m, R[cr.name]) == 0)
       if idle or cr.name == name and crafts_inside(m, r) < 3 then
         local c = math.max(n, math.min(math.ceil(((agg[i] or 0) - (S.inv[i] or 0))/out), math.ceil(40/r.t * math.min(1, S.rate/6))))
         feed_machine(m, name, math.min(c, math.max(2, math.ceil((pri == 1 and 100 or 30)/r.t)), 100))
@@ -409,6 +409,7 @@ local function act()
         for _, c in pairs(e.set_recipe(best.name) or {}) do add(c.name, c.count) end
         best.m.r = best.name; spend(GRAB, "taking")
       end
+      for _, c in pairs(e.get_output_inventory().get_contents()) do if not R[best.name].o[c.name] then add(c.name, c.count); e.get_output_inventory().remove{name=c.name, count=c.count} end end
     end
     for i, n in pairs(best.give) do
       local put_in = n
@@ -430,7 +431,7 @@ local function flow_in()                               -- every 4 ticks: ore, po
   for _, x in pairs(S.dr) do
     x[5] = math.min(x[5] + x[1]*4/60, 3)
     if x[5] >= 1 then
-      local e = x[6]; if not (e and e.valid) then e = s.find_entities_filtered{position={x[3]+0.5, x[4]+0.5}, radius=0.4, type={"transport-belt","furnace"}}[1]; x[6] = e end
+      local e = x[6]; if not (e and e.valid) then e = s.find_entities_filtered{area={{x[3]+0.3, x[4]+0.3}, {x[3]+0.7, x[4]+0.7}}, type={"transport-belt","furnace"}}[1]; x[6] = e end
       if e then
         local ok
         if e.type == "furnace" then ok = e.get_item_count(x[2]) < 10 and e.insert{name=x[2], count=1} > 0
@@ -542,6 +543,13 @@ script.on_event(defines.events.on_tick, function(ev)
     local st = f.get_item_production_statistics(s); local l = {}
     for _, p in ipairs(PACKS) do local n = st.get_input_count(p); l[#l+1] = string.format("%.0f", (n - (S.rates[p] or 0))/5); S.rates[p] = n end
     lg(string.format("RATE %s | nil " .. (S.nbad or 0) .. " | orders %d/%d pieces %d machines %d | ore %d hand %d belt %d | kW %d load %.2f | drills %d+%d | %s | time: %s", table.concat(l, " "), S.done, #O, S.placed, #S.mach, S.mined, S.hand, S.belt, S.supply or 0, S.load or 0, S.drills, S.burners, f.current_research and f.current_research.name or "-", names()))
+    if S.done < 14 then local z = {}; for _, m in pairs(S.by.smelt or {}) do if m.dr then local o = m.e.get_output_inventory()[1]; local i = m.e.get_inventory(defines.inventory.crafter_input)[1]; local u = m.e.get_fuel_inventory()[1]
+      z[#z+1] = string.format("%s %d>%s%d f%d s%d", m.dr:sub(1, 2), i.valid_for_read and i.count or 0, o.valid_for_read and o.name:sub(1, 2) or "", o.valid_for_read and o.count or 0, u.valid_for_read and u.count or 0, m.e.status) end end; lg("  furnaces " .. table.concat(z, ", ")) end
+    if (S.idle2 or 0) > 60 then
+      local z = {}; for _, m in pairs(S.mach) do if m.t == "assembling-machine" and #z < 14 then local r = m.e.get_recipe(); local q = {}
+        for _, v in pairs{defines.inventory.crafter_input, defines.inventory.crafter_output} do for _, c in pairs(m.e.get_inventory(v).get_contents()) do q[#q+1] = c.count .. " " .. c.name end; q[#q+1] = ">" end
+        z[#z+1] = (r and r.name or "-") .. " s" .. m.e.status .. " [" .. table.concat(q, " ") .. "]" end end; lg("  machines " .. table.concat(z, ", "))
+      z = {}; for _, j in pairs(jobs or {}) do z[#z+1] = j.key .. (j.direct and " direct" or "") .. (j.skip and " skip" or "") .. ((S.bad[j.key] or 0) > t and " bad" or "") end; lg("  jobs " .. table.concat(z, "; "):sub(1, 600)) end
     local h = O[S.k]; if h then local z = {}; for i, n in pairs(wants(h)) do if (S.inv[i] or 0) < n then z[#z+1] = i .. " " .. (S.inv[i] or 0) .. "/" .. n end end; local iv = {}; for i, n in pairs(S.inv) do if n > 0 then iv[#iv+1] = n .. " " .. i end end
       local cr = S.starter.e.get_recipe(); lg("  has " .. table.concat(iv, ", "):sub(1, 900)); lg("  starter " .. (cr and cr.name or "-") .. " status " .. S.starter.e.status .. " wait " .. #S.wait .. " jobs " .. #(jobs or {})); lg("  head order " .. S.k .. " lacks " .. table.concat(z, ", ")) end
   end
