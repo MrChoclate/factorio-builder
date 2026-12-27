@@ -6,23 +6,23 @@
  "summary": "One compact block that makes 5.5 construction and 5.5 logistic robots, 60 military science packs and 15 spare red ammo magazines per minute, plus roboports.",
  "inputs": [
   {
-   "item": "stone-brick",
+   "item": "coal",
    "per_min": 300,
    "where": "west side, belt 1 from the top"
   },
   {
-   "item": "iron-plate",
-   "per_min": 462,
+   "item": "copper-plate",
+   "per_min": 199,
    "where": "west side, belt 2 from the top"
   },
   {
-   "item": "coal",
-   "per_min": 300,
-   "where": "west side, belt 3 from the top"
+   "item": "plastic-bar",
+   "per_min": 22,
+   "where": "west side, belt 3 from the top, from the oil site"
   },
   {
-   "item": "copper-plate",
-   "per_min": 199,
+   "item": "iron-plate",
+   "per_min": 462,
    "where": "west side, belt 4 from the top"
   },
   {
@@ -31,12 +31,12 @@
    "where": "west side, belt 5 from the top"
   },
   {
-   "item": "battery",
-   "per_min": 22,
-   "where": "west side, belt 6 from the top, from the oil site"
+   "item": "stone-brick",
+   "per_min": 300,
+   "where": "west side, belt 6 from the top"
   },
   {
-   "item": "plastic-bar",
+   "item": "battery",
    "per_min": 22,
    "where": "west side, belt 7 from the top, from the oil site"
   },
@@ -91,6 +91,6 @@
   "Take robots and roboports from the red chests."
  ],
  "expansion": "Assemblers and inserters can be swapped for faster ones in place.",
- "power_kw": 8150,
+ "power_kw": 8410,
  "tested": "in-game"
 }

@@ -384,6 +384,138 @@
 },
 "out": 2,
 "time": 10
+},
+"rail": {
+"in": {
+"stone": 1,
+"iron-stick": 1,
+"steel-plate": 1
+},
+"out": 2,
+"time": 0.5
+},
+"electric-furnace": {
+"in": {
+"steel-plate": 10,
+"advanced-circuit": 5,
+"stone-brick": 10
+},
+"out": 1,
+"time": 5
+},
+"productivity-module": {
+"in": {
+"advanced-circuit": 5,
+"electronic-circuit": 5
+},
+"out": 1,
+"time": 15
+},
+"production-science-pack": {
+"in": {
+"electric-furnace": 1,
+"productivity-module": 1,
+"rail": 30
+},
+"out": 3,
+"time": 21
+},
+"utility-science-pack": {
+"in": {
+"low-density-structure": 3,
+"processing-unit": 2,
+"flying-robot-frame": 1
+},
+"out": 3,
+"time": 21
+},
+"low-density-structure": {
+"in": {
+"steel-plate": 2,
+"copper-plate": 20,
+"plastic-bar": 5
+},
+"out": 1,
+"time": 15
+},
+"processing-unit": {
+"in": {
+"electronic-circuit": 20,
+"advanced-circuit": 2,
+"sulfuric-acid": 5
+},
+"out": 1,
+"time": 10
+},
+"rocket-part": {
+"in": {
+"processing-unit": 1,
+"low-density-structure": 1,
+"rocket-fuel": 1
+},
+"out": 1,
+"time": 3
+},
+"rocket-fuel": {
+"in": {
+"solid-fuel": 10,
+"light-oil": 10
+},
+"out": 1,
+"time": 15
+},
+"rocket-silo": {
+"in": {
+"steel-plate": 1000,
+"concrete": 1000,
+"pipe": 100,
+"processing-unit": 200,
+"electric-engine-unit": 200
+},
+"out": 1,
+"time": 30
+},
+"cargo-landing-pad": {
+"in": {
+"concrete": 200,
+"steel-plate": 25,
+"processing-unit": 10
+},
+"out": 1,
+"time": 30
+},
+"concrete": {
+"in": {
+"stone-brick": 5,
+"iron-ore": 1,
+"water": 100
+},
+"out": 10,
+"time": 10
+},
+"speed-module": {
+"in": {
+"advanced-circuit": 5,
+"electronic-circuit": 5
+},
+"out": 1,
+"time": 15
+},
+"space-science-pack": {
+"in": {
+"iron-plate": 2,
+"carbon": 1,
+"ice": 1
+},
+"out": 5,
+"time": 15
+},
+"solid-fuel-from-light-oil": {
+"in": {
+"light-oil": 10
+},
+"out": 1,
+"time": 1
 }
 },
 "raw": {

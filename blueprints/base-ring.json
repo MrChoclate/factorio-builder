@@ -1,0 +1,28 @@
+{
+ "id": "base-ring",
+ "title": "Whole base: defence ring",
+ "stage": "start",
+ "order": 2,
+ "summary": "Ammo belt, turrets and a wall around the whole base, with the ore belts and pipes already passing underneath.",
+ "inputs": [
+  {
+   "item": "firearm-magazine",
+   "per_min": 55,
+   "where": "from the base, south side; red ammo joins with base 2"
+  }
+ ],
+ "outputs": [],
+ "requires": [
+  "gun-turret",
+  "stone-wall",
+  "logistics"
+ ],
+ "steps": [
+  "Paste it on the same spot as base 1; it lines up by itself.",
+  "Move the ore belts to the underground belts outside the wall.",
+  "Each side has a 4-tile gap in the wall so that you can walk out."
+ ],
+ "expansion": "Add turrets between the others along the belt.",
+ "power_kw": 1118,
+ "tested": "in-game"
+}

@@ -1,0 +1,75 @@
+{
+ "id": "base-2-robots",
+ "title": "Whole base 2: robots",
+ "stage": "robots",
+ "order": 1,
+ "summary": "Paste it over base 1. It adds blue and military science at 60 a minute, the oil site, robots and red ammo, and removes nothing.",
+ "inputs": [
+  {
+   "item": "iron-ore",
+   "per_min": 2600,
+   "where": "west side, three belts"
+  },
+  {
+   "item": "copper-ore",
+   "per_min": 890,
+   "where": "west side"
+  },
+  {
+   "item": "coal",
+   "per_min": 780,
+   "where": "west side"
+  },
+  {
+   "item": "stone",
+   "per_min": 700,
+   "where": "west side, bottom belt"
+  },
+  {
+   "item": "crude-oil",
+   "per_min": 3600,
+   "where": "north side, left pipe"
+  },
+  {
+   "item": "water",
+   "per_min": 900,
+   "where": "north side, right pipe"
+  }
+ ],
+ "outputs": [
+  {
+   "item": "chemical-science-pack",
+   "per_min": 35,
+   "where": "straight into the labs; 60 with base 3"
+  },
+  {
+   "item": "military-science-pack",
+   "per_min": 60,
+   "where": "straight into the labs"
+  },
+  {
+   "item": "piercing-rounds-magazine",
+   "per_min": 15,
+   "where": "onto the ammo ring"
+  }
+ ],
+ "requires": [
+  "chemical-science-pack",
+  "military-science-pack",
+  "oil-processing",
+  "battery",
+  "automation-2",
+  "fast-inserter",
+  "electric-energy-distribution-1",
+  "construction-robotics",
+  "logistic-robotics"
+ ],
+ "steps": [
+  "Paste it on the same spot as base 1; pieces that are already there stay.",
+  "Connect two more iron ore belts, crude oil and water.",
+  "Robots start with base 3, because they need lubricant."
+ ],
+ "expansion": "Paste base 3 over it after researching advanced oil processing.",
+ "power_kw": 40335,
+ "tested": "in-game"
+}
