@@ -59,6 +59,10 @@ def main(source=ROOT / "blueprints", out=ROOT / "dist"):
     shutil.rmtree(out, ignore_errors=True)
     shutil.copytree(ROOT / "site", out)
     (Path(out) / "data.json").write_text(json.dumps({"stages": stages, "blueprints": items}), "utf-8")
+    texts = Path(out) / "blueprints"
+    texts.mkdir(exist_ok=True)
+    for m in items:
+        (texts / f"{m['id']}.txt").write_text(m["string"], "utf-8")
     print(f"{len(items)} blueprints written to {out}")
 
 

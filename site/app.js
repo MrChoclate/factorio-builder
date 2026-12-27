@@ -35,6 +35,8 @@ function copyButton(bp) {
   } }, 'Copy blueprint');
 }
 
+const download = bp => el('a', { href: `blueprints/${bp.id}.txt`, download: `${bp.id}.txt` }, 'Download .txt');
+
 const parsed = new Map();
 function parts(bp) {
   if (!parsed.has(bp.id)) parsed.set(bp.id, decode(bp.string).then(flatten));
@@ -59,7 +61,7 @@ function card(bp) {
   return el('article', { className: 'card' }, preview(bp), el('div', {},
     el('h3', {}, el('a', { href: `#${bp.id}` }, bp.title)),
     el('p', { className: 'dim' }, bp.summary), ...flows(bp),
-    el('div', { className: 'row' }, copyButton(bp), el('a', { href: `#${bp.id}` }, 'Details'))));
+    el('div', { className: 'row' }, copyButton(bp), download(bp), el('a', { href: `#${bp.id}` }, 'Details'))));
 }
 
 const table = (title, rows) => rows.length ? el('section', {}, el('h3', {}, title),
@@ -83,7 +85,9 @@ async function detail(bp) {
     ...all.map((p, i) => el('option', { value: i }, p.label || `Blueprint ${i + 1}`))) : null;
   main.replaceChildren(
     el('a', { href: `#${stage.id}`, className: 'dim' }, stage.title), el('h2', {}, bp.title), el('p', {}, bp.summary),
-    el('div', { className: 'row' }, copyButton(bp), el('span', { className: 'dim' }, TESTED[bp.tested]), picker),
+    el('div', { className: 'row' }, copyButton(bp), download(bp), el('span', { className: 'dim' }, TESTED[bp.tested]), picker),
+    el('details', {}, el('summary', {}, 'Show blueprint text'),
+      el('textarea', { value: bp.string, readOnly: true, rows: 8, style: 'width:100%', ariaLabel: 'Blueprint text', onfocus: e => e.target.select() })),
     el('div', { className: 'detail' }, canvas, el('div', {},
       bp.steps?.length ? el('section', {}, el('h3', {}, 'How to use it'), el('ol', {}, ...bp.steps.map(s => el('li', {}, s)))) : null,
       ...flows(bp),
