@@ -26,7 +26,7 @@ def run(game, b, minutes, echo=True):
     c = dict(stages=st, dx=-b.origin[0], dy=-b.origin[1], watch=T.WATCH, stocked=False, probe=[])
     d = tempfile.mkdtemp(prefix="factorio-goal-"); mod = d + "/mods/basetest"; os.makedirs(mod)
     json.dump({"name": "basetest", "version": "0.0.1", "title": "t", "author": "t", "factorio_version": "2.1", "dependencies": ["base", "space-age"]}, open(mod + "/info.json", "w"))
-    open(mod + "/control.lua", "w").write(T.LUA.replace("@C@", json.dumps(c)).replace("{192, 64}, 9", "{256, 224}, 11"))
+    open(mod + "/control.lua", "w").write(T.LUA.replace("@C@", json.dumps(c)))
     open(d + "/config.ini", "w").write(f"[path]\nread-data={game}/data\nwrite-data={d}\n")
     exe = [game + "/bin/x64/factorio", "-c", d + "/config.ini", "--mod-directory", d + "/mods"]; seen = []
     def take(l):

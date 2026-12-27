@@ -1,0 +1,25 @@
+{
+ "id": "base-wall",
+ "title": "Whole base: wall",
+ "stage": "robots",
+ "order": 2,
+ "summary": "1,428 wall pieces around the ammo ring. It is separate because it can wait until base 2, which saves over an hour at the start.",
+ "inputs": [
+  {
+   "item": "stone-wall",
+   "per_min": 10,
+   "where": "from the mall; any rate is fine"
+  }
+ ],
+ "outputs": [],
+ "requires": [
+  "stone-wall"
+ ],
+ "steps": [
+  "Paste it on the same spot, after the ammo ring.",
+  "Each side has a gap so that you can walk out."
+ ],
+ "expansion": "Double it where attacks are heavy.",
+ "power_kw": 0,
+ "tested": "in-game"
+}

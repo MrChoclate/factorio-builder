@@ -14,6 +14,7 @@ Builds a whole base from the goal (60 of each science a minute) instead of chang
 
     python3 scripts/goalsearch.py OUT --first 3000 --n 48 --rounds 5 --jobs 4       # 9 minutes, 288 layouts
     python3 scripts/goalgame.py FACTORIO_DIR OUT/3244.pkl 30 40 20 80               # pastes ring, wall and the four stages over each other; minutes per stage
+    python3 scripts/goalpublish.py OUT/3244.pkl GAME_LOG                             # writes blueprints/base-*
 
 A finished base is six blueprints on one 32-tile grid: stages 1 to 4 (each contains the ones before it), the ammo ring with its turrets, and the wall.
 

@@ -103,7 +103,7 @@ script.on_init(function()
   game.forces.player.enable_all_recipes()
   local s = game.create_surface("t", {width=1200, height=1200, default_enable_all_autoplace_controls=false,
     autoplace_settings={entity={treat_missing_as_default=false}, decorative={treat_missing_as_default=false}, tile={treat_missing_as_default=false}}})
-  s.generate_with_lab_tiles = true; s.request_to_generate_chunks({192, 64}, 9); s.force_generate_chunk_requests(); s.always_day = true
+  s.generate_with_lab_tiles = true; s.request_to_generate_chunks({256, 224}, 11); s.force_generate_chunk_requests(); s.always_day = true
   storage.s = s; storage.last = {}; storage.used = 0
   paste(1)
 end)

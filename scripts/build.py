@@ -216,41 +216,6 @@ META = {
    inputs=[{"item": "crude-oil", "per_min": 9600, "where": "east side, bottom pipe"}, {"item": "water", "per_min": 9500, "where": "east side pipe"}],
    outputs=[{"item": "petroleum-gas", "per_min": 9300, "where": "east side, middle pipe"}], requires=["advanced-oil-processing"], steps=["Connect crude and water on the east side.", "Take petroleum from the pipe in the middle of the east side."],
    expansion="Put speed modules in the refineries."),
- "base-1-first-hours": dict(title="Whole base 1: first hours", stage="start", order=1, summary="Smelters, the mall, red and green science at 60 a minute, 30 labs and starter ammo in one blueprint, all connected.",
-   inputs=[{"item": "iron-ore", "per_min": 900, "where": "west side, fourth belt from the north"}, {"item": "copper-ore", "per_min": 230, "where": "west side, third belt from the north; 900 while everything fills up"}, {"item": "coal", "per_min": 125, "where": "west side, second belt from the north"}, {"item": "stone", "per_min": 130, "where": "west side, northernmost belt; only while the mall fills up"}],
-   outputs=[{"item": "automation-science-pack", "per_min": 60, "where": "straight into the labs"}, {"item": "logistic-science-pack", "per_min": 60, "where": "straight into the labs"}, {"item": "firearm-magazine", "per_min": 55, "where": "south side, where the defence ring starts"}],
-   requires=["automation", "logistics", "electronics", "logistic-science-pack"],
-   steps=["Pick a flat place of about 200 by 160 tiles. The blueprint moves in steps of 32 tiles, so all base blueprints line up by themselves.", "Connect the four belts on the west side and the power.", "Put wood in the chest beside the small pole assembler.", "You can place it piece by piece: smelters first, then the mall, then science."],
-   expansion="Paste base 2 over it: nothing has to be removed."),
- "base-ring": dict(title="Whole base: defence ring", stage="start", order=2, summary="Ammo belt, turrets and a wall around the whole base, with the ore belts and pipes already passing underneath.",
-   inputs=[{"item": "firearm-magazine", "per_min": 55, "where": "from the base, south side; red ammo joins with base 2"}], outputs=[], requires=["gun-turret", "stone-wall", "logistics"],
-   steps=["Paste it on the same spot as base 1; it lines up by itself.", "Move the ore belts to the underground belts outside the wall.", "Each side has a 4-tile gap in the wall so that you can walk out."],
-   expansion="Add turrets between the others along the belt."),
- "base-2-robots": dict(title="Whole base 2: robots", stage="robots", order=1, summary="Paste it over base 1. It adds blue and military science at 60 a minute, the oil site, robots and red ammo, and removes nothing.",
-   inputs=[{"item": "iron-ore", "per_min": 2600, "where": "west side, three belts"}, {"item": "copper-ore", "per_min": 890, "where": "west side, third belt from the north"}, {"item": "coal", "per_min": 780, "where": "west side, second belt from the north"}, {"item": "stone", "per_min": 700, "where": "west side, northernmost belt"}, {"item": "crude-oil", "per_min": 3600, "where": "south side, left pipe"}, {"item": "water", "per_min": 900, "where": "south side, right pipe"}],
-   outputs=[{"item": "chemical-science-pack", "per_min": 35, "where": "straight into the labs; 60 with base 3"}, {"item": "military-science-pack", "per_min": 60, "where": "straight into the labs"}, {"item": "piercing-rounds-magazine", "per_min": 15, "where": "onto the ammo ring"}],
-   requires=["chemical-science-pack", "military-science-pack", "oil-processing", "battery", "automation-2", "fast-inserter", "electric-energy-distribution-1", "construction-robotics", "logistic-robotics"],
-   steps=["Paste it on the same spot as base 1; pieces that are already there stay.", "Connect two more iron ore belts, crude oil and water.", "Robots start with base 3, because they need lubricant."],
-   expansion="Paste base 3 over it after researching advanced oil processing."),
- "base-3-advanced-oil": dict(title="Whole base 3: advanced oil", stage="robots", order=2, summary="Paste it over base 2. Only recipes change: the same oil site gives twice as much, blue science reaches 60 a minute and the robots start.",
-   inputs=[{"item": "iron-ore", "per_min": 2600, "where": "west side, three belts"}, {"item": "copper-ore", "per_min": 890, "where": "west side, third belt from the north"}, {"item": "coal", "per_min": 780, "where": "west side, second belt from the north"}, {"item": "stone", "per_min": 700, "where": "west side, northernmost belt"}, {"item": "crude-oil", "per_min": 3600, "where": "south side, left pipe"}, {"item": "water", "per_min": 6800, "where": "south side, right pipe"}],
-   outputs=[{"item": "chemical-science-pack", "per_min": 60, "where": "straight into the labs"}, {"item": "military-science-pack", "per_min": 60, "where": "straight into the labs"}, {"item": "construction-robot", "per_min": 5.5, "where": "red chest in the robots block"}, {"item": "logistic-robot", "per_min": 5.5, "where": "red chest in the robots block"}, {"item": "piercing-rounds-magazine", "per_min": 15, "where": "onto the ammo ring"}],
-   requires=["advanced-oil-processing", "lubricant"], steps=["Paste it on the same spot as base 2."], expansion="Paste base 4 over it for the rocket silo and white science."),
- "base-4-rocket": dict(title="Whole base 4: rocket silo and white science", stage="space", order=1, summary="Paste it over base 3. It adds a second area to the east with a rocket silo that gets parts for a rocket every 5 minutes, and a landing pad whose white science goes straight to the labs. It removes nothing.",
-   inputs=[{"item": "iron-ore", "per_min": 900, "where": "east side"}, {"item": "copper-ore", "per_min": 900, "where": "east side"}, {"item": "stone", "per_min": 45, "where": "east side"}, {"item": "coal", "per_min": 260, "where": "east side"}, {"item": "crude-oil", "per_min": 3600, "where": "south side, left pipe of the east part"}, {"item": "water", "per_min": 5000, "where": "south side, right pipe of the east part"}],
-   outputs=[{"item": "rocket-part", "per_min": 10, "where": "in the silo"}, {"item": "space-science-pack", "per_min": 60, "where": "from the landing pad into the labs, as fast as your platform sends it"}, {"item": "space-platform-starter-pack", "per_min": 0.05, "where": "red chest in the rocket parts block"}],
-   requires=["rocket-silo", "low-density-structure", "processing-unit", "rocket-fuel", "concrete", "space-science-pack"], steps=["Paste it on the same spot as base 3.", "The silo and the landing pad are built by the rocket parts block itself; robots place them when they are ready.", "The landing pad already asks for white science."],
-   expansion="Paste base 5 over it for purple and yellow science."),
- "base-ring-east": dict(title="Whole base: defence ring, east part", stage="space", order=2, summary="Ammo belt, turrets and wall around the rocket area, fed by the end of the first ring.",
-   inputs=[{"item": "firearm-magazine", "per_min": 55, "where": "from the first ring"}], outputs=[], requires=["gun-turret", "stone-wall", "logistics"], steps=["Paste it on the same spot, after base 4."], expansion="Add turrets between the others along the belt."),
- "base-5-purple-yellow": dict(title="Whole base 5: purple and yellow science", stage="space", order=3, summary="Paste it over base 4. It adds a big block to the north that turns ore into 65 purple and 55 yellow science a minute, sends both to the labs, and makes the first oil site almost four times bigger. It removes nothing.",
-   inputs=[{"item": "iron-ore", "per_min": 5300, "where": "north side, ten belts in five pairs from the west"}, {"item": "copper-ore", "per_min": 4100, "where": "north side, the next eight belts in four pairs"}, {"item": "coal", "per_min": 950, "where": "west side of the north area, and one belt on the north side between the last two copper pairs"}, {"item": "stone", "per_min": 780, "where": "west side of the north area"}, {"item": "crude-oil", "per_min": 13200, "where": "south side of the first area, the same pipe as before"}, {"item": "water", "per_min": 19500, "where": "south side of the first area, the same pipe as before"}],
-   outputs=[{"item": "production-science-pack", "per_min": 65, "where": "straight into the labs"}, {"item": "utility-science-pack", "per_min": 55, "where": "straight into the labs"}],
-   requires=["production-science-pack", "utility-science-pack", "advanced-oil-processing", "low-density-structure", "processing-unit", "advanced-material-processing-2", "effect-transmission", "productivity-module", "speed-module"],
-   steps=["Paste it on the same spot as base 4. Two mall assemblers switch to steel furnaces and red belts, so stock those first.", "Connect the ore belts; the signs on the north side show iron and copper.", "Add pumpjacks and pumps to the two pipes on the south side: this stage uses almost four times more crude oil.", "Craft the 35 beacons, 20 red undergrounds and 13 red splitters in any free assembler. The 288 productivity and 70 speed modules can come later: without them the block makes about 35 purple and 40 yellow per minute.", "While the mall fills its chests, red and green science run slower."],
-   expansion="Next steps: better modules, more beacons, then foundries from Vulcanus."),
- "base-ring-north": dict(title="Whole base: defence ring, north part", stage="space", order=4, summary="Ammo belt, turrets and wall around the purple and yellow area, fed by the end of the east ring.",
-   inputs=[{"item": "firearm-magazine", "per_min": 55, "where": "from the east ring"}], outputs=[], requires=["gun-turret", "stone-wall", "logistics"], steps=["Paste it on the same spot, after base 5."], expansion="Add turrets between the others along the belt."),
 }
 
 
@@ -286,7 +251,7 @@ def main():
            "labs": labs(), "science-blue": blue, "oil-site": oil(False), "oil-site-advanced": oil(True), "rocket-fuel-site": fuel(), "oil-extension": wing, "science-purple-yellow": block5, "robot-factory": robots, "rocket-parts": rocket}
     for id, b in bps.items():
         if not b.powered: b.power("medium-electric-pole" if id in ("robot-factory", "oil-site", "oil-site-advanced", "rocket-fuel-site") else "small-electric-pole"); b.powered = True
-    # the whole base: once to count what it needs, then again with a mall that stocks exactly that
+    # the first whole base, only to count what the mall has to stock; the published one comes from goalpublish.py
     parts = {"labs": bps["labs"], "ammo": bps["ammo-starter"], "oil": bps["oil-site-advanced"],
              "robots": ports["robot-factory"], "science-blue": ports["science-blue"], "science-red-green": ports["science-red-green"], "rocket-parts": ports["rocket-parts"], "rocket-fuel-site": bps["rocket-fuel-site"],
              "oil-wing": wing, "purple-yellow": block5}
@@ -297,17 +262,15 @@ def main():
         parts["mall"] = base.mall(base.limits(Counter(e["name"] for e in whole.ents if e["_s"] in nauvis.EARLY) if turn else Counter()))   # later stages raise the limits
         whole = nauvis.base(parts)
     bps["mall"] = parts["mall"]
-    stages, base_ports = nauvis.stages(whole); bps.update(stages)
-    json.dump(base_ports, open(os.path.join(os.path.dirname(TESTED), "base-ports.json"), "w"))
     tested = json.load(open(TESTED)) if os.path.exists(TESTED) else {}
     items = []
     for id, b in bps.items():
-        if "ring" not in id and "purple-yellow" not in id: b.check()   # the player's block has a few spare inserters; for rings, its first inserter row stands on belts of the base
+        if "purple-yellow" not in id: b.check()   # the player's block has a few spare inserters
         s = encode(b.obj())
         open(os.path.join(OUT, id + ".txt"), "w").write(s + "\n")
         m = {"id": id, **META[id], "power_kw": b.kw(), "tested": "in-game" if tested.get(id) == s else "calculated"}
         json.dump(m, open(os.path.join(OUT, id + ".json"), "w"), indent=1)
-        if not id.startswith("base-"): items.append({**b.obj(), "index": len(items)})   # the base has its own pages
+        items.append({**b.obj(), "index": len(items)})
         print(id, len(b.ents), "entities", b.kw(), "kW", len(s), "chars")
 
     book = {"blueprint_book": {"item": "blueprint-book", "label": "Robot milestone", "icons": [{"signal": {"name": "construction-robot"}, "index": 1}],

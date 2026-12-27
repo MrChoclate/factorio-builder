@@ -1,31 +1,9 @@
 {
  "id": "base-1-first-hours",
- "title": "Whole base 1: first hours",
+ "title": "Whole base 1: red and green science",
  "stage": "start",
  "order": 1,
- "summary": "Smelters, the mall, red and green science at 60 a minute, 30 labs and starter ammo in one blueprint, all connected.",
- "inputs": [
-  {
-   "item": "iron-ore",
-   "per_min": 900,
-   "where": "west side, fourth belt from the north"
-  },
-  {
-   "item": "copper-ore",
-   "per_min": 230,
-   "where": "west side, third belt from the north; 900 while everything fills up"
-  },
-  {
-   "item": "coal",
-   "per_min": 125,
-   "where": "west side, second belt from the north"
-  },
-  {
-   "item": "stone",
-   "per_min": 130,
-   "where": "west side, northernmost belt; only while the mall fills up"
-  }
- ],
+ "summary": "Smelters, the mall, red and green science at 60 a minute, 60 labs and yellow ammo in one blueprint, all connected. You add the power plant, mines and oil wells. Building all four stages takes an estimated 3 h 26 min, or 3 h 46 min with the ammo ring and the wall.",
  "outputs": [
   {
    "item": "automation-science-pack",
@@ -40,22 +18,47 @@
   {
    "item": "firearm-magazine",
    "per_min": 55,
-   "where": "south side, where the defence ring starts"
+   "where": "south side, where the ammo ring starts"
   }
  ],
  "requires": [
   "automation",
   "logistics",
   "electronics",
+  "steel-processing",
+  "electric-energy-distribution-1",
   "logistic-science-pack"
  ],
  "steps": [
-  "Pick a flat place of about 200 by 160 tiles. The blueprint moves in steps of 32 tiles, so all base blueprints line up by themselves.",
-  "Connect the four belts on the west side and the power.",
+  "Pick a flat place of about 410 by 340 tiles for the whole base with its ring. The blueprint moves in steps of 32 tiles, so all base blueprints line up by themselves.",
+  "Build these yourself, because no stage contains them: the power plant, the mines and the oil wells. The mall makes the drills, pumpjacks, boilers, steam engines and offshore pumps for them.",
   "Put wood in the chest beside the small pole assembler.",
-  "You can place it piece by piece: smelters first, then the mall, then science."
+  "You can place it piece by piece: one iron and one copper smelter first, then the mall, then science.",
+  "Power: about 30 steam engines in total at this stage."
  ],
  "expansion": "Paste base 2 over it: nothing has to be removed.",
- "power_kw": 13865,
+ "inputs": [
+  {
+   "item": "iron-ore",
+   "per_min": 3400,
+   "where": "west side, belts 2, 3, 13, 14 and 15 of 22 from the north"
+  },
+  {
+   "item": "copper-ore",
+   "per_min": 550,
+   "where": "west side, belt 4 of 22 from the north"
+  },
+  {
+   "item": "coal",
+   "per_min": 420,
+   "where": "west side, belts 1 and 12 of 22 from the north; north side, belt 1 of 4 from the west"
+  },
+  {
+   "item": "stone",
+   "per_min": 220,
+   "where": "north side, belt 3 of 4 from the west"
+  }
+ ],
+ "power_kw": 25600,
  "tested": "in-game"
 }
