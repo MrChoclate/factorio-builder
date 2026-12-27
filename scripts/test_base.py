@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Paste the base stage by stage in a headless Factorio and check that each stage only adds.
-Usage: python3 scripts/test_base.py <factorio dir> <minutes for stage 1> <minutes for stage 2> ... (0 skips to the next stage at once)"""
+`LUA` is used by goalgame.py."""
 import json, os, re, subprocess, sys, tempfile
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 PACKS = ["automation-science-pack", "logistic-science-pack", "chemical-science-pack", "military-science-pack", "space-science-pack", "production-science-pack", "utility-science-pack"]
@@ -136,37 +136,3 @@ script.on_event(defines.events.on_tick, function(ev)
   end
 end)
 '''
-
-
-def main():
-    game = os.path.abspath(sys.argv[1]); mins = [int(a) for a in sys.argv[2:]]
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    c = json.load(open(os.path.join(ROOT, "scripts", "base-ports.json")))
-    for k, m in enumerate(mins):
-        st = c["stages"][k]; st.update(minutes=m, packs=PACKS[:st["packs"]], string=open(os.path.join(ROOT, "blueprints", st["id"] + ".txt")).read().strip())
-    c["stages"] = c["stages"][:len(mins)]; c["watch"] = WATCH; c["stocked"] = bool(os.environ.get("STOCKED")); c["probe"] = [[int(v) for v in q.split(",")] for q in os.environ.get("PROBE", "").split()]   # PROBE="12,3 14,3"
-    d = tempfile.mkdtemp(prefix="factorio-base-"); mod = d + "/mods/basetest"; os.makedirs(mod)
-    json.dump({"name": "basetest", "version": "0.0.1", "title": "t", "author": "t", "factorio_version": "2.1", "dependencies": ["base", "space-age"]}, open(mod + "/info.json", "w"))
-    open(mod + "/control.lua", "w").write(LUA.replace("@C@", json.dumps(c)))
-    open(d + "/config.ini", "w").write(f"[path]\nread-data={game}/data\nwrite-data={d}\n")
-    exe = [game + "/bin/x64/factorio", "-c", d + "/config.ini", "--mod-directory", d + "/mods"]
-    out = subprocess.run(exe + ["--create", d + "/t.zip"], capture_output=True, text=True).stdout
-    p = subprocess.Popen(exe + ["--benchmark", d + "/t.zip", "--benchmark-ticks", str(sum(mins) * 3600 + 10)], stdout=subprocess.PIPE, text=True)
-    for l in list(out.splitlines()) + [None]:
-        if l and ("RESULT" in l or "rror" in l): print(re.sub(r".*RESULT ", "", l), flush=True)
-    seen = []
-    for l in p.stdout:
-        if "RESULT" in l or "rror" in l: seen.append(re.sub(r".*RESULT ", "", l.rstrip())); print(seen[-1], flush=True)
-    # tested: everything built, nothing removed, powered, and the labs of the last stage use 55 of each colour a minute (yellow makes 57)
-    labs = [float(re.search(r"labs ([\d.]+)", l)[1]) for l in seen if " labs " in l]
-    ok = bool(labs) and labs[-1] >= 55 and not any(w in l for l in seen for w in ("GHOST LEFT", "REMOVED", "SPLIT", "UNPOWERED", "no belt", "rror"))
-    print("PASS" if ok else "FAIL")
-    path = os.path.join(ROOT, "scripts", "tested.json"); done = json.load(open(path))
-    for st in c["stages"]:
-        done.pop(st["id"], None)
-        if ok: done[st["id"]] = st["string"]
-    json.dump(done, open(path, "w"), indent=1)
-
-
-if __name__ == "__main__":
-    main()

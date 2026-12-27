@@ -111,9 +111,11 @@ def bootstrap(n=10):
             b.machine(A1, x + 1, y, "iron-gear-wheel"); b.machine(A1, x + 5, y, "transport-belt"); b.ins(x + 3, y, W); b.ins(x + 1, m, i); b.ins(x + 5, m, i)
             b.ins(x + 7, y, W); b.add("iron-chest", x + 8, y)
         b.poles += [(X + 4, m), (X + 8, m)]
-    for i, r in enumerate(("iron-gear-wheel", "copper-cable", "electronic-circuit", "inserter")): at(5, b.machine(A1, X + 2 + 3 * i, 13, r))      # fed by hand
+    for i, r in enumerate(("iron-gear-wheel", "copper-cable", "electronic-circuit", "inserter", "iron-gear-wheel")):      # fed by hand at first; iron comes from the second belt later
+        x = X + 2 + 3 * i; at(5 if i < 4 else 8, b.machine(A1, x, 14, r))
+        if i != 1: b.ins(x, 16, N)
     at(5, b.machine(A1, X + 13, 9, "assembling-machine-1"))
-    b.poles += [(X + 4, 15), (X + 10, 15), (X + 13, 11)]
+    b.poles += [(X + 4, 16), (X + 10, 16), (X + 13, 11), (X + 13, 16)]
     for i in range(3):
         x = X + 2 + 5 * i; at(3 if not i else 8, b.add("lab", x, 20)); at(8, b.machine(A1, x, 24, "automation-science-pack")); at(8, b.ins(x, 22, S)); b.poles += [(x + 1, 22)]
     for i in range(4):                                          # stone drops onto its belt

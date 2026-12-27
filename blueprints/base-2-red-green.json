@@ -1,0 +1,61 @@
+{
+ "id": "base-2-red-green",
+ "title": "Whole base 2: red and green science, ammo",
+ "stage": "start",
+ "order": 2,
+ "summary": "Smelters on electric drills, red and green science at 60 a minute, 60 labs, steel, and yellow ammo for the ring.",
+ "outputs": [
+  {
+   "item": "automation-science-pack",
+   "per_min": 60,
+   "where": "straight into the labs"
+  },
+  {
+   "item": "logistic-science-pack",
+   "per_min": 60,
+   "where": "straight into the labs"
+  },
+  {
+   "item": "firearm-magazine",
+   "per_min": 40,
+   "where": "south side, where the ammo ring starts"
+  }
+ ],
+ "requires": [
+  "automation",
+  "logistics",
+  "electronics",
+  "steel-processing",
+  "electric-energy-distribution-1",
+  "logistic-science-pack"
+ ],
+ "steps": [
+  "Paste each step on the same spot, in the order of the book. They line up by themselves, and nothing has to be removed.",
+  "Power: about 27 steam engines in total at the end of this book."
+ ],
+ "expansion": "Go on with the third book.",
+ "inputs": [
+  {
+   "item": "iron-ore",
+   "per_min": 1320,
+   "where": "west side, belts 2, 3 and 13 of 23 from the north"
+  },
+  {
+   "item": "copper-ore",
+   "per_min": 210,
+   "where": "west side, belt 14 of 23 from the north"
+  },
+  {
+   "item": "stone",
+   "per_min": 120,
+   "where": "north side, belt 3 of 4 from the west"
+  },
+  {
+   "item": "coal",
+   "per_min": 450,
+   "where": "west side, belts 1 and 12 of 23 from the north; north side, belt 1 of 4 from the west"
+  }
+ ],
+ "power_kw": 17742,
+ "tested": "in-game"
+}

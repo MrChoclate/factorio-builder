@@ -1,6 +1,6 @@
 """Goal-down optimiser, step 5: try many layouts of the whole base, with the score of its building steps. Bounded by the number of layouts, repeatable.
 First --n fresh layouts, then --rounds rounds that change the best eight a little.
-Usage: goalsearch.py OUT_FOLDER [--first 0] [--n 64] [--rounds 0] [--jobs 4]"""
+Usage: goalsearch.py OUT_FOLDER [--first 0] [--n 64] [--rounds 0] [--jobs 4] [--from LOG]     --from: go on from the layouts of an earlier search"""
 import json, os, pickle, random, sys, time
 from multiprocessing import Pool
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -10,7 +10,7 @@ from goalbase import encode
 
 def settings(seed):
     rnd = random.Random(seed)
-    return dict(seed=seed, steps=rnd.choice((4000, 8000)), cols=rnd.choice((2, 3, 4)), gap=rnd.choice((4, 5, 6, 7)), corr=rnd.choice((12, 14, 16, 18)), late=99, walk=rnd.choice((.7, 1, 1.5, 2)))
+    return dict(seed=seed, steps=rnd.choice((10000, 20000)), cols=rnd.choice((2, 3, 4)), gap=rnd.choice((4, 5, 6, 7)), corr=rnd.choice((12, 14, 16, 18)), late=99, walk=rnd.choice((.7, 1, 1.5, 2)))
 
 
 def change(seed, row):
@@ -37,9 +37,9 @@ def run(s):
 if __name__ == "__main__":
     a = sys.argv; opt = lambda n, d: int(a[a.index(n) + 1]) if n in a else d
     OUT = a[1]; os.makedirs(OUT, exist_ok=True); LIB = G.library(); GAME = S.Game(); t = time.time()
-    n, first = opt("--n", 64), opt("--first", 0); rows = []
+    n, first = opt("--n", 64), opt("--first", 0); rows = [json.loads(l) for l in open(a[a.index("--from") + 1])] if "--from" in a else []; old = rows
     with Pool(opt("--jobs", 4)) as p, open(os.path.join(OUT, "log.jsonl"), "a") as log:
-        for k in range(1 + opt("--rounds", 0)):
+        for k in range(bool(old), 1 + opt("--rounds", 0)):
             best = sorted((r for r in rows if r["score"]), key=lambda r: r["score"])[:8]; ids = range(first + k * n, first + k * n + n)
             for r in p.imap_unordered(run, [change(i, best[i % len(best)]) for i in ids] if k else ids):
                 rows.append(r); log.write(json.dumps(r) + "\n"); log.flush()

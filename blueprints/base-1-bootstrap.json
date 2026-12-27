@@ -1,0 +1,26 @@
+{
+ "id": "base-1-bootstrap",
+ "title": "Whole base 1: bootstrap and mall",
+ "stage": "start",
+ "order": 1,
+ "summary": "Starts with one assembler and one furnace: ten tiny steps with burner drills, then the mall. You make nothing by hand. The whole base takes an estimated 4 h 05 min to build.",
+ "outputs": [
+  {
+   "item": "automation-science-pack",
+   "per_min": 15,
+   "where": "straight into three labs"
+  }
+ ],
+ "requires": [],
+ "steps": [
+  "Pick a flat place of about 410 by 340 tiles for the whole base with its ring. The blueprints move in steps of 32 tiles, so they all line up by themselves.",
+  "Each step lists its materials in its description. Start a step only when you have all of them.",
+  "The burner drills need ore under them. The ones on coal, and the first two on stone, are not in the blueprint, because they can stand on any patch. Put the bootstrap on ore if you can; otherwise mine the ore elsewhere and carry it to the furnaces.",
+  "Put the parts into the five assemblers of the bootstrap by hand until their belts arrive, and wood in the chest beside the small pole assembler.",
+  "Power: about 8 steam engines in total at the end of this book."
+ ],
+ "expansion": "Go on with the second book: nothing has to be removed.",
+ "inputs": [],
+ "power_kw": 6669,
+ "tested": "in-game"
+}
