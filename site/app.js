@@ -5,7 +5,7 @@ const main = $('main'), search = $('search');
 const TESTED = { 'in-game': 'Tested in the game', calculated: 'Ratios calculated, not tested in the game', no: 'Not tested yet' };
 const name = s => { const t = s.replaceAll('-', ' '); return t[0].toUpperCase() + t.slice(1); };
 const num = n => n.toLocaleString('en', { maximumFractionDigits: 1 });
-let data;
+let data, icons;
 
 // Text always goes in as text nodes, so blueprint details can never inject markup.
 function el(tag, props = {}, ...kids) {
@@ -60,14 +60,28 @@ function preview(bp) {
 function card(bp) {
   return el('article', { className: 'card' }, preview(bp), el('div', {},
     el('h3', {}, el('a', { href: `#${bp.id}` }, bp.title)),
-    el('p', { className: 'dim' }, bp.summary), ...flows(bp),
+    el('p', { className: 'dim' }, bp.summary), chips('Input', bp.inputs), chips('Output', bp.outputs),
     el('div', { className: 'row' }, copyButton(bp), download(bp), el('a', { href: `#${bp.id}` }, 'Details'))));
 }
 
 const table = (title, rows) => rows.length ? el('section', {}, el('h3', {}, title),
   el('table', {}, el('tbody', {}, ...rows.map(r => el('tr', {}, ...r.map(c => el('td', {}, c))))))) : null;
-const rates = list => list.length ? list.map(i => [name(i.item) + (i.where ? ` (${i.where})` : ''), `${num(i.per_min)}/min`]) : [['Nothing']];
+// One cell of the game's icon sheet. It is decoration when the name stands next to it, otherwise it carries the name.
+function icon(id, label) {
+  const cell = icons?.icons[id];
+  if (cell == null) return label ? el('span', {}, label) : null;
+  const e = el('span', { className: 'pic', title: label ?? '' });
+  label ? (e.role = 'img', e.ariaLabel = label) : e.ariaHidden = 'true';
+  e.style.backgroundSize = `${icons.columns * 100}% ${icons.rows * 100}%`;
+  e.style.backgroundPosition = `${cell % icons.columns / (icons.columns - 1) * 100}% ${Math.floor(cell / icons.columns) / (icons.rows - 1) * 100}%`;
+  return e;
+}
+const named = (id, text = name(id)) => el('span', { className: 'named' }, icon(id), el('span', {}, text));
+
+const rates = list => list.length ? list.map(i => [named(i.item, name(i.item) + (i.where ? ` (${i.where})` : '')), `${num(i.per_min)}/min`]) : [['Nothing']];
 const flows = bp => [table('Input', rates(bp.inputs)), table('Output', rates(bp.outputs))];
+const chips = (title, list) => el('section', {}, el('h3', {}, title), el('ul', { className: 'chips' },
+  ...(list.length ? list.map(i => el('li', {}, icon(i.item, name(i.item)), ` ${num(i.per_min)}/min`)) : [el('li', {}, 'Nothing')])));
 
 async function detail(bp) {
   const stage = data.stages.find(s => s.id === bp.stage);
@@ -82,7 +96,7 @@ async function detail(bp) {
     draw(canvas, part);
     info.replaceChildren(...[
       table('Size and power', [['Size in tiles', `${s.width} × ${s.height}`], ...(bp.power_kw ? [['Power', `${num(bp.power_kw / 1000)} MW`]] : [])]),
-      table('Buildings', s.counts.map(([n, c]) => [name(n), num(c)]))].filter(Boolean));
+      table('Buildings', s.counts.map(([n, c]) => [named(n), num(c)]))].filter(Boolean));
   };
   const picker = all.length > 1 ? el('select', { ariaLabel: 'Blueprint in this book', onchange: e => show(all[e.target.value]) },
     ...all.map((p, i) => el('option', { value: i }, p.label || `Blueprint ${i + 1}`))) : null;
@@ -126,6 +140,7 @@ try {
   const r = await fetch('data.json');
   if (!r.ok) throw new Error(r.status);
   data = await r.json();
+  icons = await fetch('icons.json').then(i => i.ok ? i.json() : null).catch(() => null);
   const go = () => render().catch(e => { console.error(e); main.replaceChildren('This blueprint could not be displayed.'); });
   addEventListener('hashchange', () => { search.value = ''; go(); });
   search.addEventListener('input', go);

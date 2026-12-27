@@ -8,7 +8,7 @@ Ready-to-paste Factorio: Space Age blueprints for each stage of the game, publis
 
 ## Update the preview graphics
 
-`python3 scripts/make_sprites.py <data-raw.json> <Factorio data folder>` cuts the graphics the blueprints use into `site/sprites.webp`. Run it when a blueprint uses a new building or recipe; until then the preview shows a plain box. Add `--list` to see which game files it needs. The graphics belong to Wube Software and are only used for these previews.
+The site build fails when a blueprint uses a building that has no preview picture. `python3 scripts/make_sprites.py <folder>` cuts the graphics the blueprints use into `site/sprites.webp`; the folder holds `data-raw*.json` and the `factorio-graphics-*.zip` files. Commit the two `site/sprites.*` files with the blueprint. The icons of what machines make come from `site/icons.webp`. The graphics belong to Wube Software and are only used on this site.
 
 ## Add a blueprint
 

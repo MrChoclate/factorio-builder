@@ -31,3 +31,6 @@ select{font:inherit;padding:9px 10px;color:inherit;background:var(--panel);borde
 .pages{display:flex;gap:18px;margin-right:auto}.pages a{color:var(--dim);text-decoration:none;padding:4px 0;border-bottom:2px solid transparent}
 .pages a:hover{color:var(--text)}.pages a[aria-current]{color:var(--text);border-color:var(--hot)}
 footer{margin-top:48px;color:var(--dim);font-size:14px}
+.pic{display:inline-block;flex:none;width:28px;height:28px;background-image:url(icons.webp);vertical-align:middle}
+.named{display:flex;gap:8px;align-items:center}
+.chips{list-style:none;display:flex;flex-wrap:wrap;gap:8px 16px;margin:4px 0 14px;padding:0}.chips li{display:flex;gap:6px;align-items:center;font-variant-numeric:tabular-nums}
