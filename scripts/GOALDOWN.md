@@ -1,6 +1,6 @@
 # Goal-down optimiser
 
-Builds a whole base from the goal (60 of each science a minute) instead of changing an existing one at random. A result is a candidate: nothing here replaces the published base.
+Builds a whole base from the goal (60 of each science a minute) instead of changing an existing one at random. A result is a candidate: only `goalpublish.py` changes the published base.
 
 | Step | File | Does |
 |---|---|---|
@@ -10,13 +10,15 @@ Builds a whole base from the goal (60 of each science a minute) instead of chang
 | 4. Places | `layout.py` | Simulated annealing: short belts, few and short trips from the mall |
 | 5. Belts and pipes | `compose.py`, `beltroute.c` | Splitters, pipes, then all belts at once |
 | 6. Search | `goalsearch.py` | Many layouts with the real score, then small changes of the best ones; seeded and bounded |
-| 7. Proof | `goalgame.py` | Runs a stage in a headless Factorio; `goalmap.py` draws it |
+| 7. Proof | `goalgame.py` | Runs the ten stages in a headless Factorio; `goalmap.py` draws the base |
+| 8. Steps | `goalsteps.py`, `steps.py` | Cuts the base into 30 building steps with their materials, and scores the time to build them; `playthrough/play.py` lets a scripted player build them in the game |
 
-    python3 scripts/goalsearch.py OUT --first 3000 --n 48 --rounds 5 --jobs 4       # 9 minutes, 288 layouts
-    python3 scripts/goalgame.py FACTORIO_DIR OUT/3244.pkl 30 40 20 80               # pastes ring, wall and the four stages over each other; minutes per stage
-    python3 scripts/goalpublish.py OUT/3244.pkl GAME_LOG                             # writes blueprints/base-*
+    python3 scripts/goalsearch.py OUT --first 9000 --n 40 --rounds 1 --jobs 4       # 2 minutes; --from OLD/log.jsonl goes on from an earlier search
+    python3 scripts/goalgame.py FACTORIO_DIR OUT/9088.pkl 1 15 1 30 15 15 1 35 5 70 > GAME_LOG      # minutes per stage; ring and wall come last
+    python3 scripts/goalsteps.py OUT/9088.pkl steps.json && python3 scripts/steps.py steps.json --log
+    python3 scripts/goalpublish.py OUT/9088.pkl GAME_LOG "4 h 05 min"               # writes blueprints/base-*
 
-A finished base is six blueprints on one 32-tile grid: stages 1 to 4 (each contains the ones before it), the ammo ring with its turrets, and the wall.
+The published base is four books of small steps on one 32-tile grid, the ammo ring with its turrets, and the wall. The first ten steps are the bootstrap (`bootstrap()` in `blocks.py`): burner drills and furnaces, then assemblers fed by hand that make the parts of the mall. The plan assumes that a burner drill may stand anywhere on ore.
 
 ## What we learned
 - A trip to the mall costs as much time as placing many belts. Counting trips per kind of machine, instead of machines, took the score from 3:45 to 3:20.
@@ -24,6 +26,12 @@ A finished base is six blueprints on one 32-tile grid: stages 1 to 4 (each conta
 - The score does not see that the mall hangs on one belt. In the game its iron lane ran dry, so gears got their own iron belt, whose rest refills the lane for the south row (`makers` in `base.py`).
 - The wall costs about 80 minutes when it has to stand before stage 2 starts, and about 20 (with the ring) when it can wait.
 - A stage needs 30 to 50 minutes to fill its belts, and the older sciences run slower meanwhile.
+
+- Nothing flows in a pipe network wider or taller than 320 tiles (`PIPE_SPAN` in `layout.py`). The model did not know, and in the game production died at the purple stage.
+- Bigger steps are faster than many small ones once the mall runs, because every step costs a walk. Only the bootstrap gains from tiny steps, since each pair of drill and furnace pays for the next.
+- Gears are the bottleneck of the first hour. One more gear assembler, fed by a belt instead of by hand, brings the mall forward by 15 minutes in the score.
+- The silo goes last: its concrete takes long, and science does not wait for it.
+- Advanced oil needs blue science, so the refineries have to start on basic oil.
 
 ## Not in a generated base
 Power plant, mines, pumpjacks, modules and beacons. Some intermediates are made in several blocks (circuits, gears). Red chests were replaced by steel chests, because the mall has no advanced circuits.

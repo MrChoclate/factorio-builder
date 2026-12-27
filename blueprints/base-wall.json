@@ -3,7 +3,7 @@
  "title": "Whole base: wall",
  "stage": "robots",
  "order": 2,
- "summary": "1,428 wall pieces around the ammo ring. It is separate because it can wait until base 2, which saves over an hour at the start.",
+ "summary": "1,428 wall pieces around the ammo ring. It is separate because it can wait until blue science.",
  "inputs": [
   {
    "item": "stone-wall",

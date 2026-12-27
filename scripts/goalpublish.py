@@ -1,54 +1,53 @@
 #!/usr/bin/env python3
-"""Goal-down optimiser: publish a generated base as the whole base of the site.
-Usage: goalpublish.py <base.pkl> <log of goalgame.py for the same base>
-Writes blueprints/base-*.txt and .json, base-ports.json for test_base.py, and marks the blueprints as tested if the log shows a clean run."""
-import json, math, os, pickle, re, sys
+"""Goal-down optimiser: publish a generated base on the site as books of small building steps, each with its materials.
+Usage: goalpublish.py <base.pkl> <log of goalgame.py for the same base> <hours, e.g. "4 h 05 min">
+Writes blueprints/base-*.txt and .json, and marks them as tested if the log shows a clean run."""
+import base64, json, os, pickle, re, sys, zlib
+from collections import Counter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import goalbase as G, goalgame
+import goalbase as G, goalsteps
 from bplib import encode
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-SAME = "Paste it on the same spot; it lines up by itself, and pieces that are already there stay."
+SAME = "Paste each step on the same spot, in the order of the book. They line up by themselves, and nothing has to be removed."
 row = lambda item, n, where=None: {"item": item, "per_min": n, **({"where": where} if where else {})}
 labs = lambda *p: [row(f"{j}-science-pack", 60, "straight into the labs") for j in p]
-# per stage: what the base used in the game at full rate, and what it makes
-USE = {1: {"iron-ore": 3400, "copper-ore": 550, "coal": 420, "stone": 220},
-       2: {"iron-ore": 4500, "copper-ore": 810, "coal": 970, "stone": 610, "crude-oil": 3600, "water": 7100},
-       3: {"iron-ore": 5100, "copper-ore": 1600, "coal": 1100, "stone": 960, "crude-oil": 7200, "water": 12200},
-       4: {"iron-ore": 7500, "copper-ore": 5700, "coal": 2200, "stone": 1400, "crude-oil": 14400, "water": 23200}}
-META = {
- 1: dict(id="base-1-first-hours", title="Whole base 1: red and green science", stage="start", order=1,
-   summary="Smelters, the mall, red and green science at 60 a minute, 60 labs and yellow ammo in one blueprint, all connected. You add the power plant, mines and oil wells. Building all four stages takes an estimated 3 h 26 min, or 3 h 46 min with the ammo ring and the wall.",
-   outputs=labs("automation", "logistic") + [row("firearm-magazine", 55, "south side, where the ammo ring starts")],
-   requires=["automation", "logistics", "electronics", "steel-processing", "electric-energy-distribution-1", "logistic-science-pack"],
-   steps=["Pick a flat place of about 410 by 340 tiles for the whole base with its ring. The blueprint moves in steps of 32 tiles, so all base blueprints line up by themselves.",
-          "Build these yourself, because no stage contains them: the power plant, the mines and the oil wells. The mall makes the drills, pumpjacks, boilers, steam engines and offshore pumps for them.",
-          "Put wood in the chest beside the small pole assembler.", "You can place it piece by piece: one iron and one copper smelter first, then the mall, then science."],
-   expansion="Paste base 2 over it: nothing has to be removed."),
- 2: dict(id="base-2-robots", title="Whole base 2: blue and military science, robots", stage="robots", order=1,
-   summary="Paste it over base 1. It adds blue and military science at 60 a minute, an oil site, robots, roboports and red ammo, and removes nothing.",
-   outputs=[row("chemical-science-pack", 60, "straight into the labs; about 35 until advanced oil processing")] + labs("military") + [row("construction-robot", 5, "steel chest in the robots block, after advanced oil processing"), row("logistic-robot", 5, "steel chest in the robots block, once the construction robots are stocked"), row("piercing-rounds-magazine", 15, "onto the ammo ring")],
+WORDS = {"copper-plate": "copper", "iron-plate": "iron", "stone-brick": "bricks", "steel": "steel", "rg": "red and green science", "labs": "labs", "mall": "mall", "ammo": "ammo", "oil": "oil", "blue": "blue science",
+         "mil": "military science", "robots": "robots", "fuel": "rocket fuel", "rocket": "rocket parts", "modules": "modules", "pl": "plastic", "purple": "purple science", "rails": "rails", "furnaces": "electric furnaces",
+         "battery": "batteries", "pu": "processing units", "frames": "robot frames", "lds": "low density structure", "yellow": "yellow science", "pad": "landing pad", "silo": "rocket silo"}
+# stages in a book; the silo stands in the last one, because its materials take longest
+BOOKS = {
+ (1,): dict(id="base-1-bootstrap", title="Whole base 1: bootstrap and mall", stage="start", order=1,
+   summary="Starts with one assembler and one furnace: ten tiny steps with burner drills, then the mall. You make nothing by hand. The whole base takes an estimated @T@ to build.",
+   outputs=[row("automation-science-pack", 15, "straight into three labs")], requires=[],
+   steps=["Pick a flat place of about 410 by 340 tiles for the whole base with its ring. The blueprints move in steps of 32 tiles, so they all line up by themselves.",
+          "Each step lists its materials in its description. Start a step only when you have all of them.",
+          "The burner drills need ore under them. The ones on coal, and the first two on stone, are not in the blueprint, because they can stand on any patch. Put the bootstrap on ore if you can; otherwise mine the ore elsewhere and carry it to the furnaces.",
+          "Put the parts into the five assemblers of the bootstrap by hand until their belts arrive, and wood in the chest beside the small pole assembler."],
+   expansion="Go on with the second book: nothing has to be removed."),
+ (2, 3): dict(id="base-2-red-green", title="Whole base 2: red and green science, ammo", stage="start", order=2,
+   summary="Smelters on electric drills, red and green science at 60 a minute, 60 labs, steel, and yellow ammo for the ring.",
+   outputs=labs("automation", "logistic") + [row("firearm-magazine", 40, "south side, where the ammo ring starts")],
+   requires=["automation", "logistics", "electronics", "steel-processing", "electric-energy-distribution-1", "logistic-science-pack"], steps=[], expansion="Go on with the third book."),
+ (4, 5): dict(id="base-3-blue-robots", title="Whole base 3: blue and military science, robots", stage="robots", order=1,
+   summary="Adds oil, blue and military science at 60 a minute, robots, roboports and red ammo.",
+   outputs=labs("chemical", "military") + [row("construction-robot", 5, "steel chest in the robots block"), row("logistic-robot", 5, "steel chest in the robots block, once the construction robots are stocked"), row("piercing-rounds-magazine", 15, "onto the ammo ring")],
    requires=["chemical-science-pack", "military-science-pack", "oil-processing", "battery", "automation-2", "fast-inserter", "construction-robotics", "logistic-robotics"],
-   steps=[SAME, "The three refineries start on basic oil. As soon as advanced oil processing is researched, set them to that recipe: blue science speeds up and the robots start.", "The robots block makes roboports, but the blueprint places none: put them where you want robots to work, then drop robots in.", "Blue science takes about 30 minutes to reach full speed, and the older sciences run slower while the new belts fill."],
-   expansion="Paste base 3 over it for the rocket silo."),
- 3: dict(id="base-3-rocket", title="Whole base 3: rocket silo and white science", stage="space", order=1,
-   summary="Paste it over base 2. It adds rocket parts, rocket fuel, the silo and a landing pad whose white science goes straight to the labs. It removes nothing.",
-   outputs=[row("rocket-part", 10, "in the silo"), row("space-science-pack", 60, "from the landing pad into the labs, as fast as your platform sends it")],
-   requires=["rocket-silo", "low-density-structure", "processing-unit", "rocket-fuel", "concrete", "space-science-pack"],
-   steps=[SAME, "The rocket parts block makes the silo and the landing pad itself; place them when they are ready.", "The landing pad already asks for white science."],
-   expansion="Paste base 4 over it for purple and yellow science."),
- 4: dict(id="base-4-purple-yellow", title="Whole base 4: purple and yellow science", stage="space", order=2,
-   summary="Paste it over base 3. It adds purple and yellow science at 60 a minute, without modules or beacons, and removes nothing.",
-   outputs=labs("production", "utility"),
-   requires=["production-science-pack", "utility-science-pack", "low-density-structure", "processing-unit", "advanced-material-processing-2", "productivity-module", "robotics"],
-   steps=[SAME, "Let the mall stock belts first: this stage places about 11,400.", "Add oil wells: this stage uses twice as much crude oil.", "It takes about 40 minutes until every science runs at 60 a minute."],
+   steps=["The refineries start on basic oil. As soon as advanced oil processing is researched, set them to that recipe: the robots need its heavy oil.", "The base places no roboports: put them where you want robots to work, then drop robots in."], expansion="Go on with the last book."),
+ (6, 7, 8, 9, 10): dict(id="base-4-rocket-purple-yellow", title="Whole base 4: rocket silo, purple and yellow science", stage="space", order=1,
+   summary="Adds rocket parts, the silo with its landing pad, and purple and yellow science at 60 a minute, without modules or beacons.",
+   outputs=labs("production", "utility") + [row("rocket-part", 10, "in the silo"), row("space-science-pack", 60, "from the landing pad into the labs, as fast as your platform sends it")],
+   requires=["rocket-silo", "low-density-structure", "processing-unit", "rocket-fuel", "concrete", "space-science-pack", "production-science-pack", "utility-science-pack", "advanced-material-processing-2", "productivity-module", "robotics"],
+   steps=["The silo comes last because its concrete and processing units take longest. Place it earlier if you have them.", "New belts take 20 to 40 minutes to fill, and the older sciences run slower meanwhile."],
    expansion="Next steps: modules and beacons, then foundries from Vulcanus."),
+}
+META = {
  G.RING: dict(id="base-ring", title="Whole base: ammo ring", stage="start", order=2,
    summary="Ammo belt with 176 gun turrets around the whole base, with the ore belts and pipes already passing underneath.",
-   inputs=[row("firearm-magazine", 55, "from the base, south side; red ammo joins with base 2")], outputs=[], requires=["gun-turret", "logistics"],
-   steps=["Paste it on the same spot as base 1; it lines up by itself.", "Move the ore belts to the underground belts outside the ring."], expansion="Add turrets between the others along the belt."),
+   inputs=[row("firearm-magazine", 55, "from the base, south side; red ammo joins with the third book")], outputs=[], requires=["gun-turret", "logistics"],
+   steps=["Paste it on the same spot as the first book; it lines up by itself.", "Move the ore belts to the underground belts outside the ring."], expansion="Add turrets between the others along the belt."),
  G.WALL: dict(id="base-wall", title="Whole base: wall", stage="robots", order=2,
-   summary="1,428 wall pieces around the ammo ring. It is separate because it can wait until base 2, which saves over an hour at the start.",
+   summary="1,428 wall pieces around the ammo ring. It is separate because it can wait until blue science.",
    inputs=[row("stone-wall", 10, "from the mall; any rate is fine")], outputs=[], requires=["stone-wall"],
    steps=["Paste it on the same spot, after the ammo ring.", "Each side has a gap so that you can walk out."], expansion="Double it where attacks are heavy."),
 }
@@ -66,24 +65,62 @@ def where(b, item, n):
     return "; ".join(out)
 
 
+def title(st):
+    """What a step builds, in words."""
+    if st.get("hand_fed"): n = st["name"].split(": ")[1]; return "Bootstrap: " + n
+    out = []
+    for k in st["name"].split(", "):
+        k = re.match(r"[a-z-]+?(?=\d*\+?$|\d)", k); w = k and WORDS.get(k[0])
+        if w and w not in out: out.append(w)
+    out.sort(key=lambda w: w in ("iron", "copper", "bricks", "steel"))    # what is new first
+    t = ", ".join(out[:3]) + (" and more" if len(out) > 3 else ""); return t[0].upper() + t[1:]
+
+
+def page(b, st):
+    """The blueprint of one step with its materials as description. Burner drills are shown, though the step file keeps them apart."""
+    d = json.loads(zlib.decompress(base64.b64decode(st["blueprint"][1:]))); p = d["blueprint"]; e = p.setdefault("entities", []); name = lambda j: j.replace("-", " ")
+    aim = [(x + b.origin[0] + .5, y + b.origin[1] + .5) for _, _, x, y in st.get("drills", [])]
+    for q in b.ents:
+        x, y = q["position"]["x"], q["position"]["y"]
+        if q["name"] == "burner-mining-drill" and any(abs(u - x) <= 1 and abs(v - y) < 2 for u, v in aim):
+            e.append({"entity_number": len(e) + 1, "name": q["name"], "position": {"x": x - b.origin[0], "y": y - b.origin[1]}, "direction": q.get("direction", 0)})
+    t = ["Bring: " + ", ".join(f"{n} {name(j)}" for j, n in sorted(st["materials"].items(), key=lambda v: -v[1]) if n) + "."]
+    o = st.get("outside", {}); drill = {**{j: (n, "burner") for j, n in st.get("burner", {}).items()}, **{j: (n, "electric") for j, n in o.get("electric-mining-drill", {}).items()}}
+    if drill: t.append("Drills on ore: " + ", ".join(f"{n} {k} on {name(j)}" for j, (n, k) in drill.items()) + ".")
+    rest = [f"{n} {name(j)}" for j, n in o.items() if j != "electric-mining-drill"]
+    if rest: t.append("Not in the blueprint: " + ", ".join(rest) + ".")
+    p["label"] = f"{st['id']} {title(st)}"; p["description"] = "\n".join(t); return d
+
+
 def main():
-    b = pickle.load(open(sys.argv[1], "rb")); log = open(sys.argv[2]).read(); st = G.finish(b); ports = goalgame.ports(b, st)
-    rate = [float(v) for v in re.findall(r"labs ([\d.]+)", log)]
+    b = pickle.load(open(sys.argv[1], "rb")); log = open(sys.argv[2]).read(); doc = goalsteps.document(b); st = G.finish(b); ox, oy = b.origin
+    rate = [float(v) for v in re.findall(r"labs ([\d.]+)", log)]; made = {j: max(float(v) for v in re.findall(rf" {j} \+[\d.]+ -([\d.]+)", log)) for j in ("crude-oil", "water")}
     ok = bool(rate) and rate[-1] >= 55 and not any(w in log for w in ("GHOST LEFT", "REMOVED", "SPLIT", "UNPOWERED", "no belt", "rror"))
     path = os.path.join(ROOT, "scripts", "tested.json"); tested = {k: v for k, v in json.load(open(path)).items() if not k.startswith("base-")}
     for f in os.listdir(os.path.join(ROOT, "blueprints")):
         if f.startswith("base-"): os.remove(os.path.join(ROOT, "blueprints", f))
-    for k, s in zip((1, 2, 3, 4, G.RING, G.WALL), st):
-        m = dict(META[k]); text = encode(s.obj()); kw = s.kw()
-        if k < G.RING:
-            m["inputs"] = [row(j, n, {"crude-oil": "south side, left pipe", "water": "south side, right pipe"}.get(j) or where(b, j, k)) for j, n in USE[k].items()]
-            m["steps"] = m["steps"] + [f"Power: about {math.ceil(kw / 9000) * 10} steam engines in total at this stage."]
+
+    def write(m, text, kw):
         if ok: tested[m["id"]] = text
         out = os.path.join(ROOT, "blueprints", m["id"]); open(out + ".txt", "w").write(text + "\n")
-        json.dump({**m, "power_kw": kw, "tested": "in-game" if ok else "calculated"}, open(out + ".json", "w"), indent=1); print(m["id"], len(s.ents), kw, "tested" if ok else "calculated")
-    for p in ports:
-        p["id"] = META[int(p["id"])]["id"]; p["packs"] = len(p["packs"]); del p["string"]
-    json.dump(dict(stages=ports, dx=-b.origin[0], dy=-b.origin[1]), open(os.path.join(ROOT, "scripts", "base-ports.json"), "w"))
+        json.dump({**m, "power_kw": kw, "tested": "in-game" if ok else "calculated"}, open(out + ".json", "w"), indent=1); print(m["id"], len(text), kw, "tested" if ok else "calculated")
+
+    count = Counter(); drills = Counter(); engines = pumps = 0
+    for stages, m in BOOKS.items():
+        m = dict(m); steps = [s for s in doc["steps"] if s["stage"] in stages]; pages = [page(b, s) for s in steps]; last = stages[-1]
+        for s in steps:
+            o = s.get("outside", {}); drills.update(o.get("electric-mining-drill", {})); engines += o.get("steam-engine", 0); pumps += o.get("pumpjack", 0)
+        for d in pages: count.update((e["name"], e["position"]["x"], e["position"]["y"]) for e in d["blueprint"]["entities"])
+        m["summary"] = m["summary"].replace("@T@", sys.argv[3])
+        m["inputs"] = [row(j, n * goalsteps.PER_DRILL, where(b, j, last)) for j, n in drills.items()]
+        if pumps: m["inputs"] += [row(j, 100 * round(made[j] / 100 * pumps / sum(s.get("outside", {}).get("pumpjack", 0) for s in doc["steps"])), f"{'north' if b.wells[j][1] < b.ring[1] + 40 else 'south'} side, pipe") for j in made]
+        m["steps"] = ([SAME] if stages != (1,) else []) + m["steps"] + [f"Power: about {engines} steam engines in total at the end of this book."]
+        book = {"blueprint_book": {"item": "blueprint-book", "label": m["title"], "blueprints": [{**d, "index": i} for i, d in enumerate(pages)], "active_index": 0, "version": pages[0]["blueprint"]["version"]}}
+        write(m, encode(book), st[last - 1].kw())
+    want = Counter((e["name"], e["position"]["x"] - ox, e["position"]["y"] - oy) for e in b.ents if e["_s"] < G.RING)
+    norm = lambda c: Counter((n, x - min(v[1] for v in c), y - min(v[2] for v in c)) for n, x, y in c.elements())
+    assert norm(count) == norm(want), "the books do not hold the tested base"
+    for k, s in zip((G.RING, G.WALL), st[-2:]): write(META[k], encode(s.obj()), s.kw())
     json.dump(tested, open(path, "w"), indent=1)
 
 

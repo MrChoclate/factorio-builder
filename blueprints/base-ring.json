@@ -8,7 +8,7 @@
   {
    "item": "firearm-magazine",
    "per_min": 55,
-   "where": "from the base, south side; red ammo joins with base 2"
+   "where": "from the base, south side; red ammo joins with the third book"
   }
  ],
  "outputs": [],
@@ -17,10 +17,10 @@
   "logistics"
  ],
  "steps": [
-  "Paste it on the same spot as base 1; it lines up by itself.",
+  "Paste it on the same spot as the first book; it lines up by itself.",
   "Move the ore belts to the underground belts outside the ring."
  ],
  "expansion": "Add turrets between the others along the belt.",
- "power_kw": 2288,
+ "power_kw": 2600,
  "tested": "in-game"
 }
