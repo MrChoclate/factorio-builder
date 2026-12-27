@@ -13,6 +13,12 @@ CASES = {
            "engine-unit", "battery", "electronic-circuit", "advanced-circuit", "plastic-bar", "sulfur", "iron-plate", "copper-plate", "steel-plate"]),
  "smelter-column": dict(belts=[["iron-ore", -9, 3], ["coal", -9, 6]], fluids=[], origin=["stone-furnace", 0, 2], sink=[49, 5], expect={"iron-plate": 890}, watch=["iron-plate"]),
  "ammo-starter": dict(belts=[["iron-plate", 0, 0]], fluids=[], origin=["assembling-machine-1", 1, 3], sink=[9, 6], expect={"firearm-magazine": 54}, watch=["firearm-magazine"]),
+ "science-red-green": dict(belts=[["iron-plate", -4, -1], ["copper-plate", -4, 1]], fluids=[], origin=["assembling-machine-1", 2, -3], sink=[38, 1], detail=True,
+    expect={"automation-science-pack": 29, "logistic-science-pack": 29}, watch=["automation-science-pack", "logistic-science-pack", "iron-gear-wheel", "electronic-circuit", "inserter", "transport-belt", "iron-plate", "copper-plate"]),
+ "labs": dict(belts=[["automation-science-pack", -2, 0], ["logistic-science-pack", -2, 0], ["chemical-science-pack", -2, 1]], fluids=[], origin=["lab", 1, -3], watch=[]),
+ "science-blue": dict(belts=[["iron-plate", -16, -31], ["copper-plate", -16, -29], ["coal", -16, -20], ["steel-plate", -16, -8]], fluids=[["water", -10, -3], ["crude-oil", -8, -3]],
+    origin=["assembling-machine-2", 2, -27], sink=[33, -17], detail=True, expect={"chemical-science-pack": 27},
+    watch=["chemical-science-pack", "engine-unit", "advanced-circuit", "sulfur", "plastic-bar", "electronic-circuit", "copper-cable", "iron-plate", "copper-plate", "steel-plate", "coal", "water", "crude-oil"]),
  "defence-wall": dict(belts=[["firearm-magazine", 0, 7]], fluids=[], origin=["gun-turret", 1, 4], watch=[]),
 }
 LUA = r'''
@@ -46,7 +52,7 @@ script.on_init(function()
     local run = {id=id, s=s, belts={}, dx=dx, dy=dy, last={}, built=#ghosts}
     for _, b in pairs(c.belts) do
       local e = s.find_entities_filtered{type="transport-belt", position={b[2]+.5+dx, b[3]+.5+dy}}[1]
-      if e then table.insert(run.belts, {e, b[1]}) else log("RESULT " .. id .. " no belt for " .. b[1]) end
+      if e then table.insert(run.belts, {e, b[1], b[2] == -2 and b[3] == 0 and (b[1] == 'automation-science-pack' and 1 or 2) or nil}) else log("RESULT " .. id .. " no belt for " .. b[1]) end
     end
     for _, f in pairs(c.fluids) do
       local p = s.create_entity{name="infinity-pipe", position={f[2]+.5+dx, f[3]+.5+dy}, force="player"}
@@ -68,7 +74,7 @@ end)
 script.on_event(defines.events.on_tick, function(ev)
   for id, r in pairs(storage.runs) do
     for _, b in pairs(r.belts) do
-      for l = 1, 2 do local t = b[1].get_transport_line(l); if t.can_insert_at_back() then t.insert_at_back({name=b[2]}, 1) end end
+      for l = b[3] or 1, b[3] or 2 do local t = b[1].get_transport_line(l); if t.can_insert_at_back() then t.insert_at_back({name=b[2]}, 1) end end
     end
     if r.sink then r.sink.get_transport_line(1).clear(); r.sink.get_transport_line(2).clear() end
     local c = CASES[id]
@@ -83,8 +89,10 @@ script.on_event(defines.events.on_tick, function(ev)
     end
     if ev.tick > 0 and ev.tick % (3600*10) == 0 then
       local st = game.forces.player.get_item_production_statistics(r.s)
+      local fs = game.forces.player.get_fluid_production_statistics(r.s)
       local t = {}
       for _, w in pairs(c.watch) do
+        local st = prototypes.fluid[w] and fs or st
         local now = {st.get_input_count(w), st.get_output_count(w)}
         local l = r.last[w] or {0,0}
         t[#t+1] = string.format("%s +%.1f -%.1f", w, (now[1]-l[1])/10, (now[2]-l[2])/10)
@@ -97,7 +105,7 @@ script.on_event(defines.events.on_tick, function(ev)
       for k, v in pairs(defines.entity_status) do names[v] = k end
       for _, e in pairs(r.s.find_entities_filtered{type={"assembling-machine","furnace","ammo-turret"}}) do
         local st = names[e.status] or "?"
-        if c.drain then
+        if c.drain or c.detail then
           local fl = {}
           for i = 1, e.fluids_count do local f = e.get_fluid(i); fl[#fl+1] = f and (f.name .. ":" .. math.floor(f.amount)) or "-" end
           log(string.format("RESULT %s @%d,%d %s %s made=%d %s", id, e.position.x-r.dx, e.position.y-r.dy, e.get_recipe() and e.get_recipe().name or e.name, st, e.products_finished, table.concat(fl, " ")))
@@ -105,6 +113,12 @@ script.on_event(defines.events.on_tick, function(ev)
       end
       if r.sum then log("RESULT " .. id .. " " .. serpent.line(r.sum)) end
       for _, e in pairs(r.s.find_entities_filtered{type="ammo-turret"}) do log("RESULT " .. id .. " turret ammo " .. e.get_inventory(defines.inventory.turret_ammo).get_item_count()) end
+      for _, e in pairs(r.s.find_entities_filtered{type="lab"}) do
+        local inv = e.get_inventory(defines.inventory.lab_input)
+        for _, n in pairs{"automation-science-pack", "logistic-science-pack", "chemical-science-pack"} do
+          if inv.get_item_count(n) == 0 then log("RESULT " .. id .. " LAB MISSING " .. n) end
+        end
+      end
       for _, e in pairs(r.s.find_entities_filtered{type="inserter"}) do if e.status == defines.entity_status.no_power or not e.is_connected_to_electric_network() then log("RESULT " .. id .. " UNPOWERED") end end
     end
   end
@@ -143,7 +157,7 @@ def main():
     done = json.load(open(path)) if os.path.exists(path) else {}
     for i, c in cases.items():
         mine = [l for l in seen if l.startswith(i + " ")]
-        ok = any("import=0" in l for l in mine) and not any("GHOST LEFT" in l or "UNPOWERED" in l or "no belt" in l for l in mine)
+        ok = any("import=0" in l for l in mine) and not any("GHOST LEFT" in l or "UNPOWERED" in l or "no belt" in l or "LAB MISSING" in l for l in mine)
         last = ([l for l in mine if "per_min" in l] or [""])[-1]
         for item, rate in c.get("expect", {}).items():
             m = re.search(rf"[ :]{item} \+([\d.]+)", last)

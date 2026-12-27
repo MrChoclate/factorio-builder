@@ -1,0 +1,65 @@
+{
+ "id": "science-blue",
+ "title": "Blue science",
+ "stage": "start",
+ "order": 60,
+ "summary": "One block that makes 28 blue science packs per minute from plates, coal and crude oil.",
+ "inputs": [
+  {
+   "item": "iron-plate",
+   "per_min": 210,
+   "where": "west side, 1st belt from the top"
+  },
+  {
+   "item": "copper-plate",
+   "per_min": 225,
+   "where": "west side, 2nd belt"
+  },
+  {
+   "item": "coal",
+   "per_min": 45,
+   "where": "west side, 3rd belt"
+  },
+  {
+   "item": "steel-plate",
+   "per_min": 30,
+   "where": "west side, bottom belt"
+  },
+  {
+   "item": "water",
+   "per_min": 225,
+   "where": "south-west, left pipe"
+  },
+  {
+   "item": "crude-oil",
+   "per_min": 2400,
+   "where": "south-west, right pipe"
+  }
+ ],
+ "outputs": [
+  {
+   "item": "chemical-science-pack",
+   "per_min": 28,
+   "where": "east side"
+  }
+ ],
+ "requires": [
+  "chemical-science-pack",
+  "automation-2",
+  "fast-inserter",
+  "oil-processing",
+  "sulfur-processing",
+  "plastics",
+  "advanced-circuit",
+  "engine",
+  "electric-energy-distribution-1"
+ ],
+ "steps": [
+  "Connect the four belts on the west side, top to bottom: iron, copper, coal, steel.",
+  "Connect the south-west pipes: water on the left, crude oil on the right.",
+  "Run the east belt into the lower belt of the lab block."
+ ],
+ "expansion": "Switch the refineries to advanced oil processing later; upgrade assemblers in place.",
+ "power_kw": 8167,
+ "tested": "in-game"
+}

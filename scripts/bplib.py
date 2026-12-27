@@ -4,13 +4,13 @@ N, E, S, W = 0, 4, 8, 12
 VEC = {N: (0, -1), E: (1, 0), S: (0, 1), W: (-1, 0)}
 OPP = {N: S, S: N, E: W, W: E}
 SIZE = {"assembling-machine-1": 3, "assembling-machine-2": 3, "chemical-plant": 3, "oil-refinery": 5,
-        "storage-tank": 3, "stone-furnace": 2, "gun-turret": 2, "roboport": 4}
+        "storage-tank": 3, "stone-furnace": 2, "gun-turret": 2, "roboport": 4, "lab": 3}
 CHEM = [((-1, -2), "in"), ((1, -2), "in"), ((-1, 2), "out"), ((1, 2), "out")]
 PORTS = {"chemical-plant": CHEM,
          "oil-refinery": [((-1, 3), "in"), ((1, 3), "in"), ((-2, -3), "out"), ((0, -3), "out"), ((2, -3), "out")],
          "assembling-machine-2": [((0, -2), "in")],
          "storage-tank": [((-1, -2), "any"), ((2, 1), "any"), ((1, 2), "any"), ((-2, -1), "any")]}
-KW = {"assembling-machine-1": 75, "assembling-machine-2": 150, "chemical-plant": 210, "oil-refinery": 420,
+KW = {"assembling-machine-1": 75, "assembling-machine-2": 150, "chemical-plant": 210, "oil-refinery": 420, "lab": 60,
       "inserter": 13, "long-handed-inserter": 18, "fast-inserter": 46}
 POLES = {"medium-electric-pole": (3, 9.0), "small-electric-pole": (2, 7.5)}
 
@@ -97,7 +97,7 @@ class BP:
             o = self.pipes.get(u)
             if o and OPP[d] in o[1] and o[0] != net:
                 return False
-            if not o and u in keep and net not in keep[u] and u not in self.tile:
+            if not o and u in keep and net not in keep[u] and net + " outside" not in keep[u] and u not in self.tile:
                 return False  # leave room for the other net's own port
         return all(not (into in opens and n and n != net) for into, n in self.ports.get(t, []))
 
@@ -117,8 +117,11 @@ class BP:
         x0, x1, y0, y1 = min(xs), max(xs) + 3, min(ys), max(ys) + 3
         keep = {}
         for n, ts in self.nets.items():
-            for t, _ in ts:
+            for t, into in ts:
                 keep.setdefault(t, set()).add(n)
+                out = (t[0] + VEC[into][0], t[1] + VEC[into][1])
+                if out not in self.tile:  # port for the player: keep the tile outside it free
+                    keep.setdefault(out, set()).add(n + " outside")
         total = 0
         for net in order:
             terms = list(self.nets[net])

@@ -1,37 +1,52 @@
 {
  "id": "robot-milestone-book",
- "title": "Robot milestone (all four in one book)",
+ "title": "Robot milestone (all seven in one book)",
  "stage": "robots",
  "order": 5,
- "summary": "The smelter, starter ammo, defence wall and robot factory in one blueprint book.",
+ "summary": "Smelter, starter ammo, defence wall, red, green and blue science, labs and the robot factory in one blueprint book.",
  "inputs": [
   {
    "item": "iron-ore",
-   "per_min": 500,
-   "where": "iron smelter; 200 of it becomes steel"
+   "per_min": 1085,
+   "where": "iron smelters; 350 of it becomes steel"
   },
   {
    "item": "copper-ore",
-   "per_min": 240,
+   "per_min": 540,
    "where": "copper smelter"
   },
   {
    "item": "coal",
-   "per_min": 88,
-   "where": "68 for the smelters, 20 for the robot factory"
+   "per_min": 207,
+   "where": "142 for the smelters, 45 for blue science, 20 for the robot factory"
   },
   {
    "item": "water",
-   "per_min": 2900,
-   "where": "south-east, left pipe"
+   "per_min": 3125,
+   "where": "robot factory and blue science"
   },
   {
    "item": "crude-oil",
-   "per_min": 1200,
-   "where": "south-east, right pipe"
+   "per_min": 3600,
+   "where": "2,400 for blue science, 1,200 for the robot factory"
   }
  ],
  "outputs": [
+  {
+   "item": "automation-science-pack",
+   "per_min": 30,
+   "where": "east side, left lane"
+  },
+  {
+   "item": "logistic-science-pack",
+   "per_min": 30,
+   "where": "east side, right lane"
+  },
+  {
+   "item": "chemical-science-pack",
+   "per_min": 28,
+   "where": "east side"
+  },
   {
    "item": "construction-robot",
    "per_min": 5.6,
@@ -59,7 +74,7 @@
   }
  ],
  "steps": [
-  "Import the book once, then use the four blueprints from it."
+  "Import the book once, then use the seven blueprints from it."
  ],
  "tested": "in-game"
 }

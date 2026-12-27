@@ -1,0 +1,35 @@
+{
+ "id": "labs",
+ "title": "16 labs",
+ "stage": "start",
+ "order": 50,
+ "summary": "16 labs around two belts, enough for 30 packs of each colour per minute.",
+ "inputs": [
+  {
+   "item": "automation-science-pack",
+   "per_min": 30,
+   "where": "west side, upper belt"
+  },
+  {
+   "item": "logistic-science-pack",
+   "per_min": 30,
+   "where": "west side, upper belt"
+  },
+  {
+   "item": "chemical-science-pack",
+   "per_min": 30,
+   "where": "west side, lower belt"
+  }
+ ],
+ "outputs": [],
+ "requires": [
+  "automation-science-pack",
+  "logistics"
+ ],
+ "steps": [
+  "Connect red and green science to the upper belt, and blue to the lower belt once you have it."
+ ],
+ "expansion": "The belts end on the east side, so a second lab block can continue from there.",
+ "power_kw": 1456,
+ "tested": "in-game"
+}
