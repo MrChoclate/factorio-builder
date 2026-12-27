@@ -249,6 +249,12 @@ local function current() for _, t in ipairs(P.techs) do if not f.technologies[t]
     if ok then return t end end end end
 
 local function think()
+  -- a step that waits five minutes for its materials: the player looks after the machines that make them, by hand
+  if S.headk ~= S.k then S.headk, S.headt = S.k, game.tick end
+  if S.done > 10 and game.tick - S.headt > 18000 and (S.idle2 or 0) < 70 then
+    if S.helped ~= S.k then S.helped = S.k; lg("HELP by hand at step " .. S.k) end
+    S.idle2 = 70
+  end
   jobs, res, depth, seen, ores = {}, {}, 0, {}, {}
   -- orders first in line whose things are all in hand can be placed
   agg = {}; local q = 0
@@ -539,7 +545,7 @@ script.on_event(defines.events.on_tick, function(ev)
   end
   if t % 108000 == 0 and t > 200000 then local ok, er = pcall(function()
     local function has(b) local c = {}; for q = 1, b.get_max_transport_line_index() do for _, x in pairs(b.get_transport_line(q).get_contents()) do c[#c+1] = (q % 2 == 1 and "L " or "R ") .. x.name end end; table.sort(c); return table.concat(c, "+") end
-    for _, key in ipairs{"automation-science-pack","logistic-science-pack","iron-stick","medium-electric-pole"} do local m = (S.by[key] or {})[1]; if m then
+    for _, key in ipairs{"automation-science-pack","logistic-science-pack","iron-stick","assembling-machine-1"} do local m = (S.by[key] or {})[#(S.by[key] or {1})]; if m then
       for _, i in pairs(s.find_entities_filtered{type="inserter", position=m.e.position, radius=3}) do if i.drop_target == m.e and i.pickup_target and i.pickup_target.type:find("belt") then
         local b, o, last = i.pickup_target, {}, nil
         for n = 1, 900 do local h = has(b); if h ~= last then o[#o+1] = string.format("%d,%d %s %s", b.position.x, b.position.y, b.type:sub(1,3), h == "" and "empty" or h); last = h end
@@ -559,6 +565,9 @@ script.on_event(defines.events.on_tick, function(ev)
     if O[S.k] and S.done > 10 then
       local z = {}; for i, n in pairs(wants(O[S.k])) do if (S.inv[i] or 0) + (S.stock[i] and S.stock[i].n or 0) < n then for _, m in pairs(S.by[RI[i] or ""] or {}) do local q = {}
         for _, c in pairs(m.e.get_inventory(defines.inventory.crafter_input).get_contents()) do q[#q+1] = c.count .. " " .. c.name end
+        for _, y in pairs((R[RI[i]] or {}).i or {}) do local short = m.e.get_item_count(y[1]) < y[2] and S.by[RI[y[1]] or ""]
+          for _, u in pairs(short or {}) do local w = {}; for _, c in pairs(u.e.get_inventory(defines.inventory.crafter_input).get_contents()) do w[#w+1] = c.count .. " " .. c.name end
+            q[#q+1] = "| no " .. y[1] .. ": its maker s" .. u.e.status .. " (" .. u.x .. "," .. u.y .. ") has " .. table.concat(w, " ") end end
         z[#z+1] = i .. " s" .. m.e.status .. " (" .. m.x .. "," .. m.y .. ") [" .. table.concat(q, " ") .. "] stock " .. (S.stock[i] and S.stock[i].n or 0) end end end
       if #z > 0 then lg("  short: " .. table.concat(z, "; "):sub(1, 900)) end
     end
