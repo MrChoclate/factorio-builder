@@ -19,7 +19,7 @@ const PRESETS = [
 function el(tag, props = {}, ...kids) {
   const { data, ...rest } = props, e = Object.assign(document.createElement(tag), rest);
   Object.assign(e.dataset, data);
-  e.append(...kids.flat().filter(k => k != null && k !== ''));
+  e.append(...kids.flat(Infinity).filter(k => k != null && k !== ''));
   return e;
 }
 const select = (label, value, options, onchange, key = label) => {
