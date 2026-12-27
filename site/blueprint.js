@@ -30,7 +30,7 @@ export function flatten(data) {
 // 2.0 uses 16 directions, 1.x used 8. The game version is in the top 16 bits.
 const quarter = (e, bp) => Math.floor((e.direction ?? 0) / (Number(BigInt(bp.version ?? 0) >> 48n) >= 2 ? 4 : 2)) % 4;
 
-function boxes(bp) {
+export function boxes(bp) {
   const out = (bp.entities ?? []).map(e => {
     let [w, h] = SIZE[e.name] ?? [1, 1];
     const dir = quarter(e, bp);
@@ -81,7 +81,7 @@ const isBelt = n => n.endsWith('transport-belt'), isUnder = n => n.endsWith('und
 const isPipe = n => n === 'pipe' || n === 'heat-pipe', isWall = n => n === 'stone-wall';
 
 /** For every tile that something moves items onto, the directions they arrive in. */
-function beltFeeds(list) {
+export function beltFeeds(list) {
   const feeds = new Map();
   const feed = (x, y, dir) => {
     const k = at(x + DIRS[dir][0], y + DIRS[dir][1]);
@@ -93,6 +93,12 @@ function beltFeeds(list) {
     if (isSplitter(e.name)) { feed(x - dy / 2, y - dx / 2, dir); feed(x + dy / 2, y + dx / 2, dir); }
   }
   return feeds;
+}
+
+/** A belt bends only when a single side feeds it and nothing comes from behind. */
+export function beltKey(from = [], dir) {
+  const side = from.filter(d => (d - dir + 4) % 2);
+  return (!from.includes(dir) && side.length === 1 ? LETTER[side[0]] : '') + LETTER[dir];
 }
 
 /** Every pair of tiles joined by a fluid connection, as "from>to". */
@@ -141,9 +147,8 @@ function drawSprites(g, list, b, s, art) {
     if (tile) { ground.push(() => { g.fillStyle = '#6a6760'; g.fillRect((item.x - b.x) * s, (item.y - b.y) * s, s, s); }); continue; }
     const { x, y } = e.position, n = e.name, [dx, dy] = DIRS[dir];
     if (isBelt(n)) {
-      const from = feeds.get(at(x, y)) ?? [], side = from.filter(d => (d - dir + 4) % 2);
-      const bend = !from.includes(dir) && side.length === 1 ? LETTER[side[0]] : '';
-      ground.push(() => put(`${n}/${bend}${LETTER[dir]}`, x, y));
+      const key = beltKey(feeds.get(at(x, y)), dir);
+      ground.push(() => put(`${n}/${key}`, x, y));
     } else if (isUnder(n)) {
       const back = e.type === 'input' ? -1 : 1, belt = n.replace('underground-belt', 'transport-belt');
       ground.push(() => {
@@ -207,10 +212,11 @@ export async function draw(canvas, bp) {
   if (!list.length) return;
   g.scale(ratio, ratio);
   if (art) {
-    // tall buildings reach above their tiles, so leave a row free at the top
-    const s = Math.min((W - 24) / b.width, (H - 16) / (b.height + 1.5), 48);
+    // tall buildings such as poles reach above their tiles, so make room for them
+    const above = Math.max(.3, ...list.filter(i => !i.tile).map(({ e }) => b.y - e.position.y - (art.sprites[`${e.name}/0`]?.[5] ?? 0) / art.tile));
+    const s = Math.min((W - 24) / b.width, (H - 16) / (b.height + above + .5), 48);
     g.imageSmoothingQuality = 'high';
-    g.translate((W - b.width * s) / 2, (H - (b.height - 1) * s) / 2);
+    g.translate((W - b.width * s) / 2, (H - (b.height - above + .5) * s) / 2);
     return drawSprites(g, list, b, s, art);
   }
   drawBoxes(g, list, b, W, H);

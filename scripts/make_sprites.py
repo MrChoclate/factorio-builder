@@ -11,7 +11,8 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 TILE = 64  # atlas pixels per tile, the resolution the game's own graphics use
 DIRS = ("north", "east", "south", "west")
 PLAYER = (255, 153, 26)  # default player colour, for tinted masks
-BELT_ROWS = {"E": 0, "W": 1, "N": 2, "S": 3, "EN": 4, "NE": 5, "WN": 6, "NW": 7, "SE": 8, "ES": 9, "SW": 10, "WS": 11}
+# keys are the direction items arrive in, then the direction the belt moves them
+BELT_ROWS = {"E": 0, "W": 1, "N": 2, "S": 3, "WN": 4, "SE": 5, "EN": 6, "SW": 7, "NE": 8, "WS": 9, "NW": 10, "ES": 11}
 
 
 def blueprint_strings():
