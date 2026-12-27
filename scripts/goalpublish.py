@@ -9,7 +9,7 @@ import goalbase as G, goalsteps
 from bplib import encode
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-SAME = "Paste each step on the same spot, in the order of the book. They line up by themselves, and nothing has to be removed."
+SAME = "Every step also holds all steps before it, so paste it over what already stands, in the order of the book. Only the new pieces are added, and nothing has to be removed."
 row = lambda item, n, where=None: {"item": item, "per_min": n, **({"where": where} if where else {})}
 labs = lambda *p: [row(f"{j}-science-pack", 60, "straight into the labs") for j in p]
 WORDS = {"copper-plate": "copper", "iron-plate": "iron", "stone-brick": "bricks", "steel": "steel", "rg": "red and green science", "labs": "labs", "mall": "mall", "ammo": "ammo", "oil": "oil", "blue": "blue science",
@@ -20,8 +20,8 @@ BOOKS = {
  (1,): dict(id="base-1-bootstrap", title="Whole base 1: bootstrap and mall", stage="start", order=1,
    summary="Starts with one assembler and one furnace: ten tiny steps with burner drills, then the mall. You make nothing by hand. The whole base takes an estimated @T@ to build.",
    outputs=[row("automation-science-pack", 15, "straight into three labs")], requires=[],
-   steps=["Pick a flat place of about 410 by 340 tiles for the whole base with its ring. The blueprints move in steps of 32 tiles, so they all line up by themselves.",
-          "Each step lists its materials in its description. Start a step only when you have all of them.",
+   steps=["Pick a flat place of about @S@ tiles for the whole base with its ring. The blueprints move in steps of 32 tiles, so they all line up by themselves.",
+          "Every step also holds all steps before it: paste it over what already stands, and only the new pieces are added. Its description lists the materials of the new pieces; start when you have them all.",
           "The burner drills need ore under them. The ones on coal, and the first two on stone, are not in the blueprint, because they can stand on any patch. Put the bootstrap on ore if you can; otherwise mine the ore elsewhere and carry it to the furnaces.",
           "Put the parts into the five assemblers of the bootstrap by hand until their belts arrive, and wood in the chest beside the small pole assembler."],
    expansion="Go on with the second book: nothing has to be removed."),
@@ -33,7 +33,7 @@ BOOKS = {
    summary="Adds oil, blue and military science at 60 a minute, robots, roboports and red ammo.",
    outputs=labs("chemical", "military") + [row("construction-robot", 5, "steel chest in the robots block"), row("logistic-robot", 5, "steel chest in the robots block, once the construction robots are stocked"), row("piercing-rounds-magazine", 15, "onto the ammo ring")],
    requires=["chemical-science-pack", "military-science-pack", "oil-processing", "battery", "automation-2", "fast-inserter", "construction-robotics", "logistic-robotics"],
-   steps=["The refineries start on basic oil. As soon as advanced oil processing is researched, set them to that recipe: the robots need its heavy oil.", "The base places no roboports: put them where you want robots to work, then drop robots in."], expansion="Go on with the last book."),
+   steps=["The refineries start on basic oil. Step 17 switches them to advanced oil, which the robots need, so research advanced oil processing before you paste it.", "The base places no roboports: put them where you want robots to work, then drop robots in."], expansion="Go on with the last book."),
  (6, 7, 8, 9, 10): dict(id="base-4-rocket-purple-yellow", title="Whole base 4: rocket silo, purple and yellow science", stage="space", order=1,
    summary="Adds rocket parts, the silo with its landing pad, and purple and yellow science at 60 a minute, without modules or beacons.",
    outputs=labs("production", "utility") + [row("rocket-part", 10, "in the silo"), row("space-science-pack", 60, "from the landing pad into the labs, as fast as your platform sends it")],
@@ -76,24 +76,39 @@ def title(st):
     t = ", ".join(out[:3]) + (" and more" if len(out) > 3 else ""); return t[0].upper() + t[1:]
 
 
-def page(b, st):
-    """The blueprint of one step with its materials as description. Burner drills are shown, though the step file keeps them apart."""
-    d = json.loads(zlib.decompress(base64.b64decode(st["blueprint"][1:]))); p = d["blueprint"]; e = p.setdefault("entities", []); name = lambda j: j.replace("-", " ")
-    aim = [(x + b.origin[0] + .5, y + b.origin[1] + .5) for _, _, x, y in st.get("drills", [])]
-    for q in b.ents:
-        x, y = q["position"]["x"], q["position"]["y"]
-        if q["name"] == "burner-mining-drill" and any(abs(u - x) <= 1 and abs(v - y) < 2 for u, v in aim):
-            e.append({"entity_number": len(e) + 1, "name": q["name"], "position": {"x": x - b.origin[0], "y": y - b.origin[1]}, "direction": q.get("direction", 0)})
-    t = ["Bring: " + ", ".join(f"{n} {name(j)}" for j, n in sorted(st["materials"].items(), key=lambda v: -v[1]) if n) + "."]
+def pages(b, steps, stages):
+    """One blueprint per step. Each holds the steps before it too, so that it is clear where to paste it; the recipes and stock limits are those of its stage."""
+    key = lambda e, dx=0, dy=0: (e["name"], e["position"]["x"] - dx, e["position"]["y"] - dy); born = {}; out = []; top = 0
+    for n, st in enumerate(steps):
+        for e in json.loads(zlib.decompress(base64.b64decode(st["blueprint"][1:])))["blueprint"].get("entities", []): born[key(e)] = n
+        aim = [(x + .5, y + .5) for _, _, x, y in st.get("drills", [])]      # burner drills: the step file keeps them apart
+        for e in b.ents:
+            k = key(e, *b.origin)
+            if e["name"] == "burner-mining-drill" and any(abs(u - k[1]) <= 1 and abs(v - k[2]) < 2 for u, v in aim): born[k] = n
+    full = [s.obj()["blueprint"] for s in stages]
+    assert set(born) == {key(e) for e in full[-1]["entities"]}, "the steps do not hold the tested base"
+    for n, st in enumerate(steps):
+        top = max(top, st["stage"]); p = dict(full[len(stages) - 1 if n == len(steps) - 1 else top - 1]); num = {}; ents = []
+        for e in p["entities"]:
+            if born[key(e)] <= n: num[e["entity_number"]] = len(ents) + 1; ents.append({**e, "entity_number": len(ents) + 1})
+        assert n == 0 or sum(born[key(e)] == n for e in ents) == st["pieces"], (st["name"], "misses pieces")
+        p["entities"] = ents; p["wires"] = [[num[a], c, num[z], d] for a, c, z, d in p.get("wires", []) if a in num and z in num]; describe(p, st); out.append({"blueprint": p})
+    return out
+
+
+def describe(p, st):
+    """Name of a step, and as description the materials of its new pieces."""
+    name = lambda j: j.replace("-", " ")
+    t = ["New in this step: " + ", ".join(f"{n} {name(j)}" for j, n in sorted(st["materials"].items(), key=lambda v: -v[1]) if n) + "."]
     o = st.get("outside", {}); drill = {**{j: (n, "burner") for j, n in st.get("burner", {}).items()}, **{j: (n, "electric") for j, n in o.get("electric-mining-drill", {}).items()}}
     if drill: t.append("Drills on ore: " + ", ".join(f"{n} {k} on {name(j)}" for j, (n, k) in drill.items()) + ".")
     rest = [f"{n} {name(j)}" for j, n in o.items() if j != "electric-mining-drill"]
     if rest: t.append("Not in the blueprint: " + ", ".join(rest) + ".")
-    p["label"] = f"{st['id']} {title(st)}"; p["description"] = "\n".join(t); return d
+    p["label"] = f"{st['id']} {title(st)}"; p["description"] = "\n".join(t)
 
 
 def main():
-    b = pickle.load(open(sys.argv[1], "rb")); log = open(sys.argv[2]).read(); doc = goalsteps.document(b); st = G.finish(b); ox, oy = b.origin
+    b = pickle.load(open(sys.argv[1], "rb")); log = open(sys.argv[2]).read(); doc = goalsteps.document(b); st = G.finish(b); every = dict(zip((s["id"] for s in doc["steps"]), pages(b, doc["steps"], st[:-2])))
     rate = [float(v) for v in re.findall(r"labs ([\d.]+)", log)]; made = {j: max(float(v) for v in re.findall(rf" {j} \+[\d.]+ -([\d.]+)", log)) for j in ("crude-oil", "water")}
     ok = bool(rate) and rate[-1] >= 55 and not any(w in log for w in ("GHOST LEFT", "REMOVED", "SPLIT", "UNPOWERED", "no belt", "rror"))
     path = os.path.join(ROOT, "scripts", "tested.json"); tested = {k: v for k, v in json.load(open(path)).items() if not k.startswith("base-")}
@@ -105,21 +120,18 @@ def main():
         out = os.path.join(ROOT, "blueprints", m["id"]); open(out + ".txt", "w").write(text + "\n")
         json.dump({**m, "power_kw": kw, "tested": "in-game" if ok else "calculated"}, open(out + ".json", "w"), indent=1); print(m["id"], len(text), kw, "tested" if ok else "calculated")
 
-    count = Counter(); drills = Counter(); engines = pumps = 0
+    size = " by ".join(str(-10 * int(-(max(e["position"][a] for e in b.ents) - min(e["position"][a] for e in b.ents) + 2) // 10)) for a in "xy")
+    drills = Counter(); engines = pumps = 0
     for stages, m in BOOKS.items():
-        m = dict(m); steps = [s for s in doc["steps"] if s["stage"] in stages]; pages = [page(b, s) for s in steps]; last = stages[-1]
+        m = dict(m); steps = [s for s in doc["steps"] if s["stage"] in stages]; book = [every[s["id"]] for s in steps]; last = stages[-1]
         for s in steps:
             o = s.get("outside", {}); drills.update(o.get("electric-mining-drill", {})); engines += o.get("steam-engine", 0); pumps += o.get("pumpjack", 0)
-        for d in pages: count.update((e["name"], e["position"]["x"], e["position"]["y"]) for e in d["blueprint"]["entities"])
-        m["summary"] = m["summary"].replace("@T@", sys.argv[3])
+        m["summary"] = m["summary"].replace("@T@", sys.argv[3]); m["steps"] = [t.replace("@S@", size) for t in m["steps"]]
         m["inputs"] = [row(j, n * goalsteps.PER_DRILL, where(b, j, last)) for j, n in drills.items()]
         if pumps: m["inputs"] += [row(j, 100 * round(made[j] / 100 * pumps / sum(s.get("outside", {}).get("pumpjack", 0) for s in doc["steps"])), f"{'north' if b.wells[j][1] < b.ring[1] + 40 else 'south'} side, pipe") for j in made]
         m["steps"] = ([SAME] if stages != (1,) else []) + m["steps"] + [f"Power: about {engines} steam engines in total at the end of this book."]
-        book = {"blueprint_book": {"item": "blueprint-book", "label": m["title"], "blueprints": [{**d, "index": i} for i, d in enumerate(pages)], "active_index": 0, "version": pages[0]["blueprint"]["version"]}}
+        book = {"blueprint_book": {"item": "blueprint-book", "label": m["title"], "blueprints": [{**d, "index": i} for i, d in enumerate(book)], "active_index": 0, "version": book[0]["blueprint"]["version"]}}
         write(m, encode(book), st[last - 1].kw())
-    want = Counter((e["name"], e["position"]["x"] - ox, e["position"]["y"] - oy) for e in b.ents if e["_s"] < G.RING)
-    norm = lambda c: Counter((n, x - min(v[1] for v in c), y - min(v[2] for v in c)) for n, x, y in c.elements())
-    assert norm(count) == norm(want), "the books do not hold the tested base"
     for k, s in zip((G.RING, G.WALL), st[-2:]): write(META[k], encode(s.obj()), s.kw())
     json.dump(tested, open(path, "w"), indent=1)
 

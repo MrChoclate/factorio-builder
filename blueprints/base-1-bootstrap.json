@@ -13,8 +13,8 @@
  ],
  "requires": [],
  "steps": [
-  "Pick a flat place of about 410 by 340 tiles for the whole base with its ring. The blueprints move in steps of 32 tiles, so they all line up by themselves.",
-  "Each step lists its materials in its description. Start a step only when you have all of them.",
+  "Pick a flat place of about 390 by 440 tiles for the whole base with its ring. The blueprints move in steps of 32 tiles, so they all line up by themselves.",
+  "Every step also holds all steps before it: paste it over what already stands, and only the new pieces are added. Its description lists the materials of the new pieces; start when you have them all.",
   "The burner drills need ore under them. The ones on coal, and the first two on stone, are not in the blueprint, because they can stand on any patch. Put the bootstrap on ore if you can; otherwise mine the ore elsewhere and carry it to the furnaces.",
   "Put the parts into the five assemblers of the bootstrap by hand until their belts arrive, and wood in the chest beside the small pole assembler.",
   "Power: about 8 steam engines in total at the end of this book."

@@ -18,7 +18,7 @@ Builds a whole base from the goal (60 of each science a minute) instead of chang
     python3 scripts/goalsteps.py OUT/9088.pkl steps.json && python3 scripts/steps.py steps.json --log
     python3 scripts/goalpublish.py OUT/9088.pkl GAME_LOG "4 h 05 min"               # writes blueprints/base-*
 
-The published base is four books of small steps on one 32-tile grid, the ammo ring with its turrets, and the wall. The first ten steps are the bootstrap (`bootstrap()` in `blocks.py`): burner drills and furnaces, then assemblers fed by hand that make the parts of the mall. The plan assumes that a burner drill may stand anywhere on ore.
+The published base is four books of small steps on one 32-tile grid, the ammo ring with its turrets, and the wall. The blueprint of a step also holds all steps before it, so it is clear where to paste it; its description lists only the new pieces. The first ten steps are the bootstrap (`bootstrap()` in `blocks.py`): burner drills and furnaces, then assemblers fed by hand that make the parts of the mall. The plan assumes that a burner drill may stand anywhere on ore.
 
 ## What we learned
 - A trip to the mall costs as much time as placing many belts. Counting trips per kind of machine, instead of machines, took the score from 3:45 to 3:20.
