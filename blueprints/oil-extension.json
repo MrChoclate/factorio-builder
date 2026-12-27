@@ -1,0 +1,36 @@
+{
+ "id": "oil-extension",
+ "title": "Oil site extension",
+ "stage": "space",
+ "order": 21,
+ "summary": "Eight refineries whose oil is cracked completely: 9,300 petroleum gas per minute, almost four times the first oil site. It joins the same crude and water pipes.",
+ "inputs": [
+  {
+   "item": "crude-oil",
+   "per_min": 9600,
+   "where": "east side, bottom pipe"
+  },
+  {
+   "item": "water",
+   "per_min": 9500,
+   "where": "east side pipe"
+  }
+ ],
+ "outputs": [
+  {
+   "item": "petroleum-gas",
+   "per_min": 9300,
+   "where": "east side, middle pipe"
+  }
+ ],
+ "requires": [
+  "advanced-oil-processing"
+ ],
+ "steps": [
+  "Connect crude and water on the east side.",
+  "Take petroleum from the pipe in the middle of the east side."
+ ],
+ "expansion": "Put speed modules in the refineries.",
+ "power_kw": 5670,
+ "tested": "in-game"
+}

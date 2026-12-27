@@ -13,27 +13,27 @@
   {
    "item": "copper-ore",
    "per_min": 890,
-   "where": "west side"
+   "where": "west side, third belt from the north"
   },
   {
    "item": "coal",
    "per_min": 780,
-   "where": "west side"
+   "where": "west side, second belt from the north"
   },
   {
    "item": "stone",
    "per_min": 700,
-   "where": "west side, bottom belt"
+   "where": "west side, northernmost belt"
   },
   {
    "item": "crude-oil",
    "per_min": 3600,
-   "where": "north side, left pipe"
+   "where": "south side, left pipe"
   },
   {
    "item": "water",
    "per_min": 900,
-   "where": "north side, right pipe"
+   "where": "south side, right pipe"
   }
  ],
  "outputs": [
@@ -70,6 +70,6 @@
   "Robots start with base 3, because they need lubricant."
  ],
  "expansion": "Paste base 3 over it after researching advanced oil processing.",
- "power_kw": 40335,
+ "power_kw": 40526,
  "tested": "in-game"
 }

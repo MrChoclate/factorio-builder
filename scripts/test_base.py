@@ -3,21 +3,26 @@
 Usage: python3 scripts/test_base.py <factorio dir> <minutes for stage 1> <minutes for stage 2> ... (0 skips to the next stage at once)"""
 import json, os, re, subprocess, sys, tempfile
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-PACKS = [["automation-science-pack", "logistic-science-pack"], ["automation-science-pack", "logistic-science-pack", "chemical-science-pack", "military-science-pack"]]
-WATCH = ["automation-science-pack", "logistic-science-pack", "chemical-science-pack", "military-science-pack", "construction-robot", "logistic-robot", "firearm-magazine", "piercing-rounds-magazine",
-         "flying-robot-frame", "electric-engine-unit", "engine-unit", "electronic-circuit", "advanced-circuit", "copper-cable", "plastic-bar", "sulfur", "battery", "iron-plate", "copper-plate", "steel-plate", "stone-brick", "iron-ore", "copper-ore", "coal", "stone", "petroleum-gas", "lubricant", "crude-oil", "water"]
+PACKS = ["automation-science-pack", "logistic-science-pack", "chemical-science-pack", "military-science-pack", "space-science-pack", "production-science-pack", "utility-science-pack"]
+WATCH = ["space-science-pack", "production-science-pack", "utility-science-pack", "automation-science-pack", "logistic-science-pack", "chemical-science-pack", "military-science-pack", "construction-robot", "logistic-robot", "firearm-magazine", "piercing-rounds-magazine",
+         "flying-robot-frame", "electric-engine-unit", "engine-unit", "electronic-circuit", "advanced-circuit", "copper-cable", "low-density-structure", "processing-unit", "rocket-fuel", "rocket-part", "rocket-silo", "plastic-bar", "sulfur", "battery", "iron-plate", "copper-plate", "steel-plate", "stone-brick", "iron-ore", "copper-ore", "coal", "stone", "petroleum-gas", "lubricant", "crude-oil", "water"]
 LUA = r'''
 local C = helpers.json_to_table([==[@C@]==])
 local function say(...) log("RESULT " .. table.concat({...}, " ")) end
 local function where(e) return math.floor(e.position.x - C.dx) .. "," .. math.floor(e.position.y - C.dy) end
 local function paste(k)
   local S = storage; local s = S.s
+  for _, e in pairs(s.find_entities_filtered{name="infinity-pipe"}) do e.destroy() end   -- the test's own supplies move outward with the ring
   local before = {}
   for _, e in pairs(s.find_entities_filtered{force="player"}) do if e.unit_number and e.name ~= "infinity-pipe" and e.name ~= "electric-energy-interface" then before[e.unit_number] = {e, e.name, where(e), e.type=="assembling-machine" and e.get_recipe() and e.get_recipe().name} end end
   local inv = game.create_inventory(1); inv.insert("blueprint")
   say("stage", k, "import", inv[1].import_stack(C.stages[k].string), "pieces", inv[1].get_blueprint_entity_count())
   local g = inv[1].build_blueprint{surface=s, force="player", position={0, 0}, build_mode=defines.build_mode.normal}
   for pass = 1, 2 do for _, x in pairs(g) do if x.valid then x.silent_revive() end end end
+  for _, p in pairs(s.find_entities_filtered{name="item-request-proxy"}) do  -- the requested modules, which robots would bring
+    for _, q in pairs(p.insert_plan) do for _ = 1, #(q.items.in_inventory or {}) do p.proxy_target.get_module_inventory().insert{name=q.id.name} end end
+    p.destroy()
+  end
   local left = s.find_entities_filtered{name="entity-ghost"}
   for i, x in pairs(left) do if i < 6 then say("GHOST LEFT", x.ghost_name, where(x)) end end
   local gone, marked, changed = 0, 0, 0
@@ -65,6 +70,11 @@ local function paste(k)
     end
   end
   for _, e in pairs(s.find_entities_filtered{type="inserter"}) do if not e.is_connected_to_electric_network() then say("UNPOWERED", where(e)) end end
+  if C.stocked then  -- STOCKED=1: the mall has already filled its chests and rests
+    for _, m in pairs(s.find_entities_filtered{type="assembling-machine", area={{102 + C.dx, C.dy}, {186 + C.dx, 21 + C.dy}}}) do m.disabled_by_script = true end
+  end
+  S.pad = s.find_entities_filtered{name="cargo-landing-pad"}[1]
+  S.silo = s.find_entities_filtered{name="rocket-silo"}[1]
   S.stage, S.start = k, game.tick
 end
 local function report()
@@ -84,15 +94,16 @@ local function report()
       say("probe", q[1], q[2], e.name, e.direction, serpent.line(e.get_transport_line(1).get_contents()), "|", serpent.line(e.get_transport_line(2).get_contents()))
     end
   end
+  if storage.silo then say("silo status", names[storage.silo.status], "rocket parts made", storage.silo.products_finished) end
   local have, kinds = {}, 0
   for _, ch in pairs(s.find_entities_filtered{type="container"}) do for _, it in pairs(ch.get_inventory(defines.inventory.chest).get_contents()) do if not have[it.name] then kinds = kinds + 1 end; have[it.name] = (have[it.name] or 0) + it.count end end
   say("stage", storage.stage, "chests hold", kinds, "kinds", serpent.line(have))
 end
 script.on_init(function()
   game.forces.player.enable_all_recipes()
-  local s = game.create_surface("t", {width=800, height=800, default_enable_all_autoplace_controls=false,
+  local s = game.create_surface("t", {width=1200, height=1200, default_enable_all_autoplace_controls=false,
     autoplace_settings={entity={treat_missing_as_default=false}, decorative={treat_missing_as_default=false}, tile={treat_missing_as_default=false}}})
-  s.generate_with_lab_tiles = true; s.request_to_generate_chunks({96, 64}, 10); s.force_generate_chunk_requests(); s.always_day = true
+  s.generate_with_lab_tiles = true; s.request_to_generate_chunks({192, 64}, 9); s.force_generate_chunk_requests(); s.always_day = true
   storage.s = s; storage.last = {}; storage.used = 0
   paste(1)
 end)
@@ -108,7 +119,8 @@ script.on_event(defines.events.on_tick, function(ev)
       if ok then for _, n in pairs(C.stages[k].packs) do inv.remove{name=n, count=1} end; S.used = S.used + 1 end
     end
   end
-  if ev.tick % 60 == 0 then for _, ch in pairs(s.find_entities_filtered{name="passive-provider-chest"}) do ch.get_inventory(defines.inventory.chest).clear() end end
+  if ev.tick % 60 == 0 and S.pad and S.pad.get_item_count("space-science-pack") < 200 then S.pad.insert{name="space-science-pack", count=2} end  -- stands in for the space platform
+  if ev.tick % 60 == 0 then for _, ch in pairs(s.find_entities_filtered{name="passive-provider-chest"}) do if ch.position.y - C.dy > -19 then ch.get_inventory(defines.inventory.chest).clear() end end end
   if ev.tick > 0 and ev.tick % 36000 == 0 then
     local st, fs, t = game.forces.player.get_item_production_statistics(s), game.forces.player.get_fluid_production_statistics(s), {}
     for _, w in pairs(C.watch) do
@@ -131,8 +143,8 @@ def main():
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     c = json.load(open(os.path.join(ROOT, "scripts", "base-ports.json")))
     for k, m in enumerate(mins):
-        st = c["stages"][k]; st.update(minutes=m, packs=PACKS[st["packs"] > 2], string=open(os.path.join(ROOT, "blueprints", st["id"] + ".txt")).read().strip())
-    c["stages"] = c["stages"][:len(mins)]; c["watch"] = WATCH; c["probe"] = [[int(v) for v in q.split(",")] for q in os.environ.get("PROBE", "").split()]   # PROBE="12,3 14,3"
+        st = c["stages"][k]; st.update(minutes=m, packs=PACKS[:st["packs"]], string=open(os.path.join(ROOT, "blueprints", st["id"] + ".txt")).read().strip())
+    c["stages"] = c["stages"][:len(mins)]; c["watch"] = WATCH; c["stocked"] = bool(os.environ.get("STOCKED")); c["probe"] = [[int(v) for v in q.split(",")] for q in os.environ.get("PROBE", "").split()]   # PROBE="12,3 14,3"
     d = tempfile.mkdtemp(prefix="factorio-base-"); mod = d + "/mods/basetest"; os.makedirs(mod)
     json.dump({"name": "basetest", "version": "0.0.1", "title": "t", "author": "t", "factorio_version": "2.1", "dependencies": ["base", "space-age"]}, open(mod + "/info.json", "w"))
     open(mod + "/control.lua", "w").write(LUA.replace("@C@", json.dumps(c)))
@@ -145,9 +157,9 @@ def main():
     seen = []
     for l in p.stdout:
         if "RESULT" in l or "rror" in l: seen.append(re.sub(r".*RESULT ", "", l.rstrip())); print(seen[-1], flush=True)
-    # tested: everything built, nothing removed, powered, and the labs of the last stage use 59 of each colour a minute
+    # tested: everything built, nothing removed, powered, and the labs of the last stage use 55 of each colour a minute (yellow makes 57)
     labs = [float(re.search(r"labs ([\d.]+)", l)[1]) for l in seen if " labs " in l]
-    ok = bool(labs) and labs[-1] >= 59 and not any(w in l for l in seen for w in ("GHOST LEFT", "REMOVED", "SPLIT", "UNPOWERED", "no belt", "rror"))
+    ok = bool(labs) and labs[-1] >= 55 and not any(w in l for l in seen for w in ("GHOST LEFT", "REMOVED", "SPLIT", "UNPOWERED", "no belt", "rror"))
     print("PASS" if ok else "FAIL")
     path = os.path.join(ROOT, "scripts", "tested.json"); done = json.load(open(path))
     for st in c["stages"]:

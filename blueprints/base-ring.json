@@ -23,6 +23,6 @@
   "Each side has a 4-tile gap in the wall so that you can walk out."
  ],
  "expansion": "Add turrets between the others along the belt.",
- "power_kw": 1118,
+ "power_kw": 1196,
  "tested": "in-game"
 }

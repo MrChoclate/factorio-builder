@@ -1,0 +1,72 @@
+{
+ "id": "base-5-purple-yellow",
+ "title": "Whole base 5: purple and yellow science",
+ "stage": "space",
+ "order": 3,
+ "summary": "Paste it over base 4. It adds a big block to the north that turns ore into 65 purple and 55 yellow science a minute, sends both to the labs, and makes the first oil site almost four times bigger. It removes nothing.",
+ "inputs": [
+  {
+   "item": "iron-ore",
+   "per_min": 5300,
+   "where": "north side, ten belts in five pairs from the west"
+  },
+  {
+   "item": "copper-ore",
+   "per_min": 4100,
+   "where": "north side, the next eight belts in four pairs"
+  },
+  {
+   "item": "coal",
+   "per_min": 950,
+   "where": "west side of the north area, and one belt on the north side between the last two copper pairs"
+  },
+  {
+   "item": "stone",
+   "per_min": 780,
+   "where": "west side of the north area"
+  },
+  {
+   "item": "crude-oil",
+   "per_min": 13200,
+   "where": "south side of the first area, the same pipe as before"
+  },
+  {
+   "item": "water",
+   "per_min": 19500,
+   "where": "south side of the first area, the same pipe as before"
+  }
+ ],
+ "outputs": [
+  {
+   "item": "production-science-pack",
+   "per_min": 65,
+   "where": "straight into the labs"
+  },
+  {
+   "item": "utility-science-pack",
+   "per_min": 55,
+   "where": "straight into the labs"
+  }
+ ],
+ "requires": [
+  "production-science-pack",
+  "utility-science-pack",
+  "advanced-oil-processing",
+  "low-density-structure",
+  "processing-unit",
+  "advanced-material-processing-2",
+  "effect-transmission",
+  "productivity-module",
+  "speed-module"
+ ],
+ "steps": [
+  "Paste it on the same spot as base 4. Two mall assemblers switch to steel furnaces and red belts, so stock those first.",
+  "Connect the ore belts; the signs on the north side show iron and copper.",
+  "Add pumpjacks and pumps to the two pipes on the south side: this stage uses almost four times more crude oil.",
+  "Craft the 35 beacons, 20 red undergrounds and 13 red splitters in any free assembler. The 288 productivity and 70 speed modules can come later: without them the block makes about 35 purple and 40 yellow per minute.",
+  "While the mall fills its chests, red and green science run slower."
+ ],
+ "expansion": "Next steps: better modules, more beacons, then foundries from Vulcanus.",
+ "power_kw": 136182,
+ "tested": "in-game"
+}

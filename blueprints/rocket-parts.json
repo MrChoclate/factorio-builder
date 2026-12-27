@@ -1,0 +1,96 @@
+{
+ "id": "rocket-parts",
+ "title": "Rocket parts and silo",
+ "stage": "space",
+ "order": 5,
+ "summary": "Makes the low density structures and processing units for a rocket every 5 minutes, and also builds the silo itself, the landing pad and platform starter packs.",
+ "inputs": [
+  {
+   "item": "copper-plate",
+   "per_min": 632,
+   "where": "west side, belt 1 from the top"
+  },
+  {
+   "item": "iron-plate",
+   "per_min": 261,
+   "where": "west side, belt 2 from the top"
+  },
+  {
+   "item": "steel-plate",
+   "per_min": 28,
+   "where": "west side, belt 3 from the top"
+  },
+  {
+   "item": "plastic-bar",
+   "per_min": 93,
+   "where": "west side, belt 4 from the top, from the rocket fuel site"
+  },
+  {
+   "item": "stone-brick",
+   "per_min": 2,
+   "where": "west side, belt 5 from the top"
+  },
+  {
+   "item": "iron-ore",
+   "per_min": 1,
+   "where": "west side, belt 6 from the top"
+  },
+  {
+   "item": "lubricant",
+   "per_min": 9,
+   "where": "west side pipe, from the rocket fuel site"
+  },
+  {
+   "item": "water",
+   "per_min": 36,
+   "where": "west side pipe"
+  },
+  {
+   "item": "sulfuric-acid",
+   "per_min": 54,
+   "where": "west side pipe, from the rocket fuel site"
+  }
+ ],
+ "outputs": [
+  {
+   "item": "low-density-structure",
+   "per_min": 10,
+   "where": "east side, north lane"
+  },
+  {
+   "item": "processing-unit",
+   "per_min": 10,
+   "where": "east side, south lane"
+  },
+  {
+   "item": "rocket-silo",
+   "per_min": 0.03,
+   "where": "red chest beside its assembler; stops at 1"
+  },
+  {
+   "item": "cargo-landing-pad",
+   "per_min": 0.03,
+   "where": "red chest; stops at 1"
+  },
+  {
+   "item": "space-platform-starter-pack",
+   "per_min": 0.03,
+   "where": "red chest; stops at 1"
+  }
+ ],
+ "requires": [
+  "rocket-silo",
+  "low-density-structure",
+  "processing-unit",
+  "concrete",
+  "lubricant"
+ ],
+ "steps": [
+  "Connect the belts and pipes on the west side.",
+  "Take the silo from its red chest after about 40 minutes and place it beside the output belt.",
+  "Run rocket fuel to the silo from the rocket fuel site."
+ ],
+ "expansion": "Assemblers can be swapped for faster ones in place.",
+ "power_kw": 6290,
+ "tested": "in-game"
+}

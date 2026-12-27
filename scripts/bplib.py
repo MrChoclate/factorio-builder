@@ -1,17 +1,18 @@
 """Tiny Factorio 2.x blueprint library: placement, collision checks, pipe autorouter, pole placer."""
 import base64, heapq, json, zlib
+import numpy as np
 N, E, S, W = 0, 4, 8, 12
 VEC = {N: (0, -1), E: (1, 0), S: (0, 1), W: (-1, 0)}
 OPP = {N: S, S: N, E: W, W: E}
 SIZE = {"assembling-machine-1": 3, "assembling-machine-2": 3, "chemical-plant": 3, "oil-refinery": 5,
-        "storage-tank": 3, "stone-furnace": 2, "gun-turret": 2, "roboport": 4, "lab": 3}
+        "storage-tank": 3, "stone-furnace": 2, "steel-furnace": 2, "beacon": 3, "gun-turret": 2, "roboport": 4, "lab": 3, "rocket-silo": 9, "cargo-landing-pad": 8}
 CHEM = [((-1, -2), "in"), ((1, -2), "in"), ((-1, 2), "out"), ((1, 2), "out")]
 PORTS = {"chemical-plant": CHEM,
          "oil-refinery": [((-1, 3), "in"), ((1, 3), "in"), ((-2, -3), "out"), ((0, -3), "out"), ((2, -3), "out")],
          "assembling-machine-2": [((0, -2), "in")],
          "storage-tank": [((-1, -2), "any"), ((2, 1), "any"), ((1, 2), "any"), ((-2, -1), "any")]}
-KW = {"assembling-machine-1": 75, "assembling-machine-2": 150, "chemical-plant": 210, "oil-refinery": 420, "lab": 60,
-      "inserter": 13, "long-handed-inserter": 18, "fast-inserter": 46}
+KW = {"assembling-machine-1": 75, "assembling-machine-2": 150, "chemical-plant": 210, "oil-refinery": 420, "lab": 60, "rocket-silo": 250,
+      "beacon": 480, "roboport": 100, "inserter": 13, "long-handed-inserter": 18, "fast-inserter": 46}
 POLES = {"medium-electric-pole": (3, 9.0), "small-electric-pole": (2, 7.5)}
 
 
@@ -324,7 +325,11 @@ class BP:
         reach = lambda a, b: min(POLES[poles[a]["name"]][1], POLES[poles[b]["name"]][1] if b in poles else POLES[kind][1])
         added = 0
         while len({find(p) for p in poles}) > 1:
-            d, a, b = min((dist(a, b), a, b) for a in poles for b in poles if a < b and find(a) != find(b))
+            pts = sorted(poles); xy = np.array(pts, float); names = {}
+            comp = np.array([names.setdefault(find(p), len(names)) for p in pts])
+            D = (xy[:, None, 0] - xy[None, :, 0]) ** 2 + (xy[:, None, 1] - xy[None, :, 1]) ** 2     # closest two poles of different networks
+            D[comp[:, None] == comp[None, :]] = np.inf
+            i, j = divmod(int(np.argmin(D)), len(pts)); a, b = pts[i], pts[j]; d = dist(a, b)
             if d <= reach(a, b):
                 self.wires.append([poles[a]["entity_number"], 5, poles[b]["entity_number"], 5]); root[find(a)] = find(b)
                 continue
@@ -348,6 +353,29 @@ class BP:
         out.wires = [[num[a], c, num[b], d] for a, c, b, d in self.wires if a in num and b in num]
         out.powered = True
         return out
+
+    @classmethod
+    def load(cls, string, label, icons, description=""):
+        """A blueprint made in the game, with its pipes and underground belts registered so that routes stay clear of them."""
+        d = json.loads(zlib.decompress(base64.b64decode(string.strip()[1:])))["blueprint"]
+        b = cls(label, icons, description); num = {e["entity_number"]: i + 1 for i, e in enumerate(d["entities"])}
+        for e in d["entities"]:
+            e["entity_number"] = num[e["entity_number"]]; b.ents.append(e); n = SIZE.get(e["name"], 1); w = h = n
+            if "splitter" in e["name"]: w, h = (1, 2) if e.get("direction", 0) in (E, W) else (2, 1)
+            x, y = round(e["position"]["x"] - w / 2), round(e["position"]["y"] - h / 2)
+            for t in ((x + i, y + j) for i in range(w) for j in range(h)): b.tile[t] = e
+            if e["name"] == "pipe": b.pipes[x, y] = (label, set(VEC))
+            if e["name"] == "pipe-to-ground": b.pipes[x, y] = (label, {e.get("direction", 0)})
+        for (x, y), e in b.tile.items():
+            under = e["name"].endswith("underground-belt") and e["type"] == "input"
+            if not under and e["name"] != "pipe-to-ground": continue
+            v = VEC[e.get("direction", 0)] if under else VEC[OPP[e.get("direction", 0)]]
+            for k in range(1, 12):
+                q = (x + v[0] * k, y + v[1] * k); o = b.tile.get(q, {})
+                if o.get("name") == e["name"] and (o["type"] == "output" and o.get("direction", 0) == e.get("direction", 0) if under else OPP[o.get("direction", 0)] == e.get("direction", 0)):
+                    (b.bsegs if under else b.segs).append((v[0] != 0, min((x, y), q), max((x, y), q))); break
+        b.wires = [[num[a], c, num[z], k] for a, c, z, k in d.get("wires", [])]; b.powered = True
+        return b
 
     # --- power -------------------------------------------------------------
     def power(self, kind="medium-electric-pole", avoid=()):

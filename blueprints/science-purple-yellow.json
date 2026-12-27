@@ -1,0 +1,75 @@
+{
+ "id": "science-purple-yellow",
+ "title": "Purple and yellow science",
+ "stage": "space",
+ "order": 20,
+ "summary": "One big block with its own smelters: ore in, 65 purple and 55 yellow science packs per minute out on one belt.",
+ "inputs": [
+  {
+   "item": "iron-ore",
+   "per_min": 5300,
+   "where": "north side, ten belts in five pairs from the west"
+  },
+  {
+   "item": "copper-ore",
+   "per_min": 4100,
+   "where": "north side, the next eight belts in four pairs"
+  },
+  {
+   "item": "coal",
+   "per_min": 950,
+   "where": "west side, upper belt, for the furnaces; and the single belt between the last two copper pairs, for plastic"
+  },
+  {
+   "item": "stone",
+   "per_min": 780,
+   "where": "west side, the two belts below the coal"
+  },
+  {
+   "item": "petroleum-gas",
+   "per_min": 9500,
+   "where": "south side, east pipe"
+  },
+  {
+   "item": "sulfuric-acid",
+   "per_min": 1200,
+   "where": "south side, middle pipe"
+  },
+  {
+   "item": "lubricant",
+   "per_min": 310,
+   "where": "south side, west pipe"
+  }
+ ],
+ "outputs": [
+  {
+   "item": "production-science-pack",
+   "per_min": 65,
+   "where": "south side, west lane"
+  },
+  {
+   "item": "utility-science-pack",
+   "per_min": 55,
+   "where": "south side, east lane"
+  }
+ ],
+ "requires": [
+  "production-science-pack",
+  "utility-science-pack",
+  "low-density-structure",
+  "processing-unit",
+  "robotics",
+  "advanced-material-processing-2",
+  "effect-transmission",
+  "productivity-module",
+  "speed-module"
+ ],
+ "steps": [
+  "Paste it with the pipes to the south, toward the oil site.",
+  "Connect the ore belts: the signs on the north side show iron and copper.",
+  "It asks for 288 productivity modules and 70 speed modules; before you have them it makes about 35 purple and 40 yellow per minute."
+ ],
+ "expansion": "Better modules and furnaces go in place.",
+ "power_kw": 74440,
+ "tested": "in-game"
+}
