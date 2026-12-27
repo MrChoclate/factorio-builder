@@ -11,6 +11,7 @@ steps.json: {"steps": [step, ...]} in building order. A step has
   outside      {"electric-mining-drill": {ore: n} or n, "steam-engine": n, "boiler": n, "pumpjack": n}: not in the blueprint
   burner       {ore: n} burner drills that stand anywhere
   drills       [[drill, ore, x, y], ...] drills that drop their ore on the furnace or belt at this tile (part of outside/burner)
+  (top level) start [x, y]: where the first assembler and furnace stand
   (top level) supply  [[item, x, y], ...] belt tiles where ore from the mines, or plates of drill-fed furnaces, come in
   needs        technologies      recipe_first  {recipe: the one to use until it is researched}
   hand_fed     true: the player carries ingredients to these machines       remove  [[x, y], ...] pieces picked up again
@@ -28,7 +29,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import score as S
 from flow import trace
 
-HAND = dict(feed=0.35, visit_work=60.0, visit_walk=1.0, belt_speed=1.875, chest_s=300.0, stacks=80, cell=14.0)
+HAND = dict(feed=0.35, visit_work=60.0, visit_walk=1.0, round_work=100.0, belt_speed=1.875, chest_s=300.0, stacks=80, cell=14.0)
 VIRTUAL = ("electric-mining-drill", "burner-mining-drill", "steam-engine", "boiler", "offshore-pump", "pumpjack")
 SM = {"iron-plate": "iron-ore", "copper-plate": "copper-ore", "stone-brick": "stone", "steel-plate": "iron-plate"}
 count = lambda v: sum(v.values()) if isinstance(v, dict) else v
@@ -65,6 +66,16 @@ class Base:
                 k = g.M[e["name"]]["kind"]; r = e.get("recipe")
                 b.mach.append((i, e["name"], r, "smelt" if k == "furnace" else "lab" if k == "lab" else S.group_of(g, r) if r else None,
                                e["position"]["x"], e["position"]["y"], b.at[i], 0.0, True, 1.0))
+        # the first assembler and furnace stand where the player starts: beside the first hand-fed assemblers
+        l = [(m[4], m[5]) for m in b.mach if m[8] and g.M[m[1]]["kind"] == "assembling-machine"][:8] or [(m[4], m[5]) for m in b.mach[:4]] or [(0.0, 0.0)]
+        b.start = tuple(doc.get("start") or (sorted(p[0] for p in l)[len(l) // 2], sorted(p[1] for p in l)[len(l) // 2]))
+        made = {v: k for k, v in SM.items() if k != "steel-plate"}; b.found = defaultdict(list)       # item -> [(step, x, y)] beside hand-fed machines
+        for k, st in enumerate(b.steps):
+            for _, ore, x, y in st.get("drills") or []:
+                if ore in made: b.found[made[ore]].append((k, x, y))
+        for i, n, rec, grp, x, y, c, d, h, ok in b.mach:
+            if h and rec in g.R:
+                for o in g.R[rec]["o"]: b.found[o].append((c, x, y))
         b.materials = []
         for k, st in enumerate(b.steps):
             c = Counter(b.ents[i]["name"] for i in range(len(b.ents)) if b.at[i] == k)
@@ -175,19 +186,23 @@ def run(b, rate=60, par=None):
         if m[2] in g.R and m[6] < math.inf:
             for i in g.R[m[2]]["o"]: makers[i].append((m[6], m[4], m[5]))
     byhand, linked = Counter(), Counter()                      # group -> hand-fed machines
-    pos = (0.0, 0.0); P = 0.0; issue = 0.0; log = []; spent = Counter(); stuck = None; prev = 0.0; power = [0.0, par["starter_power"]]; short = None
+    pos = b.start; P = 0.0; issue = 0.0; log = []; spent = Counter(); stuck = None; prev = 0.0; power = [0.0, par["starter_power"]]; short = None
     def study(until):
         while s.techs and s.TR <= until:
             t = next((t for t in s.techs if all(p in s.unlock for p in g.T[t]["pre"])), None)
             if t and any(s.q[p].total <= 0 for p in g.T[t]["packs"]): break      # packs from the first assembler: only when a step needs them
             if not learn(): break
+    def at(i, here=None):
+        l = [q for q in b.found.get(i, []) if q[0] < now_step[0]] if i != "lab" else [(0, m[4], m[5]) for m in b.mach if m[3] == "lab"]
+        return min(l, key=lambda q: math.dist(q[1:], here or b.start))[1:] if l else b.start
+    now_step = [0]
     def learn():
         nonlocal P
         left = {t: g.T[t] for t in s.techs}
         if not s.research(max(s.TR, 0.0), 99): return False
         for t in left:
             if t not in s.techs and left[t]["packs"] and not linked["lab"] and byhand["lab"]:      # packs carried to the labs, ten at a time
-                c = 2 * 50 * walk + math.ceil(left[t]["count"] / byhand["lab"] / 10) * byhand["lab"] * (par["feed"] * len(left[t]["packs"]) + .3)
+                c = 2 * max(0.0, math.dist(at(next(iter(left[t]["packs"]))), at("lab")) - par["reach"]) * walk + math.ceil(left[t]["count"] / byhand["lab"] / 10) * byhand["lab"] * (par["feed"] * len(left[t]["packs"]) + .3)
                 P += c; spent["carry"] += c
         return True
     def missing(items, st):
@@ -196,7 +211,7 @@ def run(b, rate=60, par=None):
             if r in g.R and g.unlocker(r): out.add(g.unlocker(r))
         return [t for t in out if t not in s.unlock]
     for k, st in enumerate(b.steps):
-        need = b.materials[k]; study(issue)
+        now_step[0] = k; need = b.materials[k]; study(issue)
         while missing(need, st):
             if not learn():
                 stuck = f"step {k} ({st.get('name', st.get('id'))}) waits for {missing(need, st)[:3]}"; break
@@ -213,6 +228,8 @@ def run(b, rate=60, par=None):
             if total > 0 and not h: continue
             unit = 1.0 if h == 0 else h; part = 1.0 if total <= 0 else min(1.0, h / total)
             visits = math.ceil(n * part * g.R[r]["t"] / par["visit_work"])
+            here = at(next(iter(g.R[r]["o"]))); far = max([0.0] + [math.dist(at(i, here), here) for i in g.R[r]["i"] if i not in S.SOLID])
+            carry += math.ceil(n * part * g.R[r]["t"] / unit / par["round_work"]) * 2 * max(0.0, far - par["reach"]) * walk
             carry += visits * (par["feed"] * (len(g.R[r]["i"]) + .3) + par["pickup"] + par["visit_walk"])
         pts = {}
         for i in need:

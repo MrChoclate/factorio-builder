@@ -59,7 +59,8 @@ def plan(b, r):
         for _, u, v in parts[:1]:
             for i in f.names(f.have[u] | f.have[v]):
                 if i not in S.SOLID: carry[i].append(b.main[k] + 1)
-    carry = {i: l[::max(1, len(l) // 300)] for i, l in carry.items()}
+    for l in carry.values(): l.sort(key=lambda k: b.at[k - 1])                     # the oldest belts all, the rest thinned out
+    carry = {i: l[:80] + l[80::max(1, len(l) // 200)] for i, l in carry.items()}
     orders = []
     for k, st in enumerate(b.steps):
         e = [i + 1 for i in range(len(E)) if b.at[i] == k]; have = Counter(E[i - 1]["name"] for i in e)
@@ -71,12 +72,11 @@ def plan(b, r):
     techs = sorted(r["techs"], key=r["techs"].get)
     T = {t: dict(count=g.T[t]["count"], packs=g.T[t]["packs"], pre=g.T[t]["pre"], trig=g.T[t]["trig"], time=g.T[t]["time"]) for t in techs}
     used = {(math.floor(e["position"]["x"]) + a, math.floor(e["position"]["y"]) + c) for e in E for a in range(-3, 4) for c in range(-3, 4)}
-    first = [E[i - 1]["position"] for o in orders[:3] for i in o["e"]] or [dict(x=0, y=0)]
-    cx, cy = (math.floor(sum(p[a] for p in first) / len(first)) for a in "xy")
+    cx, cy = (math.floor(v) for v in b.start)
     free = sorted((abs(x) + abs(y), cx + x, cy + y) for x in range(-60, 61) for y in range(-60, 61) if (cx + x, cy + y) not in used)
     sa = free[0][1:]; sf = next(q[1:] for q in free if max(abs(q[1] - sa[0]), abs(q[2] - sa[1])) >= 4)
     xs, ys = [e["position"]["x"] for e in E], [e["position"]["y"] for e in E]
-    return dict(ents=ents, orders=orders, techs=techs, T=T, R=recipes, RI=RI, carry=carry, belts=starts[0], fluids=starts[1], SA=[sa[0] + .5, sa[1] + .5], SF=[sf[0] + 1, sf[1] + 1],
+    return dict(ents=ents, orders=orders, techs=techs, T=T, R=recipes, RI=RI, carry=carry, belts=[q for q in starts[0] if q[0] in S.SOLID], fluids=starts[1], SA=[sa[0] + .5, sa[1] + .5], SF=[sf[0] + 1, sf[1] + 1],
                 box=[min(xs), min(ys), max(xs), max(ys)])
 
 

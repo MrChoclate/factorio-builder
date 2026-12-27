@@ -164,7 +164,7 @@ need = function(i, n)                                  -- how many are in hand; 
     local ore, per = SM[i][1], SM[i][2]
     if i ~= "steel-plate" or f.technologies["steel-processing"].researched then
       local l = {}
-      for _, m in pairs(S.by.smelt or {}) do
+      for _, m in pairs(S.by.smelt or {}) do if not m.dr then
         local src = m.e.get_inventory(defines.inventory.crafter_input)[1]
         local linked = (m.c <= S.conn or not m.h) and (src.valid_for_read or m.e.is_crafting() or (S.idle2 or 0) < 20)
         if m.pt and not src.valid_for_read and not m.e.is_crafting() then m.pt = nil end
@@ -178,7 +178,7 @@ need = function(i, n)                                  -- how many are in hand; 
               if (src.valid_for_read and src.count or 0) < 8*per then l[#l+1] = m end end
           elseif m.e.get_output_inventory().is_empty() or m.e.get_output_inventory()[1].name == i then l[#l+1] = m end
         end
-      end
+      end end
       if short > 0 and #l > 0 then
         table.sort(l, function(a, b) return dist(a.x,a.y) < dist(b.x,b.y) end)
         local use = math.min(#l, math.max(1, math.ceil(short/12))); local each = math.min(50, math.max(16, math.ceil(short/use)))
@@ -311,6 +311,13 @@ local function think()
       end
     end
   end
+  -- coal for furnaces that a drill feeds, and for the drill
+  isres = false; pri = 1
+  for _, m in pairs(S.by.smelt or {}) do
+    if m.dr and not seen[m] and m.e.get_fuel_inventory() and m.e.get_fuel_inventory().get_item_count() < 3 then
+      seen[m] = true; local c = need("coal", 15); if c > 0 then job{what="feed", m=m, give={coal=c}, name="refuel", x=m.x, y=m.y} end
+    end
+  end
   return place
 end
 
@@ -352,6 +359,7 @@ local function act()
         for l, c in pairs(S.chests) do if c == e then table.remove(S.chests, l); break end end
         ent[k] = nil; S.ent[k] = nil; e.destroy() end end
       for _, x in pairs(o.drills or {}) do
+        for _, m in pairs(S.mach) do if m.t == "furnace" and math.abs(m.x - x[3] - 0.5) < 1.1 and math.abs(m.y - x[4] - 0.5) < 1.1 then m.dr = x[2] end end
         S.dr[#S.dr+1] = {x[1] == 1 and 0.5 or 0.2125, x[2], x[3], x[4], 0}
         if x[1] == 1 then S.drills = S.drills - 1 else S.burners = S.burners - 1 end
       end
