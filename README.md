@@ -6,7 +6,7 @@ Ready-to-paste Factorio: Space Age blueprints for each stage of the game, publis
 
 `python3 scripts/build.py` writes the generated blueprints, and takes about a minute. `python3 scripts/test_ingame.py <factorio dir>` builds them in a headless game and records the ones that pass in `scripts/tested.json`; run `build.py` again afterwards.
 
-`python3 scripts/score.py blueprints/base-1*.txt blueprints/base-2*.txt ...` estimates how long a base takes to build from one assembler and one furnace until the rocket silo is researched and every Nauvis science runs at 60 per minute. Lower is better. It first traces every item along the real belts, pipes and power poles (`flow.py`), so a machine that is not connected does not count, and it names the place of each fault. It takes about half a second and does not need the game; the options and what it leaves out are at the top of the file.
+`python3 scripts/score.py blueprints/base-1*.txt blueprints/base-2*.txt ...` estimates how long a base takes to build from one assembler and one furnace until the rocket silo is researched and every Nauvis science runs at 60 per minute. Lower is better. It first traces every item along the real belts, pipes and power poles (`flow.py`), so a machine that is not connected does not count, and it names the place of each fault. Modules and beacons count too, with their speed, power and cost. It takes about three seconds for the whole base and does not need the game; the options and what it leaves out are at the top of the file.
 
 ## Update the preview graphics
 

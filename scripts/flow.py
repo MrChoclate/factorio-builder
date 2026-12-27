@@ -23,13 +23,23 @@ def rot(x, y, d):
     return x, y
 
 
+def modules_in(e):
+    """{module: count} of a blueprint entity, in the Factorio 2 or the 1.1 format."""
+    q = e.get("items")
+    if not q: return {}
+    if isinstance(q, dict): return q
+    out = defaultdict(int)
+    for i in q: out[i["id"]["name"]] += sum(x.get("count", 1) for x in i["items"].get("in_inventory", ()))
+    return out
+
+
 class Flow:
-    def __init__(s, g, ents, wires=None, supply=None):
+    def __init__(s, g, ents, wires=None, supply=None, modules=True):
         s.g, s.ents, s.supply = g, ents, supply
         s.bit, s.items = {}, []
         s.up, s.down, s.where, s.cap = [], [], [], []       # per node
         s.issues, s.tile = [], {}
-        s.place(); s.power(wires); s.belts(); s.pipes(); s.inserters()
+        s.place(); s.power(wires); s.effects(modules); s.belts(); s.pipes(); s.inserters()
         s.jams = []
         for _ in range(4):
             s.reach(); s.usefulness()
@@ -76,6 +86,15 @@ class Flow:
             elif t in ("pipe", "pipe-to-ground", "storage-tank", "pump"): s.pipe[k] = None
         xs, ys = [t[0] for t in s.tile] or [0], [t[1] for t in s.tile] or [0]
         s.box = (min(xs), min(ys), max(xs), max(ys))
+        floor = defaultdict(int)                             # one inserter drops on a free tile, another picks up there
+        for e in s.ents:
+            if g.E.get(e["name"]) != "inserter": continue
+            v = VEC[e.get("direction", 0) // 4 * 4 % 16]; q = g.arm[e["name"]]
+            for bit, z in ((1, q), (2, -q)):
+                t = (math.floor(e["position"]["x"]) + v[0] * z, math.floor(e["position"]["y"]) + v[1] * z)
+                if t not in s.tile: floor[t] |= bit
+        for t, bits in floor.items():
+            if bits == 3: s.tile[t] = ("floor", t); s.chest["floor", t] = s.node(*t)
 
     def outside(s, x, y, d, family):
         """Does the straight line from (x, y) towards d leave the blueprint without meeting more of the same kind?"""
@@ -85,6 +104,37 @@ class Flow:
             if not (s.box[0] <= x <= s.box[2] and s.box[1] <= y <= s.box[3]): return k <= EDGE
             if s.tile.get((x, y)) in family: return False
             k += 1
+
+    def clear(s, x, y, d):
+        """Is there nothing at all from (x, y) towards d up to the border?"""
+        dx, dy = VEC[d]
+        while s.box[0] <= x <= s.box[2] and s.box[1] <= y <= s.box[3]:
+            x, y = x + dx, y + dy
+            if (x, y) in s.tile: return False
+        return True
+
+    def lonely(s, u):
+        """Does nothing join this lane in its first tiles? Then it is there to be fed from outside."""
+        now = {u}
+        for _ in range(5):
+            if not now or any(len(s.up[v]) > (v != u) for v in now): return False
+            now = {w for v in now for w, _ in s.down[v]}
+        return True
+
+    def aside(s, t, d):
+        """Can a belt that starts at t, going d, be reached from outside by a short way around over free tiles?"""
+        x, y = t; back = VEC[(d + 8) % 16]
+        while s.box[0] <= x <= s.box[2] and s.box[1] <= y <= s.box[3]:       # the first belt behind it must not aim at it
+            x, y = x + back[0], y + back[1]; k = s.tile.get((x, y))
+            if k in s.belt:
+                if s.beltinfo[k][1] == d: return False
+                break
+        seen = now = {(t[0] + back[0], t[1] + back[1])}
+        for _ in range(EDGE + 1):
+            if any(not (s.box[0] <= a <= s.box[2] and s.box[1] <= b <= s.box[3]) or
+                   (a, b) not in s.tile and any(s.clear(a, b, q) for q in VEC) for a, b in now): return True
+            now = {(a + i, b + j) for a, b in now if (a, b) not in s.tile for i, j in VEC.values()} - seen; seen = seen | now
+        return False
 
     def border(s, t, d, reach):
         """Close enough to the border to go on underground in the next blueprint?"""
@@ -125,12 +175,41 @@ class Flow:
         s.powered = {e for e, nets in cover.items() if main in nets}
         for k, e in enumerate(s.ents):
             n = e["name"]
-            need = g.M[n]["kw"] > 0 if n in g.M else g.E.get(n) == "inserter" and n != "burner-inserter"
+            need = g.M[n]["kw"] > 0 if n in g.M else n in g.beacon or g.E.get(n) == "inserter" and n != "burner-inserter"
             if need and k not in s.powered:
                 p = e["position"]
                 s.issues.append(("power", f"{n}{' (' + e['recipe'] + ')' if e.get('recipe') else ''} at ({p['x']:g}, {p['y']:g}) " +
                                  ("is on a separate power network" if cover.get(k) else "has no pole in reach")))
             elif not need: s.powered.add(k)
+
+    # ---- modules and beacons
+    def effects(s, on):
+        """Speed (crafting speed with everything), productivity (1.08 = 8 % extra) and power factor of every machine."""
+        g = s.g
+        for m in s.mach: m["speed"], m["prod"], m["power"] = g.M[m["name"]]["speed"], 1.0, 1.0
+        if not on: return
+        total = {}                                           # machine -> [speed, productivity, consumption]
+        for i, m in enumerate(s.mach):
+            for n, c in modules_in(s.ents[m["ent"]]).items():
+                e = total.setdefault(i, [0.0, 0.0, 0.0])
+                for j, q in enumerate(g.modules.get(n, (0, 0, 0))): e[j] += c * q
+        near = defaultdict(list)
+        for k, e in enumerate(s.ents):
+            b = g.beacon.get(e["name"])
+            if not b or k not in s.powered: continue
+            sp = [sum(c * g.modules.get(n, (0, 0, 0))[j] for n, c in modules_in(e).items()) * b["effect"] for j in range(3)]
+            x, y = e["position"]["x"], e["position"]["y"]; h = b["reach"] + 1.5; hit = set()
+            for a in range(math.floor(x - h + .01), math.ceil(x + h - .01)):
+                for c in range(math.floor(y - h + .01), math.ceil(y + h - .01)):
+                    t = s.tile.get((a, c))
+                    if t in s.byent: hit.add(s.byent[t])
+            for i in hit: near[i].append((sp, b["profile"]))
+        for i, l in near.items():
+            e = total.setdefault(i, [0.0, 0.0, 0.0]); p = l[0][1]; f = p[min(len(l), len(p)) - 1]
+            for sp, _ in l:
+                for j in range(3): e[j] += sp[j] * f
+        for i, (v, p, c) in total.items():
+            m = s.mach[i]; m["speed"] *= max(.2, 1 + v); m["prod"] = 1 + max(0.0, p); m["power"] = max(.2, 1 + c)
 
     # ---- belts
     def belts(s):
@@ -281,7 +360,7 @@ class Flow:
             where = f"{e['name']} at ({x}, {y})"
             takes = a in s.belt or a in s.chest or a in s.byent; gives = b in s.belt or b in s.chest or b in s.byent
             if not takes or not gives:
-                if (a in s.byent or b in s.byent or a in s.belt or b in s.belt) and g.E.get(s.ents[b]["name"] if b is not None else "") not in ("ammo-turret", "roboport", "boiler"):
+                if (a in s.byent or b in s.byent or a in s.belt or b in s.belt) and g.E.get(s.ents[b]["name"] if isinstance(b, int) else "") not in ("ammo-turret", "roboport", "boiler"):
                     s.issues.append(("inserter", f"{where} has nothing to {'take from' if not takes else 'put things into'}"))
                 continue
             if k not in s.powered: continue
@@ -335,8 +414,18 @@ class Flow:
             for v, mask in s.down[u]:
                 if mask & every and token[u] & ~token[v]: token[v] |= token[u]; todo.append(v)
         users = defaultdict(int)
+        rate = defaultdict(float)                             # items per minute that the machines ask for
         for m in s.mach:
-            if token[m["in"]] and m["accept"] & every and m["kind"] != "lab": users[m["accept"] & every, token[m["in"]]] += 1
+            if token[m["in"]] and m["accept"] & every and m["kind"] != "lab":
+                users[m["accept"] & every, token[m["in"]]] += 1
+                if m["kind"] == "furnace":
+                    p = m["may"][0][2]; r = s.g.R[p]
+                    for i, a in r["i"].items(): rate[s.b(i)] += 60 * a * m["speed"] / r["t"]
+                    if m.get("burner"): rate[s.b("coal")] += 1.35
+                elif m["recipe"]:
+                    r = s.g.R[m["recipe"]]
+                    for i, a in m["need"].items(): rate[s.b(i)] += 60 * a * m["speed"] / r["t"]
+        total = sum(rate.values()); room = [s.cap[k[0]] for k in keys]; crowd = .3 * sum(users.values()) / max(1, len(rate))
         options = [sorted(((x, y) for x in bits(ways[k][0]) for y in bits(ways[k][1])), key=lambda q: q[0] != q[1]) for k in keys]
         lab = any(m["kind"] == "lab" for m in s.mach)
         def value(c):
@@ -347,7 +436,11 @@ class Flow:
                     if t >> 2 * j & 1: h |= q[0]
                     if t >> 2 * j & 2: h |= q[1]
                 h &= need; got += n * (h == need) + .01 * n * h.bit_count()
-            for x, y in c: got += .001 * (x == y)
+            lanes = defaultdict(float)
+            for (x, y), q in zip(c, room): got += .2 * (x == y); lanes[x] += q; lanes[y] += q
+            for i, q in rate.items():
+                l = lanes.get(i, 0)
+                if i & every: got += crowd * (min(1, l / (.75 * q)) + q / total * l / (l + q))   # enough belts for what is asked (full speed is rarely needed)
             return got + (.1 * len({i for q in c for i in q}) if lab else 0)
         def climb(c, options):
             best = value(c)
@@ -370,7 +463,14 @@ class Flow:
         else:
             rnd = random.Random(1)
             c = max((climb([rnd.choice(o) for o in same], same) for _ in range(8)), key=lambda q: q[0])[1]
-        c = climb(c, options)[1]
+        def lacks(c):
+            for need, t in users:
+                h = 0
+                for j, q in enumerate(c):
+                    if t >> 2 * j & 1: h |= q[0]
+                    if t >> 2 * j & 2: h |= q[1]
+                if need & ~h: return True
+        if lacks(c): c = climb(c, options)[1]                 # two items on one belt only where whole belts leave something out
         return dict(zip(keys, c))
 
     def streams(s):
@@ -449,6 +549,16 @@ class Flow:
             w = 0
             for v, mask in m["dst"]: w |= want[v] & mask
             m["w"] = w; groups[min((stream(v) for v, _ in m["dst"]), default=-1)].append(m)
+        first = {}                                           # furnaces that eat from the same belts also make the same thing
+        for k in sorted(groups):
+            if k < 0: continue
+            to = k
+            for f in {frozenset(stream(u) for u, _ in s.up[m["in"]]) for m in groups[k]}:
+                if f: to = min(to, first.get(f, to))
+            for m in groups[k]:
+                f = frozenset(stream(u) for u, _ in s.up[m["in"]])
+                if f: first[f] = min(to, first.get(f, to))
+            if to != k: groups[to] += groups.pop(k)
         keys = sorted(groups); may = s.products(sm, keys, groups)
         for k, pick in zip(keys, may):
             inside |= pick[0]
@@ -463,7 +573,7 @@ class Flow:
         s.back(want, [m["in"] for m in s.mach]); s.want = want
         s.inside = inside
         have = [0] * n; s.outer = {}
-        ways, s.pairs = {}, {}
+        ways, maybe, s.pairs = {}, {}, {}
         for k, parts in s.belt.items():                      # belts that come from outside
             kind, d = s.beltinfo[k]
             if kind == "output" and (s.up[parts[0][1]] or not s.border(parts[0][0], (d + 8) % 16, g.under[s.ents[k]["name"]])): continue
@@ -472,9 +582,24 @@ class Flow:
                 if not isinstance(q, tuple): continue
                 t, a, b = q; behind = (t[0] - VEC[d][0], t[1] - VEC[d][1])
                 if s.feeders.get(t) or s.feeders.get(behind) or s.tile.get(behind) in s.belt: continue
-                if not s.outside(*t, (d + 8) % 16, s.belt): continue
+                sure = s.outside(*t, (d + 8) % 16, s.belt)
+                if not sure and not (s.lonely(a) and s.lonely(b) and (s.clear(*t, (d + 8) % 16) or s.aside(t, d))): continue
                 x = [want[u] & ~inside for u in (a, b)]
-                if x[0] | x[1]: ways[a, b] = x
+                if x[0] | x[1]: (ways if sure else maybe)[a, b] = x
+        if maybe:                                            # further from the border: only for what the sure belts cannot bring
+            sure = [0] * n
+            for l, x in ways.items():
+                for u, i in zip(l, x): sure[u] |= i
+            s.spread(sure, [u for l in ways for u in l]); users = {m["in"]: m["accept"] for m in s.mach}
+            for l, x in maybe.items():
+                for j in (0, 1):
+                    miss = 0; seen, todo = {l[j]}, [l[j]]
+                    while todo:
+                        u = todo.pop(); miss |= users.get(u, 0) & ~sure[u]
+                        for v, _ in s.down[u]:
+                            if v not in seen: seen.add(v); todo.append(v)
+                    x[j] &= miss
+                if x[0] | x[1]: ways[l] = x
         if s.supply is not None: ways = {(a, b): [s.b(s.supply[(*s.where[a], i)]) if (*s.where[a], i) in s.supply else 0 for i in (0, 1)] for a, b in ways}
         for (a, b), x in (ways if s.supply is not None else s.supplies(ways)).items():
             s.pairs[a, b] = x
@@ -589,14 +714,14 @@ class Flow:
             m["rate"], m["fed"] = 0.0, 1.0
             if not m["ok"]: continue
             if m["kind"] == "lab":
-                m["full"] = 2.0
-                for i in s.names(s.have[m["in"]] & s.packs): cons[i].append((m, 1))
+                m["full"] = 2.0                                # the packs' own machines set the pace
                 continue
             if m["kind"] == "furnace":
                 q = next(q for q in m["may"] if q[0] & m["made"]); r = g.R[q[2]]
                 m["need"] = dict(r["i"]); m["out"] = {q[2]: r["o"][q[2]]}
             else: r = g.R[m["recipe"]]
-            m["full"] = 60 / r["t"] * g.M[m["name"]]["speed"]            # crafts a minute
+            m["out"] = {i: a * m["prod"] for i, a in m["out"].items()}
+            m["full"] = 60 / r["t"] * m["speed"]                 # crafts a minute
             # inserters
             for i, a in m["out"].items():
                 if i in g.fluids or m["kind"] == "rocket-silo": continue
@@ -610,7 +735,7 @@ class Flow:
                 lim = min(lim, c / (a * m["full"])) if m["full"] else 0
             total = sum(q for q, *_ in m["src"])
             if solid and m["full"]: lim = min(lim, total / (sum(solid.values()) * m["full"]))
-            m["full"] *= lim; m["speedlimit"] = m["full"] / (60 / r["t"] * g.M[m["name"]]["speed"])
+            m["full"] *= lim; m["speedlimit"] = m["full"] / (60 / r["t"] * m["speed"])
             for i in m["out"]: prod[i].append(m)
             for i, a in m["need"].items(): cons[i].append((m, a))
         # users before makers
@@ -626,14 +751,28 @@ class Flow:
             for o in uses[i]: visit(o)
             seq.append(i)
         for i in set(prod) | set(cons): visit(i)
-        s.load = [0.0] * n; flows = {}
         nodes = defaultdict(list)
         for v in order:
             h = s.have[v]
             while h:
                 low = h & -h; nodes[low.bit_length() - 1].append(v); h ^= low
-        for m in s.mach:                                      # the last machines of a chain run at full speed
-            if m["ok"] and m["kind"] != "lab" and not m["stock"] and not any(cons.get(i) for i in m["out"]): m["rate"] = m["full"]
+        last = [m for m in s.mach if m["ok"] and m["kind"] != "lab" and not m["stock"] and not any(cons.get(i) for i in m["out"])]
+        plan = [m["full"] for m in last]                      # the last machines of a chain run at full speed
+        s.push(last, plan, prod, cons, seq, nodes)
+        best = [m["rate"] * m["fed"] for m in last]
+        for _ in range(3):                                    # a starved machine takes less, and that leaves more for the others
+            if all(b > .97 * p for b, p in zip(best, plan)): break
+            t = [b + .4 * (p - b) for b, p in zip(best, plan)]
+            s.push(last, t, prod, cons, seq, nodes); new = [m["rate"] * m["fed"] for m in last]
+            if sum(new) < 1.01 * sum(best): s.push(last, plan, prod, cons, seq, nodes); break
+            best, plan = new, t
+        for m in last:
+            if m["full"]: m["fed"] *= m["rate"] / m["full"]
+
+    def push(s, last, plan, prod, cons, seq, nodes):
+        g, n = s.g, len(s.up); s.load = [0.0] * n; flows = {}
+        for m in s.mach: m["rate"], m["fed"] = 0.0, 1.0
+        for m, q in zip(last, plan): m["rate"] = q
         for i in seq:
             bit = s.b(i)
             if i in g.fluids:
@@ -693,7 +832,7 @@ class Flow:
                 d, part, a, l = split[v]
                 for m, x in part: a += x * m["fed"]
                 for u, q in l: a += q * got.get(u, 0.0)
-                got[v] = min(1.0, a / d) * min(1.0, s.cap[v] / s.load[v] if s.load[v] else 1.0)
+                got[v] = min(1.0, a / d, s.cap[v] / s.load[v] if s.load[v] else 1.0)   # a full lane further up has already cut the load
             for m, a in cons[i]: m["fed"] = min(m["fed"], got.get(m["in"], 1.0))
 
     # ---- in words
@@ -777,6 +916,6 @@ class Flow:
         return f"; {i} stops at {l[0]}" if l else ""
 
 
-def trace(g, ents, wires=None, supply=None):
+def trace(g, ents, wires=None, supply=None, modules=True):
     """supply: what comes in where, {(x, y, 0 or 1 for the lane): item}, from supplied() of an earlier version. Without it, it is worked out."""
-    return Flow(g, ents, wires, supply)
+    return Flow(g, ents, wires, supply, modules)
