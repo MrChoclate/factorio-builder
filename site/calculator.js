@@ -3,7 +3,7 @@ import { makeModel, solve, splitQuality, recipesFor, buildingsFor, moduleAllowed
 const main = document.getElementById('main'), KEY = 'factorio-calculator';
 const num = (n, digits = 1) => n.toLocaleString('en', { maximumFractionDigits: n && n < 1 ? 3 : digits });
 const upper = s => s[0].toUpperCase() + s.slice(1);
-let model, state, results, drawTargets;
+let model, state, results, drawTargets, icons = { icons: {} };
 
 const PRESETS = [
   ['First hours', ['assembling-machine-1', 'stone-furnace', 'burner-mining-drill', 'electric-mining-drill', 'offshore-pump', 'boiler', 'transport-belt']],
@@ -44,6 +44,23 @@ const itemName = key => {
   return model.items[item].name + (q === 'normal' ? '' : ` (${model.qualities[q].name.toLowerCase()})`);
 };
 const openQualities = () => ['normal', ...betterQualities().filter(q => state.unlocked.has(q))].map(q => [q, model.qualities[q].name]);
+
+// The game's own icons, from one sheet. Names stay next to them, so screen readers can skip the pictures.
+function icon(...names) {
+  const cell = names.map(n => icons.icons[n]).find(n => n != null);
+  if (cell == null) return null;
+  const e = el('span', { className: 'icon', ariaHidden: 'true' });
+  e.style.backgroundSize = `${icons.columns * 100}% ${icons.rows * 100}%`;
+  e.style.backgroundPosition = `${cell % icons.columns / (icons.columns - 1) * 100}% ${Math.floor(cell / icons.columns) / (icons.rows - 1) * 100}%`;
+  return e;
+}
+function itemIcon(key) {
+  const { item, quality: q } = splitQuality(key), e = icon(item);
+  if (e && q !== 'normal') e.append(icon(`quality/${q}`) ?? '');
+  return e;
+}
+const recipeIcon = id => icon(`recipe/${id}`, model.recipes[id].out.toSorted((a, b) => b[1] - a[1])[0][0]);
+const labelled = (picture, ...kids) => el('div', { className: 'labelled' }, picture, el('div', {}, kids));
 
 // ---- State: kept in the browser, and in the address so a plan can be shared ----
 function load(source) {
@@ -86,7 +103,7 @@ function targetList() {
       name.setCustomValidity(id ? '' : 'Pick an item from the list.');
       if (id) { t.item = id; draw(); change(); } else name.reportValidity();
     };
-    return el('div', { className: 'target' }, name,
+    return el('div', { className: 'target' }, icon(t.item), name,
       number('Amount', t.amount, 1e9, v => { t.amount = v; change(); }),
       select('Unit', better && t.unit === 'machines' ? 'min' : t.unit, [['min', 'per minute'], ['s', 'per second'], ...(better ? [] : [['machines', 'buildings']])], v => { t.unit = v; change(); }),
       qualities.length > 1 && !model.items[t.item].fluid ? select('Quality of the item', better ? t.quality : 'normal', qualities, v => {
@@ -107,7 +124,7 @@ function unlocks() {
   const group = (title, entries) => el('fieldset', {}, el('legend', {}, title), el('div', { className: 'checks' }, entries.map(([id, name]) => {
     const c = boxes[id] = el('input', { type: 'checkbox', checked: state.unlocked.has(id) });
     c.onchange = () => { state.unlocked[c.checked ? 'add' : 'delete'](id); drawTargets(); change(); };
-    return el('label', {}, c, name);
+    return el('label', {}, c, icon(id, `quality/${id}`), name);
   })));
   const names = o => Object.entries(o).map(([id, x]) => [id, x.name]);
   const kind = k => names(model.machines).filter(([id]) => model.machines[id].kind === k);
@@ -146,7 +163,7 @@ const perMin = rate => `${num(rate * 60)}/min`;
 function belts(item, rate) {
   if (model.items[splitQuality(item).item].fluid) return null;
   const best = Object.entries(model.belts).filter(([id]) => state.unlocked.has(id)).sort((a, b) => b[1].rate - a[1].rate)[0];
-  return best ? el('small', {}, `${num(rate / best[1].rate / state.stack, 2)} × ${best[1].name.toLowerCase()}`) : null;
+  return best && rate / best[1].rate / state.stack >= 0.001 ? el('small', {}, `${num(rate / best[1].rate / state.stack, 2)} × ${best[1].name.toLowerCase()}`) : null;
 }
 function places(where) {
   if (!Object.keys(where).length) return '';
@@ -171,15 +188,15 @@ function stepRow(plan, s) {
   const qualityOf = (what, value, key) => qualities.length > 1 ? select(`${what} quality for ${title}`, value, qualities, v => tune(id, { [key]: v })) : null;
   const cell = (label, ...kids) => el('td', { data: { label } }, kids.some(Boolean) ? el('div', {}, ...kids) : null);
   return el('tr', {},
-    cell('Makes', made.map(([i, n]) => el('div', {}, `${itemName(i)} `, el('strong', {}, perMin(n * s.rate)), belts(i, n * s.rate)))),
-    cell('Recipe', chosen.length ? chosen.map(i => recipeSelect(i, s.recipeId, chosen.length > 1))
+    cell('Makes', made.map(([i, n]) => labelled(itemIcon(i), `${itemName(i)} `, el('strong', {}, perMin(n * s.rate)), belts(i, n * s.rate)))),
+    cell('Recipe', labelled(recipeIcon(s.recipeId), chosen.length ? chosen.map(i => recipeSelect(i, s.recipeId, chosen.length > 1))
       : loop?.crafting && loop.quality === 'normal' ? recipeSelect(loop.item, s.recipeId) : title,
-      el('small', {}, places(s.recipe.where))),
-    cell('Buildings', el('span', { className: 'count' }, num(Math.ceil(s.count - 1e-6), 0)), el('small', {}, `exactly ${num(s.count, 2)}`),
+      el('small', {}, places(s.recipe.where)))),
+    cell('Buildings', labelled(icon(s.machineId), el('span', { className: 'count' }, num(Math.ceil(s.count - 1e-6), 0)), el('small', {}, `exactly ${num(s.count, 2)}`),
       s.options.length > 1 ? select(`Building for ${title}`, s.machineId, s.options.map(m => [m, model.machines[m].name]), v => tune(id, { machine: v })) : s.machine.name,
-      s.hasQuality ? qualityOf('Building', s.quality, 'quality') : null),
-    cell('Modules', modules.length ? select(`Modules for ${title}`, s.module, [['', 'None'], ...modules], v => tune(id, { module: v })) : null,
-      s.module ? qualityOf('Module', s.moduleQuality, 'moduleQuality') : null, s.module ? el('small', {}, `${s.machine.slots} in each`) : null),
+      s.hasQuality ? qualityOf('Building', s.quality, 'quality') : null)),
+    cell('Modules', !modules.length ? null : labelled(icon(s.module), select(`Modules for ${title}`, s.module, [['', 'None'], ...modules], v => tune(id, { module: v })),
+      s.module ? qualityOf('Module', s.moduleQuality, 'moduleQuality') : null, s.module ? el('small', {}, `${s.machine.slots} in each`) : null)),
     cell('Beacons', state.unlocked.has('beacon') && s.machine.beacons && beaconModules.length ? [
       number(`Beacons on each building for ${title}`, s.beaconModule ? s.beacons : 0, 100, v => tune(id, { beacons: Math.floor(v), beaconModule: state.setups[id]?.beaconModule ?? (beaconModules.filter(([m]) => model.modules[m].kind === 'speed').at(-1) ?? beaconModules[0])[0] })), ' ',
       s.beacons ? select(`Beacon modules for ${title}`, s.beaconModule, beaconModules, v => tune(id, { beaconModule: v })) : null,
@@ -213,9 +230,9 @@ function showResults() {
       const need = buildingsFor(model, item).map(m => model.machines[m].name);
       why = need.length ? `To make it here, unlock: ${need.join(' or ')}` : 'Nothing makes this. Collect it.';
     }
-    return [el('span', {}, itemName(item), why ? el('small', {}, why) : recipeSelect(item, choice)), el('span', {}, perMin(rate), belts(item, rate))];
+    return [labelled(itemIcon(item), itemName(item), why ? el('small', {}, why) : recipeSelect(item, choice)), el('span', {}, perMin(rate), belts(item, rate))];
   });
-  const rows = list => list.map(([i, rate]) => [itemName(i), el('span', {}, perMin(rate), belts(i, rate))]);
+  const rows = list => list.map(([i, rate]) => [labelled(itemIcon(i), itemName(i)), el('span', {}, perMin(rate), belts(i, rate))]);
   const copy = el('button', { type: 'button', onclick: async () => {
     const say = t => { document.getElementById('status').textContent = t; setTimeout(() => { document.getElementById('status').textContent = ''; }, 3000); };
     try { await navigator.clipboard.writeText(location.href.split('#')[0] + '#' + encodeURIComponent(dump())); say('Link copied.'); } catch { say('Your browser blocked copying.'); }
@@ -228,7 +245,7 @@ function showResults() {
       table('Bring in', supplied),
       table('Mine, pump or farm', rows(Object.entries(raw)), 'Pumpjacks assume a 100% yield, and agricultural towers 48 planted plots.'),
       table('Left over', rows(plan.spare.map(s => [s.item, s.rate])), 'Use, store or destroy these, or the line will stop.'),
-      table('Buildings in total', [...Object.entries(totals).map(([m, n]) => [model.machines[m].name, num(n, 0)]), ...(beacons ? [['Beacon', num(beacons, 0)]] : []),
+      table('Buildings in total', [...Object.entries(totals).map(([m, n]) => [labelled(icon(m), model.machines[m].name), num(n, 0)]), ...(beacons ? [[labelled(icon('beacon'), 'Beacon'), num(beacons, 0)]] : []),
         ['Electric power', `${num(plan.watts / 1e6, 2)} MW`]]),
       table('Research these recipes need', [...research].sort().map(t => [t]))),
     copy, el('p', { className: 'dim' }, `Recipe data from Factorio: Space Age ${model.version}. Quality chances are averages, so small numbers of legendary items can take more or less than shown.`)].filter(Boolean));
@@ -246,7 +263,8 @@ function start() {
 }
 
 try {
-  const r = await fetch('calculator.json');
+  const [r, pictures] = await Promise.all([fetch('calculator.json'), fetch('icons.json').catch(() => null)]);
+  if (pictures?.ok) icons = await pictures.json();
   if (!r.ok) throw new Error(r.status);
   model = makeModel(await r.json());
   addEventListener('hashchange', start);
