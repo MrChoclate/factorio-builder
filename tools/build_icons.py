@@ -47,6 +47,10 @@ def main(game, source):
     items = {n: x for g in raw.values() for n, x in g.items() if isinstance(x, dict) and "stack_size" in x}
     want = {n: layers(raw["fluid"].get(n) or items[n]) for n in [*data["items"], *data["modules"]]}
     want |= {"recipe/" + n: layers(raw["recipe"][n]) for n in data["recipes"] if n in raw["recipe"]}
+    for n in data["recipes"]:  # without an icon of its own, a recipe shows its product
+        r = raw["recipe"].get(n, {})
+        if "recipe/" + n in want and not want["recipe/" + n] and r.get("results") and n not in want:
+            want["recipe/" + n] = want.get(r["results"][0]["name"], [])
     want |= {"quality/" + n: layers(raw["quality"][n]) for n in data["qualities"]}
     index, seen, cells = {}, {}, []
     for name, parts in want.items():

@@ -11,6 +11,18 @@ CASES = {
         belts=[["tungsten-ore", -3, 4, 1], ["coal", -3, 4, 2], ["calcite", -4, 23]], sinks=[[-4, 22]],
         fluids=[["sulfuric-acid", -3, -4, 12], ["lava", -3, 25, 12], ["sulfuric-acid", 24, 28, 8]],
         watch=["metallurgic-science-pack", "tungsten-carbide", "tungsten-plate", "carbon", "tungsten-ore", "coal", "calcite", "stone", "sulfuric-acid", "lava"]),
+    "fulgora-base": dict(planet="fulgora", nets=2, bots=30, anchor="roboport", expect={"electromagnetic-science-pack": 13},
+        belts=[["scrap", -7, 6]], fluids=[["heavy-oil", -8, 18, 12]],
+        start=[["chemical-plant", "ice", 50, "ice-melting"], ["boiler", "solid-fuel", 20]],
+        watch=["electromagnetic-science-pack", "scrap", "holmium-ore", "holmium-plate", "supercapacitor", "accumulator", "superconductor", "solid-fuel", "ice", "water", "holmium-solution", "electrolyte"]),
+    "gleba-base": dict(planet="gleba", bots=20, anchor="roboport", expect={"agricultural-science-pack": 58},
+        belts=[["yumako", -9, -3, 1], ["jellynut", -9, -3, 2]], fluids=[["water", -3, 7, 12]],
+        start=[["biochamber", "nutrients", 10], ["biochamber", "pentapod-egg", 2, "pentapod-egg"], ["heating-tower", "rocket-fuel", 20]],
+        watch=["agricultural-science-pack", "yumako", "jellynut", "yumako-mash", "jelly", "bioflux", "nutrients", "pentapod-egg", "spoilage", "yumako-seed"]),
+    "aquilo-base": dict(planet="aquilo", nets=2, bots=150, anchor="roboport", expect={"cryogenic-science-pack": 58},
+        fluids=[["ammoniacal-solution", 30, -3, 0], ["crude-oil", 64, 27, 8], ["lithium-brine", 0, 27, 12], ["fluorine", 25, 27, 8]],
+        start=[["heating-tower", "rocket-fuel", 60, 1], ["heating-tower", "rocket-fuel", 140, 2], ["chemical-plant", "ice", 50, "ice-melting"], ["requester-chest", "ice", 350, [71, 19]]], supply=["holmium-plate"], research=["worker-robots-speed-3", "worker-robots-speed-4", "worker-robots-storage-2"],
+        watch=["cryogenic-science-pack", "ice", "lithium", "lithium-plate", "holmium-plate", "solid-fuel", "ammonia", "fluoroketone-hot", "fluoroketone-cold", "water", "crude-oil"]),
 }
 LUA = r'''
 local C, STR, ID = helpers.json_to_table([==[@CASE@]==]), "@STR@", "@ID@"
@@ -21,6 +33,7 @@ script.on_init(function()
   f.enable_all_recipes()
   -- robot research that only needs red, green and blue science
   for _, n in pairs{"worker-robots-speed-1", "worker-robots-speed-2", "worker-robots-storage-1", "inserter-capacity-bonus-1", "inserter-capacity-bonus-2"} do f.technologies[n].researched = true end
+  for _, n in pairs(C.research or {}) do f.technologies[n].researched = true end
   local pl = game.planets[C.planet]
   local s = pl.surface or pl.create_surface()
   s.request_to_generate_chunks({0, 0}, 5); s.force_generate_chunk_requests()
@@ -36,6 +49,8 @@ script.on_init(function()
   local gs = inv[1].build_blueprint{surface=s, force=f, position={0, 0}, build_mode=defines.build_mode.forced}
   for pass = 1, 60 do local n = 0; for _, g in pairs(s.find_entities_filtered{name="tile-ghost"}) do g.revive(); n = n + 1 end if n == 0 then break end end
   for pass = 1, 3 do for _, g in pairs(s.find_entities_filtered{name="entity-ghost"}) do g.revive() end end
+  -- the modules the robots would bring
+  for _, g in pairs(s.find_entities_filtered{name="item-request-proxy"}) do local m, q = g.proxy_target.get_module_inventory(), g.item_requests; for _, i in pairs(q) do m.insert{name=i.name, count=i.count} end g.destroy() end
   local left = {}; for _, g in pairs(s.find_entities_filtered{name="entity-ghost"}) do left[g.ghost_name] = (left[g.ghost_name] or 0) + 1 end
   if next(left) then log("RESULT " .. ID .. " GHOST LEFT " .. serpent.line(left)) end
   local best
@@ -52,6 +67,8 @@ script.on_init(function()
     local p = s.create_entity{name="infinity-pipe", position={q[2]+.5+v[1]+dx, q[3]+.5+v[2]+dy}, force=f}
     p.set_infinity_pipe_filter{name=q[1], percentage=1, mode="at-least"}
   end
+  -- things that other planets send: a full chest near the first roboport
+  for i, n in pairs(C.supply or {}) do local c = s.create_entity{name="passive-provider-chest", position={best.x + 10 + i, dy - 6}, force=f}; c.insert{name=n, count=4800} end
   for _, q in pairs(s.find_entities_filtered{name="roboport"}) do q.insert{name="logistic-robot", count=math.floor(C.bots / s.count_entities_filtered{name="roboport"})} end
   for n, k in pairs(C.stock or {}) do s.find_entities_filtered{name="storage-chest"}[1].insert{name=n, count=k} end
   local nets, n = {}, 0
@@ -66,9 +83,14 @@ script.on_init(function()
   end
   storage.r = r
 end)
+script.on_event(defines.events.on_entity_died, function(ev) log("RESULT " .. ID .. " DIED " .. ev.entity.name .. " minute " .. math.floor(ev.tick / 3600)) end)
 script.on_event(defines.events.on_tick, function(ev)
   local r = storage.r; local s = r.s
   for _, b in pairs(r.belts) do for l = b[3] or 1, b[3] or 2 do local t = b[1].get_transport_line(l); if t.can_insert_at_back() then t.insert_at_back({name=b[2]}, 1) end end end
+  -- what the player puts in by hand to start: entity name, item, amount for each, recipe, number or tile of the machine
+  if ev.tick % 60 == 0 then for _, k in pairs(C.start or {}) do for i, e in pairs(s.find_entities_filtered{name=k[1]}) do
+    k.left = k.left or {}; k.left[i] = k.left[i] or (not k[4] or k[4] == i or (type(k[4]) == "table" and math.floor(e.position.x - r.dx) == k[4][1] and math.floor(e.position.y - r.dy) == k[4][2]) or (e.type == "assembling-machine" and e.get_recipe() and e.get_recipe().name == k[4])) and k[3] or 0
+    if k.left[i] > 0 then k.left[i] = k.left[i] - e.insert{name=k[2], count=k.left[i]} end end end end
   for _, k in pairs(r.sinks) do k.get_transport_line(1).clear(); k.get_transport_line(2).clear() end
   if ev.tick % 60 == 0 then  -- the science goes to the rocket
     for _, c in pairs(s.find_entities_filtered{type="logistic-container"}) do local i = c.get_inventory(defines.inventory.chest)
@@ -81,6 +103,12 @@ script.on_event(defines.events.on_tick, function(ev)
       local now = {q.get_input_count(w), q.get_output_count(w)}; local l = r.last[w] or {0, 0}
       t[#t+1] = string.format("%s +%.1f -%.1f", w, (now[1] - l[1]) / 5, (now[2] - l[2]) / 5); r.last[w] = now
     end
+    local seen, mw = {}, ""
+    for _, e in pairs(s.find_entities_filtered{type="electric-pole"}) do if not seen[e.electric_network_id] then
+      seen[e.electric_network_id] = true; local made, pw = 0, e.electric_network_statistics
+      for q in pairs(pw.output_counts) do made = made + pw.get_flow_count{name=q, category="output", precision_index=defines.flow_precision_index.ten_minutes} end
+      mw = mw .. string.format(" %.1f", made * 60 / 1e6) end end
+    log("RESULT " .. ID .. " MW per grid" .. mw)
     local bots = s.find_entities_filtered{name="roboport"}[1]
     log("RESULT " .. ID .. " min " .. ev.tick / 3600 .. " per_min: " .. table.concat(t, " | ") .. " | free bots " .. (bots and bots.logistic_network and bots.logistic_network.available_logistic_robots or "-"))
   end
@@ -112,7 +140,7 @@ def run(game, i, minutes):
     lua = LUA.replace("@CASE@", json.dumps(c)).replace("@STR@", s).replace("@ID@", i).replace("@MIN@", str(minutes)).replace("@DETAIL@", "true" if os.environ.get("DETAIL") else "false")
     out = factorio(game, lua, minutes * 3600 + 1)
     last = ([l for l in out if "per_min" in l] or [""])[-1]
-    ok = not any(w in l for l in out for w in ("GHOST LEFT", "POWER SPLIT", "no belt", "rror"))
+    ok = not any(w in l for l in out for w in ("GHOST LEFT", "POWER SPLIT", "DIED", "no belt", "rror"))
     for item, rate in c["expect"].items():
         m = re.search(rf"[ :]{item} \+([\d.]+)", last); ok = ok and bool(m) and float(m[1]) >= rate
     return out + [f"{i} {'PASS' if ok else 'FAIL'}"], ok and s

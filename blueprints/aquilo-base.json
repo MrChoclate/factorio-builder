@@ -1,0 +1,57 @@
+{
+ "id": "aquilo-base",
+ "title": "Aquilo base",
+ "stage": "planets",
+ "order": 40,
+ "summary": "60 cryogenic science per minute, heated and powered by its own solid fuel.",
+ "inputs": [
+  {
+   "item": "ammoniacal-solution",
+   "per_min": 2800,
+   "where": "north pipe"
+  },
+  {
+   "item": "crude-oil",
+   "per_min": 980,
+   "where": "south pipe, right"
+  },
+  {
+   "item": "lithium-brine",
+   "per_min": 650,
+   "where": "south-west pipe"
+  },
+  {
+   "item": "fluorine",
+   "per_min": 180,
+   "where": "south pipe, middle"
+  },
+  {
+   "item": "holmium-plate",
+   "per_min": 13,
+   "where": "by robot, from the landing pad or a provider chest"
+  }
+ ],
+ "outputs": [
+  {
+   "item": "cryogenic-science-pack",
+   "per_min": 60,
+   "where": "five chests between the plants of the two upper rows"
+  }
+ ],
+ "requires": [
+  "cryogenic-science-pack",
+  "logistic-system",
+  "efficiency-module",
+  "worker-robots-speed-4",
+  "worker-robots-storage-2",
+  "inserter-capacity-bonus-2"
+ ],
+ "steps": [
+  "Bring 200 rocket fuel and 400 ice for the start, 48 efficiency modules, about 150 logistic robots and holmium plates.",
+  "Put 60 rocket fuel in the upper heating tower (keep it topped up, it holds 40) and the ice in the chemical plant below it and its chest: the power starts after about 5 minutes.",
+  "Put 140 rocket fuel in the lower heating tower. It warms the whole base, which takes about 45 minutes; then both towers live on the solid fuel made here.",
+  "Keep the heat pipes of the two towers apart, or the power has to wait for the warm-up."
+ ],
+ "expansion": "Cryogenic plants have 8 module slots, 3 of them used. Ice and solid fuel are in surplus for more science.",
+ "tested": "calculated"
+}

@@ -1,0 +1,45 @@
+{
+ "id": "gleba-base",
+ "title": "Gleba base",
+ "stage": "planets",
+ "order": 30,
+ "summary": "60 agricultural science per minute. Everything that spoils is burned for power.",
+ "inputs": [
+  {
+   "item": "yumako",
+   "per_min": 120,
+   "where": "west side, top belt, north lane"
+  },
+  {
+   "item": "jellynut",
+   "per_min": 55,
+   "where": "west side, top belt, south lane"
+  },
+  {
+   "item": "water",
+   "per_min": 2000,
+   "where": "west pipe"
+  }
+ ],
+ "outputs": [
+  {
+   "item": "agricultural-science-pack",
+   "per_min": 60,
+   "where": "chest between the two right biochambers"
+  }
+ ],
+ "requires": [
+  "agricultural-science-pack",
+  "logistic-system",
+  "heating-tower",
+  "inserter-capacity-bonus-2"
+ ],
+ "steps": [
+  "Plant about 12 yumako trees and 6 jellystems (one agricultural tower each) and bring the fruit on one belt, yumako on the north lane. Take the seeds back from the two seed chests.",
+  "To start it, put 10 nutrients in every biochamber, 2 pentapod eggs in each of the four egg biochambers and 20 rocket fuel in the heating tower. It powers itself from then on.",
+  "Put about 20 logistic robots in the roboport.",
+  "Eggs that are not used are burned. If the fruit stops for long, eggs can hatch inside the machines, so keep a few turrets nearby."
+ ],
+ "expansion": "Bioflux, nutrients and eggs pass along belts with room on the south side for more biochambers. The turbine has 5 MW to spare.",
+ "tested": "in-game"
+}

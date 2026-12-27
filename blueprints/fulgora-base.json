@@ -1,0 +1,40 @@
+{
+ "id": "fulgora-base",
+ "title": "Fulgora scrap block",
+ "stage": "planets",
+ "order": 20,
+ "summary": "Turns one belt of scrap into about 15 electromagnetic science per minute. Paste it four times for 60.",
+ "inputs": [
+  {
+   "item": "scrap",
+   "per_min": 1800,
+   "where": "west side, middle belt"
+  },
+  {
+   "item": "heavy-oil",
+   "per_min": 260,
+   "where": "west pipe"
+  }
+ ],
+ "outputs": [
+  {
+   "item": "electromagnetic-science-pack",
+   "per_min": 15,
+   "where": "chest under the right plant"
+  }
+ ],
+ "requires": [
+  "electromagnetic-science-pack",
+  "logistic-system",
+  "efficiency-module",
+  "inserter-capacity-bonus-2"
+ ],
+ "steps": [
+  "Build the recyclers, the power and the west chests first: the chests fill with circuits, steel and concrete for the rest. The five electromagnetic plants need 750 holmium plates.",
+  "To start it, craft scrap by hand and put 50 ice in each of the two top chemical plants and 20 solid fuel in each boiler. It powers itself from then on.",
+  "Put about 30 logistic robots in the roboport; they also bring the 15 efficiency modules.",
+  "Build it where the west pipe reaches an offshore pump on the oil ocean. The lightning rods protect everything inside."
+ ],
+ "expansion": "Paste it again for more science; the roboports link up. Later, make the holmium plates in a foundry and put productivity modules in the science plants.",
+ "tested": "in-game"
+}
