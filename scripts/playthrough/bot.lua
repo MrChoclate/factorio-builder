@@ -223,7 +223,7 @@ need = function(i, n)                                  -- how many are in hand; 
     if n > 0 and r.hand and (not some or S.starter.r == name) and not seen.starter then       -- the first assembler makes what no other machine makes
       local m = S.starter; local cr = m.e.get_recipe(); local idle = not cr or m.e.status == defines.entity_status.full_output or (not m.e.is_crafting() and crafts_inside(m, R[cr.name]) == 0)
       if idle or cr.name == name and crafts_inside(m, r) < 3 then
-        local c = math.max(n, math.min(math.ceil(((agg[i] or 0) - (S.inv[i] or 0))/out), math.ceil(40/r.t * math.min(1, S.rate/6))))
+        local c = S.done < 12 and n or math.max(n, math.min(math.ceil(((agg[i] or 0) - (S.inv[i] or 0))/out), math.ceil(40/r.t * math.min(1, S.rate/6))))
         feed_machine(m, name, math.min(c, math.max(2, math.ceil((pri == 1 and 100 or 30)/r.t)), 100))
       elseif cr.name ~= name then seen.starter = true end
     end
@@ -260,6 +260,7 @@ local function think()
     if not o.done and (known(o) or j == S.k) then
       n = n + 1; pri = n; if n > AHEAD then break end
       isres = false; local all = true; local w = wants(o); local pend = {}
+      if n == 2 and S.done < 12 then seen.starter = true end             -- at first the first assembler works for the step in hand and its research only
       local go = o.hand
       if n == 1 and not go then
         go = S.collect == j
@@ -273,7 +274,10 @@ local function think()
           if go then S.collect = j end
         end
       end
-      direct = not go; for i, c in pairs(w) do local got = need(i, c); if got < c then all = false end end; direct = false
+      direct = not go
+      local l = {}; for i, c in pairs(w) do l[#l+1] = {i, c, math.min(1, ((S.inv[i] or 0) + (S.stock[i] and S.stock[i].n or 0))/c)} end
+      table.sort(l, function(a, b) if a[3] ~= b[3] then return a[3] < b[3] end return a[1] < b[1] end)       -- what is furthest behind first
+      for _, x in ipairs(l) do local got = need(x[1], x[2]); if got < x[2] then all = false end end; direct = false
       if all and not place then place = j end
       if n == 1 and not place and #jobs > 0 then
         -- trigger technologies and packs come right after the first order
