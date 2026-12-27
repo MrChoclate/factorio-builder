@@ -29,8 +29,13 @@ CASES = {
  "science-blue": dict(belts=[["steel-plate", -15, 0], ["iron-plate", -15, 8], ["copper-plate", -15, 14], ["plastic-bar", -15, 20], ["sulfur", -15, 23]], fluids=[],
     origin=["assembling-machine-2", 4, 1], sink=[57, 8], expect={"chemical-science-pack": 58},
     watch=["chemical-science-pack", "engine-unit", "advanced-circuit", "sulfur", "plastic-bar", "electronic-circuit", "copper-cable", "iron-plate", "copper-plate", "steel-plate", "coal", "water", "crude-oil"]),
+ "oil-site": dict(belts=[["coal", -3, 0], ["iron-plate", 21, 0, 1], ["copper-plate", 21, 0, 2]], fluids=[["crude-oil", 23, 23], ["water", 23, 25]], taps=[["lubricant", 24, 7, 165]],
+    origin=["chemical-plant", 1, 4], sinks=[[-3, 1], [21, 1]], expect={"plastic-bar": 105, "sulfur": 34},
+    watch=["plastic-bar", "sulfur", "battery", "lubricant", "petroleum-gas", "light-oil", "heavy-oil", "crude-oil", "water", "coal", "iron-plate"]),
  "defence-wall": dict(copies=3, belts=[["firearm-magazine", 0, 7]], fluids=[], origin=["gun-turret", 1, 4], watch=[]),
 }
+CASES["oil-site-advanced"] = {**CASES["oil-site"], "expect": {"plastic-bar": 202, "sulfur": 74, "battery": 21, "lubricant": 160}}
+PORTS = json.load(open(os.path.join(ROOT, "scripts", "ports.json")))
 SIZE_EVEN = {"stone-furnace": 1, "gun-turret": 1}  # centre offset of 2x2 entities
 LUA = r'''
 local CASES = helpers.json_to_table([==[@CASES@]==])
@@ -81,6 +86,10 @@ script.on_init(function()
       local p = s.create_entity{name="infinity-pipe", position={f[2]+.5+dx, f[3]+.5+dy}, force="player"}
       p.set_infinity_pipe_filter{name=f[1], percentage=1, mode="at-least"}
     end
+    run.taps = {}
+    for _, f in pairs(c.taps or {}) do  -- a steady outside user of a fluid, amount per minute
+      run.taps[#run.taps+1] = {s.create_entity{name="pipe", position={f[2]+.5+dx, f[3]+.5+dy}, force="player"}, f[1], f[4]}
+    end
     run.sinks = {}
     for _, k in pairs(c.sinks or {c.sink}) do
       run.sinks[#run.sinks+1] = s.find_entities_filtered{type="transport-belt", position={k[1]+.5+dx, k[2]+.5+dy}}[1]
@@ -117,6 +126,7 @@ script.on_event(defines.events.on_tick, function(ev)
       for l = b[3] or 1, b[3] or 2 do local t = b[1].get_transport_line(l); if t.can_insert_at_back() then t.insert_at_back({name=b[2]}, 1) end end
     end
     for _, k in pairs(r.sinks) do k.get_transport_line(1).clear(); k.get_transport_line(2).clear() end
+    if ev.tick % 60 == 0 then for _, t in pairs(r.taps) do t[1].remove_fluid(1, t[3] / 60) end end
     local c = CASES[id]
     if c.research and ev.tick % (60 * c.research) == 0 then  -- every lab uses one pack of each colour, as real research would
       for _, e in pairs(r.s.find_entities_filtered{type="lab"}) do
@@ -195,7 +205,7 @@ def main():
     ids = sys.argv[3:] or list(CASES)
     cases = {}
     for i in ids:
-        c = dict(CASES[i]); c["string"] = open(os.path.join(BP, i + ".txt")).read().strip()
+        c = dict(CASES[i]); c.update(PORTS.get(i, {})); c["string"] = open(os.path.join(BP, i + ".txt")).read().strip()
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
         import base64, zlib
         bp = json.loads(zlib.decompress(base64.b64decode(c["string"][1:])))["blueprint"]

@@ -8,12 +8,12 @@
   {
    "item": "iron-plate",
    "per_min": 450,
-   "where": "west side, upper belt"
+   "where": "west side, belt 1 from the top"
   },
   {
    "item": "copper-plate",
    "per_min": 150,
-   "where": "west side, lower belt"
+   "where": "west side, belt 2 from the top"
   }
  ],
  "outputs": [

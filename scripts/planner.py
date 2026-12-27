@@ -12,7 +12,7 @@ from collections import defaultdict
 HERE = os.path.dirname(os.path.abspath(__file__))
 RECIPES = json.load(open(os.path.join(HERE, "recipes.json")))["recipes"]
 COST = json.load(open(os.path.join(HERE, "recipes.json")))["raw"]
-LANE = 450            # items per minute on one lane of a yellow belt
+LANE = 425            # items per minute to plan on one lane of a yellow belt (the limit is 450)
 SPEED = {"assembling-machine-1": .5, "assembling-machine-2": .75, "chemical-plant": 1, "oil-refinery": 1, "stone-furnace": 1}
 
 
@@ -122,7 +122,7 @@ class Layout:
         lanes = []
         for p in range(R + 1):
             north, south, free = [], [], []
-            for j in set(need[p]) | {j for (q, j) in direct if q == p}:
+            for j in sorted(set(need[p]) | {j for (q, j) in direct if q == p}):
                 d = [row[i] for i in direct.get((p, j), ())]
                 if j in incoming[p]:
                     if d: bad += 2; why.append(("mixed", p, j))

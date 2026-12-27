@@ -254,6 +254,7 @@ class Real:
                     if len(z["items"]) == 2: x, y = x + dx, y; z = {**z, "alone": True}
                 src.setdefault(j, []).extend(s.fan(sx, sy, d, len(z["to"][j])))
         xs = [t[0] for t in b.tile]; s.x0, s.x1 = min(-1, min(xs)) - margin, max(s.W, max(xs)) + margin
+        s.exits = [(s.x1, y) for _, y in goals]
         for lanes, y in goals:
             x = s.x1 - 3; b.belt((x + 1, y), (s.x1, y)); head(x, y, E, lanes, False)
         ext = {}

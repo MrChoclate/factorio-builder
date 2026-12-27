@@ -1,0 +1,67 @@
+{
+ "id": "oil-site-advanced",
+ "title": "Oil site, advanced recipe",
+ "stage": "robots",
+ "order": 25,
+ "summary": "Paste it over the oil site: the same buildings switch to advanced oil processing with cracking and give twice as much from the same crude.",
+ "inputs": [
+  {
+   "item": "coal",
+   "per_min": 106,
+   "where": "west side, upper belt"
+  },
+  {
+   "item": "iron-plate",
+   "per_min": 15,
+   "where": "east side, upper belt, south lane"
+  },
+  {
+   "item": "copper-plate",
+   "per_min": 15,
+   "where": "east side, upper belt, north lane"
+  },
+  {
+   "item": "crude-oil",
+   "per_min": 3600,
+   "where": "south-east pipe"
+  },
+  {
+   "item": "water",
+   "per_min": 6700,
+   "where": "south-east pipe, below the crude"
+  }
+ ],
+ "outputs": [
+  {
+   "item": "plastic-bar",
+   "per_min": 212,
+   "where": "west side, lower belt"
+  },
+  {
+   "item": "sulfur",
+   "per_min": 43,
+   "where": "west side, lower belt"
+  },
+  {
+   "item": "battery",
+   "per_min": 22,
+   "where": "east side, lower belt"
+  },
+  {
+   "item": "lubricant",
+   "per_min": 165,
+   "where": "east side pipe"
+  }
+ ],
+ "requires": [
+  "advanced-oil-processing",
+  "lubricant"
+ ],
+ "steps": [
+  "Paste it exactly over the oil site; only the recipes change.",
+  "The heavy oil cracker runs only while the tank holds more than 5,000 heavy oil, so lubricant always comes first."
+ ],
+ "expansion": "Paste a second site next to it when purple and yellow science need more plastic.",
+ "power_kw": 3804,
+ "tested": "in-game"
+}
