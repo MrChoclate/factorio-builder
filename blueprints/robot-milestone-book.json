@@ -1,6 +1,6 @@
 {
  "id": "robot-milestone-book",
- "title": "Robot milestone (all seven in one book)",
+ "title": "Robot milestone (all eight in one book)",
  "stage": "robots",
  "order": 5,
  "summary": "Smelter, starter ammo, defence wall, red, green and blue science, labs and the robot factory in one blueprint book.",
@@ -74,7 +74,7 @@
   }
  ],
  "steps": [
-  "Import the book once, then use the seven blueprints from it."
+  "Import the book once, then use the eight blueprints from it."
  ],
- "tested": "in-game"
+ "tested": "calculated"
 }

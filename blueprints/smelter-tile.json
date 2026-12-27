@@ -1,0 +1,38 @@
+{
+ "id": "smelter-tile",
+ "title": "Smelter tile",
+ "stage": "start",
+ "order": 11,
+ "summary": "8 stone furnaces that join end to end, so you can start small and grow to a full belt.",
+ "inputs": [
+  {
+   "item": "iron-ore",
+   "per_min": 150,
+   "where": "west side, one lane of both outer belts"
+  },
+  {
+   "item": "coal",
+   "per_min": 11,
+   "where": "west side, other lane of both outer belts"
+  }
+ ],
+ "outputs": [
+  {
+   "item": "iron-plate",
+   "per_min": 150,
+   "where": "east side, centre belt"
+  }
+ ],
+ "requires": [
+  "logistics",
+  "electronics"
+ ],
+ "steps": [
+  "Hold the mouse button and drag to repeat it; the tiles line up by themselves.",
+  "Put ore on one lane and coal on the other lane of both outer belts.",
+  "Six tiles in a row use one full yellow belt of ore."
+ ],
+ "expansion": "Add more tiles to the east, up to 6 in a row.",
+ "power_kw": 208,
+ "tested": "in-game"
+}

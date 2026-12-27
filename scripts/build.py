@@ -87,38 +87,64 @@ def robot_factory():
     return b
 
 
+TILE = 10  # tiles per smelter section: 4 furnaces on each side
+
+
+def smelter_section(b, x):
+    """8 furnaces; inserters in pairs, one pole between every two furnaces."""
+    for fx, ix in ((0, 1), (2, 2), (5, 6), (7, 7)):
+        for y in (2, 7):
+            b.add("stone-furnace", x + fx, y)
+        b.ins(x + ix, 1, N); b.ins(x + ix, 4, N); b.ins(x + ix, 6, S); b.ins(x + ix, 9, S)
+    return [(x + px, y) for px in (4, 9) for y in (3, 7)]
+
+
+def smelter_tile():
+    b = BP("Smelter tile: 8 furnaces", ["stone-furnace"],
+           "Drag to repeat it, up to 6 in a row per yellow belt. Outer belts: ore on one lane, coal on the other. Centre belt: plates.")
+    b.grid = (TILE, 11); b.origin = (0, 0)
+    for y in (0, 5, 10):
+        b.belt((0, y), (TILE - 1, y))
+    b.poles = [(-1, 3), (-1, 7)] + smelter_section(b, 0)  # the first two overlap the previous tile and join the power
+    return b
+
+
 def smelter():
     b = BP("Smelter: 1 full yellow belt (iron, copper, steel, brick)", ["stone-furnace", "iron-plate"],
-           "Upper input: ore, or iron plates to make steel. Lower input: coal. Output: centre belt, east side.")
+           "Upper input: ore, or iron plates to make steel. Lower input: coal. Output: centre belt, east side. Drag up or down to stack more.")
+    b.grid = (69, 13); b.origin = (-9, -1)
     b.belt((-9, 3), (-8, 3)); b.splitter(-7, 3, E)
     b.belt((-6, 3), (-6, -1), (-3, -1), last=S); b.belt((-6, 4), (-6, 11), (-3, 11), last=N)
     b.belt((-9, 6), (-8, 6)); b.ug((-7, 6), (-5, 6), E); b.splitter(-4, 5, E)
     b.belt((-3, 5), (-3, 1)); b.belt((-3, 6), (-3, 9))
-    b.belt((-3, 0), (47, 0)); b.belt((-3, 10), (47, 10)); b.belt((0, 5), (49, 5))
-    for i in range(24):
-        x = 2 * i
-        b.add("stone-furnace", x, 2); b.add("stone-furnace", x, 7)
-        b.ins(x, 1, N); b.ins(x, 4, N); b.ins(x, 6, S); b.ins(x, 9, S)
+    end = 6 * TILE - 1
+    b.belt((-3, 0), (end, 0)); b.belt((-3, 10), (end, 10)); b.belt((0, 5), (end, 5))
+    b.poles = [(-1, -2), (-1, 3), (-1, 7), (-1, 11)]  # the first overlaps the column above and joins the power
+    for i in range(6):
+        b.poles += smelter_section(b, i * TILE)
     return b
 
 
 def ammo_starter():
     b = BP("Starter ammo: 55 magazines/min", ["firearm-magazine"], "Iron plates in from the west, magazines out to the east.")
     b.belt((0, 0), (6, 0)); b.belt((0, 6), (9, 6))
-    for x in (1, 5):
+    for x, a, c in ((1, 1, 2), (5, 5, 4)):
         b.machine("assembling-machine-1", x, 3, "firearm-magazine")
-        b.ins(x, 1, N); b.ins(x + 1, 1, N); b.ins(x, 5, N)
+        b.ins(a, 1, N); b.ins(c, 1, N); b.ins(c, 5, N)
+    b.poles = [(3, 3)]
     return b
 
 
 def defence():
     b = BP("Defence wall: tile sideways", ["gun-turret", "stone-wall"],
-           "Enemies to the north. Paste side by side every 16 tiles; ammo flows east on the belt.")
+           "Enemies to the north. Drag sideways to repeat it; ammo flows east on the belt.")
+    b.grid = (16, 8); b.origin = (0, 0)
     for x in range(16):
         b.add("stone-wall", x, 0); b.add("stone-wall", x, 1)
     for x in (1, 5, 9, 13):
         b.add("gun-turret", x, 4); b.ins(x, 6, S)
     b.belt((0, 7), (15, 7))
+    b.poles = [(x, 6) for x in (-1, 3, 7, 11, 15)]  # the first one overlaps the previous section
     return b
 
 
@@ -179,7 +205,9 @@ def science_blue():
 
 def labs():
     b = BP("16 labs", ["lab"], "Upper belt: red and green. Lower belt: blue on one lane, room for the next science on the other.")
-    b.belt((-2, 0), (23, 0)); b.belt((-2, 1), (23, 1))
+    b.grid = (24, 10); b.origin = (0, -4)
+    b.belt((0, 0), (23, 0)); b.belt((0, 1), (23, 1))
+    b.poles = [(x, y) for x in range(-4, 24, 6) for y in (-1, 2)]  # the first two overlap the previous block
     for x in range(0, 24, 3):
         b.add("lab", x + 1, -3); b.ins(x, -1, S); b.ins(x + 1, -1, S, LONG)
         b.add("lab", x + 1, 4); b.ins(x, 2, N); b.ins(x + 1, 2, N, LONG)
@@ -189,14 +217,19 @@ def labs():
 META = {
  "smelter-column": dict(title="Smelter column", stage="start", order=10, summary="48 stone furnaces that turn one full yellow belt of ore into plates; the same blueprint makes steel or bricks.",
    inputs=[{"item": "iron-ore", "per_min": 900, "where": "west side, upper belt"}, {"item": "coal", "per_min": 65, "where": "west side, lower belt"}], outputs=[{"item": "iron-plate", "per_min": 900, "where": "east side, centre belt"}],
-   requires=["logistics", "electronics"], steps=["Paste one for iron and one for copper, with ore on the upper input and coal on the lower input.", "Paste a third one fed with iron plates instead of ore to make 180 steel per minute."],
+   requires=["logistics", "electronics"], steps=["Drag up or down to stack several columns; they line up by themselves.", "Paste one for iron and one for copper, with ore on the upper input and coal on the lower input.", "Paste a third one fed with iron plates instead of ore to make 180 steel per minute."],
    expansion="Upgrade to steel furnaces and red belts in place to double the output."),
+ "smelter-tile": dict(title="Smelter tile", stage="start", order=11, summary="8 stone furnaces that join end to end, so you can start small and grow to a full belt.",
+   inputs=[{"item": "iron-ore", "per_min": 150, "where": "west side, one lane of both outer belts"}, {"item": "coal", "per_min": 11, "where": "west side, other lane of both outer belts"}],
+   outputs=[{"item": "iron-plate", "per_min": 150, "where": "east side, centre belt"}], requires=["logistics", "electronics"],
+   steps=["Hold the mouse button and drag to repeat it; the tiles line up by themselves.", "Put ore on one lane and coal on the other lane of both outer belts.", "Six tiles in a row use one full yellow belt of ore."],
+   expansion="Add more tiles to the east, up to 6 in a row."),
  "ammo-starter": dict(title="Starter ammo", stage="start", order=20, summary="Two assemblers that put 55 magazines per minute on a belt for your turrets.",
    inputs=[{"item": "iron-plate", "per_min": 220, "where": "west side, north belt"}], outputs=[{"item": "firearm-magazine", "per_min": 55, "where": "east side, south belt"}], requires=["automation", "logistics"],
    steps=["Feed iron plates from the west and run the output belt along your defence wall."], expansion="Swap to assembler 2 in place."),
  "defence-wall": dict(title="Defence wall section", stage="start", order=30, summary="A 16-tile wall with four gun turrets fed by an ammo belt, made to repeat side by side.",
    inputs=[{"item": "firearm-magazine", "per_min": 10, "where": "west end of the belt; only used while turrets fire"}], outputs=[], requires=["gun-turret", "stone-wall", "logistics"],
-   steps=["Paste it with the wall facing the biters, and press R to rotate it.", "Repeat it every 16 tiles and join the ammo belts by hand at corners."],
+   steps=["Paste it with the wall facing the biters, and press R to rotate it.", "Drag it sideways to repeat it, and join the ammo belts by hand at corners."],
    expansion="Two free rows between the wall and the turrets; lasers or flamethrowers fit behind the belt."),
  "science-red-green": dict(title="Red and green science", stage="start", order=40, summary="One block that makes 30 red and 30 green science packs per minute with basic assemblers.",
    inputs=[{"item": "iron-plate", "per_min": 225, "where": "west side, upper belt"}, {"item": "copper-plate", "per_min": 75, "where": "west side, lower belt"}],
@@ -244,7 +277,7 @@ def routed(make):
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    bps = {"smelter-column": smelter(), "ammo-starter": ammo_starter(), "defence-wall": defence(), "science-red-green": science_red_green(),
+    bps = {"smelter-column": smelter(), "smelter-tile": smelter_tile(), "ammo-starter": ammo_starter(), "defence-wall": defence(), "science-red-green": science_red_green(),
            "labs": labs(), "science-blue": routed(science_blue), "robot-factory": routed(robot_factory)}
     tested = json.load(open(TESTED)) if os.path.exists(TESTED) else {}
     items = []
@@ -259,14 +292,14 @@ def main():
 
     book = {"blueprint_book": {"item": "blueprint-book", "label": "Robot milestone", "icons": [{"signal": {"name": "construction-robot"}, "index": 1}],
             "blueprints": items, "active_index": 0, "version": 562954249764864}}
-    json.dump({"id": "robot-milestone-book", "title": "Robot milestone (all seven in one book)", "stage": "robots", "order": 5,
+    json.dump({"id": "robot-milestone-book", "title": "Robot milestone (all eight in one book)", "stage": "robots", "order": 5,
                "summary": "Smelter, starter ammo, defence wall, red, green and blue science, labs and the robot factory in one blueprint book.",
                # everything at full rate, plates counted as ore (steel = 5 iron); stone furnaces burn 4 MJ coal
                "inputs": [{"item": "iron-ore", "per_min": 1085, "where": "iron smelters; 350 of it becomes steel"}, {"item": "copper-ore", "per_min": 540, "where": "copper smelter"},
                           {"item": "coal", "per_min": 207, "where": "142 for the smelters, 45 for blue science, 20 for the robot factory"},
                           {"item": "water", "per_min": 3125, "where": "robot factory and blue science"}, {"item": "crude-oil", "per_min": 3600, "where": "2,400 for blue science, 1,200 for the robot factory"}],
                "outputs": META["science-red-green"]["outputs"] + META["science-blue"]["outputs"] + META["robot-factory"]["outputs"],
-               "steps": ["Import the book once, then use the seven blueprints from it."],
+               "steps": ["Import the book once, then use the eight blueprints from it."],
                "tested": "in-game" if all(tested.get(k) == encode(v.obj()) for k, v in bps.items()) else "calculated"},
               open(os.path.join(OUT, "robot-milestone-book.json"), "w"), indent=1)
     open(os.path.join(OUT, "robot-milestone-book.txt"), "w").write(encode(book) + "\n")

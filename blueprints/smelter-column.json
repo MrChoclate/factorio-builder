@@ -28,6 +28,7 @@
   "electronics"
  ],
  "steps": [
+  "Drag up or down to stack several columns; they line up by themselves.",
   "Paste one for iron and one for copper, with ore on the upper input and coal on the lower input.",
   "Paste a third one fed with iron plates instead of ore to make 180 steel per minute."
  ],

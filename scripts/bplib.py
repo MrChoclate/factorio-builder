@@ -26,6 +26,7 @@ class BP:
     def __init__(self, label, icons, description=""):
         self.label, self.icons, self.description = label, icons, description
         self.ents, self.tile, self.wires = [], {}, []
+        self.grid = self.origin = self.poles = None
         self.nets, self.ports, self.pipes, self.segs = {}, {}, {}, []
 
     def add(self, name, x, y, d=0, tiles=None, **kw):
@@ -205,8 +206,15 @@ class BP:
                                ((x + i, y + j) for i in range(-r, r + 1) for j in range(-r, r + 1)) if u in self.tile} & need
         dist = lambda a, b: ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** .5
         poles, left = [], set(need)
+        if self.poles:
+            poles = list(self.poles)
+            left -= set().union(*(cover[p] if p in cover else self._near(p, r) for p in poles))
+            assert not left, (self.label, [self.ents[i - 1] for i in left])
         while left:  # grow a connected network, best new coverage first
-            cand = [(len(c & left), -min((dist(p, q) for q in poles), default=0), p) for p, c in cover.items()
+            rows, cols = {q[1] for q in poles}, {q[0] for q in poles}
+            # a pole that lines up with earlier ones is worth a few extra covered machines
+            line = lambda p, n: n + 2.5 * (p[1] in rows) + 2.5 * (p[0] in cols) if n else 0
+            cand = [(line(p, len(c & left)), -min((dist(p, q) for q in poles), default=0), p) for p, c in cover.items()
                     if p not in poles and (not poles or any(dist(p, q) <= reach for q in poles))]
             n, _, p = max(cand)
             if n == 0:  # bridge: step toward the closest useful spot
@@ -223,6 +231,9 @@ class BP:
             self.wires.append([es[a]["entity_number"], 5, es[b]["entity_number"], 5])
             done.append(b); todo.remove(b)
         return len(poles)
+
+    def _near(self, p, r):
+        return {self.tile[u]["entity_number"] for u in ((p[0] + i, p[1] + j) for i in range(-r, r + 1) for j in range(-r, r + 1)) if u in self.tile}
 
     def kw(self):
         return round(sum(KW.get(e["name"], 0) for e in self.ents))
@@ -242,6 +253,10 @@ class BP:
         b = {"item": "blueprint", "label": self.label, "description": self.description,
              "icons": [{"signal": {"name": i}, "index": k + 1} for k, i in enumerate(self.icons)],
              "entities": self.ents, "version": 562954249764864}
+        if self.grid:  # dragging the blueprint repeats it on this grid
+            ox, oy = self.origin
+            b["entities"] = [{**e, "position": {"x": e["position"]["x"] - ox, "y": e["position"]["y"] - oy}} for e in self.ents]
+            b["snap-to-grid"] = {"x": self.grid[0], "y": self.grid[1]}
         if self.wires:
             b["wires"] = self.wires
         return {"blueprint": b}

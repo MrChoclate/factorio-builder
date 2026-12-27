@@ -11,16 +11,19 @@ CASES = {
     fluids=[["water", 65, 14], ["crude-oil", 67, 14]], origin=["electronic-circuit", 6, -3], drain=True, expect={"construction-robot": 5, "logistic-robot": 5},
     watch=["construction-robot", "logistic-robot", "roboport", "firearm-magazine", "piercing-rounds-magazine", "flying-robot-frame", "electric-engine-unit",
            "engine-unit", "battery", "electronic-circuit", "advanced-circuit", "plastic-bar", "sulfur", "iron-plate", "copper-plate", "steel-plate"]),
- "smelter-column": dict(belts=[["iron-ore", -9, 3], ["coal", -9, 6]], fluids=[], origin=["stone-furnace", 0, 2], sink=[49, 5], expect={"iron-plate": 890}, watch=["iron-plate"]),
+ "smelter-column": dict(stack=2, belts=[["iron-ore", -9, 3], ["coal", -9, 6], ["iron-ore", -9, 16], ["coal", -9, 19]], fluids=[], origin=["stone-furnace", 0, 2], sinks=[[59, 5], [59, 18]], expect={"iron-plate": 1780}, watch=["iron-plate"]),
+ "smelter-tile": dict(belts=[["iron-ore", 0, 0, 1], ["coal", 0, 0, 2], ["iron-ore", 0, 10, 1], ["coal", 0, 10, 2]], fluids=[], origin=["stone-furnace", 0, 2],
+    copies=6, sink=[59, 5], expect={"iron-plate": 890}, watch=["iron-plate"]),
  "ammo-starter": dict(belts=[["iron-plate", 0, 0]], fluids=[], origin=["assembling-machine-1", 1, 3], sink=[9, 6], expect={"firearm-magazine": 54}, watch=["firearm-magazine"]),
  "science-red-green": dict(belts=[["iron-plate", -4, -1], ["copper-plate", -4, 1]], fluids=[], origin=["assembling-machine-1", 2, -3], sink=[38, 1], detail=True,
     expect={"automation-science-pack": 29, "logistic-science-pack": 29}, watch=["automation-science-pack", "logistic-science-pack", "iron-gear-wheel", "electronic-circuit", "inserter", "transport-belt", "iron-plate", "copper-plate"]),
- "labs": dict(belts=[["automation-science-pack", -2, 0], ["logistic-science-pack", -2, 0], ["chemical-science-pack", -2, 1]], fluids=[], origin=["lab", 1, -3], watch=[]),
+ "labs": dict(copies=2, belts=[["automation-science-pack", 0, 0, 1], ["logistic-science-pack", 0, 0, 2], ["chemical-science-pack", 0, 1]], fluids=[], origin=["lab", 1, -3], watch=[]),
  "science-blue": dict(belts=[["iron-plate", -16, -31], ["copper-plate", -16, -29], ["coal", -16, -20], ["steel-plate", -16, -8]], fluids=[["water", -10, -3], ["crude-oil", -8, -3]],
     origin=["assembling-machine-2", 2, -27], sink=[33, -17], detail=True, expect={"chemical-science-pack": 27},
     watch=["chemical-science-pack", "engine-unit", "advanced-circuit", "sulfur", "plastic-bar", "electronic-circuit", "copper-cable", "iron-plate", "copper-plate", "steel-plate", "coal", "water", "crude-oil"]),
- "defence-wall": dict(belts=[["firearm-magazine", 0, 7]], fluids=[], origin=["gun-turret", 1, 4], watch=[]),
+ "defence-wall": dict(copies=3, belts=[["firearm-magazine", 0, 7]], fluids=[], origin=["gun-turret", 1, 4], watch=[]),
 }
+SIZE_EVEN = {"stone-furnace": 1, "gun-turret": 1}  # centre offset of 2x2 entities
 LUA = r'''
 local CASES = helpers.json_to_table([==[@CASES@]==])
 local minutes = @MIN@
@@ -37,10 +40,21 @@ script.on_init(function()
     inv.insert("blueprint")
     local r = inv[1].import_stack(c.string)
     log("RESULT " .. id .. " import=" .. r .. " entities=" .. inv[1].get_blueprint_entity_count())
-    local ghosts = inv[1].build_blueprint{surface=s, force="player", position={0,0}, build_mode=defines.build_mode.forced}
+    local ghosts = {}
+    for k = 1, c.copies or c.stack or 1 do  -- repeat along x (copies) or y (stack) like dragging a tileable blueprint
+      for _, g in pairs(inv[1].build_blueprint{surface=s, force="player", position={(k-1) * (c.step or 0), (k-1) * (c.stepy or 0)}, build_mode=defines.build_mode.forced}) do
+        ghosts[#ghosts+1] = g
+        if g.valid then g.silent_revive() end
+      end
+    end
     local fails = 0
     for pass = 1, 2 do
       for _, g in pairs(ghosts) do if g.valid then g.silent_revive() end end
+    end
+    if @SHAPES@ then  -- true belt shapes, to compare with a drawing
+      for _, e in pairs(s.find_entities_filtered{type="transport-belt"}) do
+        if e.belt_shape ~= "straight" then log(string.format("RESULT %s CURVE %.1f %.1f %s %d", id, e.position.x, e.position.y, e.belt_shape, e.direction)) end
+      end
     end
     for _, g in pairs(s.find_entities_filtered{name="entity-ghost"}) do fails = fails + 1; log("RESULT " .. id .. " GHOST LEFT " .. g.ghost_name) end
     -- offset between generator tiles and the map
@@ -52,13 +66,16 @@ script.on_init(function()
     local run = {id=id, s=s, belts={}, dx=dx, dy=dy, last={}, built=#ghosts}
     for _, b in pairs(c.belts) do
       local e = s.find_entities_filtered{type="transport-belt", position={b[2]+.5+dx, b[3]+.5+dy}}[1]
-      if e then table.insert(run.belts, {e, b[1], b[2] == -2 and b[3] == 0 and (b[1] == 'automation-science-pack' and 1 or 2) or nil}) else log("RESULT " .. id .. " no belt for " .. b[1]) end
+      if e then table.insert(run.belts, {e, b[1], b[4]}) else log("RESULT " .. id .. " no belt for " .. b[1]) end
     end
     for _, f in pairs(c.fluids) do
       local p = s.create_entity{name="infinity-pipe", position={f[2]+.5+dx, f[3]+.5+dy}, force="player"}
       p.set_infinity_pipe_filter{name=f[1], percentage=1, mode="at-least"}
     end
-    if c.sink then run.sink = s.find_entities_filtered{type="transport-belt", position={c.sink[1]+.5+dx, c.sink[2]+.5+dy}}[1] end
+    run.sinks = {}
+    for _, k in pairs(c.sinks or {c.sink}) do
+      run.sinks[#run.sinks+1] = s.find_entities_filtered{type="transport-belt", position={k[1]+.5+dx, k[2]+.5+dy}}[1]
+    end
     -- free power, joined by one wire
     local pole = s.find_entities_filtered{type="electric-pole"}[1]
     if pole then
@@ -76,7 +93,7 @@ script.on_event(defines.events.on_tick, function(ev)
     for _, b in pairs(r.belts) do
       for l = b[3] or 1, b[3] or 2 do local t = b[1].get_transport_line(l); if t.can_insert_at_back() then t.insert_at_back({name=b[2]}, 1) end end
     end
-    if r.sink then r.sink.get_transport_line(1).clear(); r.sink.get_transport_line(2).clear() end
+    for _, k in pairs(r.sinks) do k.get_transport_line(1).clear(); k.get_transport_line(2).clear() end
     local c = CASES[id]
     if c.drain and ev.tick % 60 == 0 then
       for _, ch in pairs(r.s.find_entities_filtered{name="passive-provider-chest"}) do
@@ -134,15 +151,20 @@ def main():
         c = dict(CASES[i]); c["string"] = open(os.path.join(BP, i + ".txt")).read().strip()
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
         import base64, zlib
-        ents = json.loads(zlib.decompress(base64.b64decode(c["string"][1:])))["blueprint"]["entities"]
+        bp = json.loads(zlib.decompress(base64.b64decode(c["string"][1:])))["blueprint"]
+        ents = bp["entities"]
+        if c.get("stack"): c["stepy"] = bp["snap-to-grid"]["y"]
+        if c.get("copies"): c["step"] = bp["snap-to-grid"]["x"]
         c["anchor"] = c["origin"][0] if c["origin"][0] in {e["name"] for e in ents} else "assembling-machine-2"
         a = min((e["position"]["y"], e["position"]["x"]) for e in ents if e["name"] == c["anchor"])
         c["ay"], c["ax"] = a
+        if "snap-to-grid" in bp:  # positions are shifted to the grid, so use the known anchor tile
+            c["ax"], c["ay"] = c["origin"][1] + (SIZE_EVEN.get(c["anchor"], .5)), c["origin"][2] + SIZE_EVEN.get(c["anchor"], .5)
         cases[i] = c
     d = tempfile.mkdtemp(prefix="factorio-test-")
     mod = os.path.join(d, "mods", "bptest"); os.makedirs(mod)
     json.dump({"name": "bptest", "version": "0.0.1", "title": "t", "author": "t", "factorio_version": "2.1", "dependencies": ["base", "space-age"]}, open(mod + "/info.json", "w"))
-    open(mod + "/control.lua", "w").write(LUA.replace("@CASES@", json.dumps(cases)).replace("@MIN@", str(minutes)).replace("@DRAIN@", "ev.tick > 3600 * " + os.environ.get("DRAIN_FROM", "0")))
+    open(mod + "/control.lua", "w").write(LUA.replace("@CASES@", json.dumps(cases)).replace("@SHAPES@", "true" if os.environ.get("SHAPES") else "false").replace("@MIN@", str(minutes)).replace("@DRAIN@", "ev.tick > 3600 * " + os.environ.get("DRAIN_FROM", "0")))
     open(d + "/config.ini", "w").write(f"[path]\nread-data={game}/data\nwrite-data={d}\n")
     exe = [game + "/bin/x64/factorio", "-c", d + "/config.ini", "--mod-directory", d + "/mods"]
     out = subprocess.run(exe + ["--create", d + "/t.zip"], capture_output=True, text=True).stdout
