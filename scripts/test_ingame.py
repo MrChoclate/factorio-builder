@@ -11,9 +11,10 @@ CASES = {
     fluids=[["water", 65, 14], ["crude-oil", 67, 14]], origin=["electronic-circuit", 6, -3], drain=True, expect={"construction-robot": 5, "logistic-robot": 5},
     watch=["construction-robot", "logistic-robot", "roboport", "firearm-magazine", "piercing-rounds-magazine", "flying-robot-frame", "electric-engine-unit",
            "engine-unit", "battery", "electronic-circuit", "advanced-circuit", "plastic-bar", "sulfur", "iron-plate", "copper-plate", "steel-plate"]),
- "smelter-column": dict(stack=2, belts=[["iron-ore", -9, 3], ["coal", -9, 6], ["iron-ore", -9, 16], ["coal", -9, 19]], fluids=[], origin=["stone-furnace", 0, 2], sinks=[[59, 5], [59, 18]], expect={"iron-plate": 1780}, watch=["iron-plate"]),
- "smelter-tile": dict(belts=[["iron-ore", 0, 0, 1], ["coal", 0, 0, 2], ["iron-ore", 0, 10, 1], ["coal", 0, 10, 2]], fluids=[], origin=["stone-furnace", 0, 2],
-    copies=6, sink=[59, 5], expect={"iron-plate": 890}, watch=["iron-plate"]),
+ "smelter-column": dict(stack=2, belts=[["iron-ore", -7, 4], ["coal", -7, 6], ["iron-ore", -7, 15], ["coal", -7, 17]], fluids=[], origin=["stone-furnace", 0, 2], sinks=[[59, 5], [59, 16]], expect={"iron-plate": 1780}, watch=["iron-plate"]),
+ "smelter-tile": dict(belts=[["iron-ore", 0, 0, 1], ["coal", 0, 0, 2], ["iron-ore", 0, 10, 1], ["coal", 0, 10, 2],
+      ["iron-ore", 0, 11, 1], ["coal", 0, 11, 2], ["iron-ore", 0, 21, 1], ["coal", 0, 21, 2]], fluids=[], origin=["stone-furnace", 0, 2],
+    copies=6, stack=2, sinks=[[59, 5], [59, 16]], expect={"iron-plate": 1780}, watch=["iron-plate"]),
  "ammo-starter": dict(belts=[["iron-plate", 0, 0]], fluids=[], origin=["assembling-machine-1", 1, 3], sink=[9, 6], expect={"firearm-magazine": 54}, watch=["firearm-magazine"]),
  "science-red-green": dict(belts=[["iron-plate", -4, -1], ["copper-plate", -4, 1]], fluids=[], origin=["assembling-machine-1", 2, -3], sink=[38, 1], detail=True,
     expect={"automation-science-pack": 29, "logistic-science-pack": 29}, watch=["automation-science-pack", "logistic-science-pack", "iron-gear-wheel", "electronic-circuit", "inserter", "transport-belt", "iron-plate", "copper-plate"]),
@@ -41,8 +42,9 @@ script.on_init(function()
     local r = inv[1].import_stack(c.string)
     log("RESULT " .. id .. " import=" .. r .. " entities=" .. inv[1].get_blueprint_entity_count())
     local ghosts = {}
-    for k = 1, c.copies or c.stack or 1 do  -- repeat along x (copies) or y (stack) like dragging a tileable blueprint
-      for _, g in pairs(inv[1].build_blueprint{surface=s, force="player", position={(k-1) * (c.step or 0), (k-1) * (c.stepy or 0)}, build_mode=defines.build_mode.forced}) do
+    for k = 0, (c.copies or 1) * (c.stack or 1) - 1 do  -- repeat along x (copies) and y (stack), like dragging a tileable blueprint
+      local cx, cy = k % (c.copies or 1), math.floor(k / (c.copies or 1))
+      for _, g in pairs(inv[1].build_blueprint{surface=s, force="player", position={cx * (c.step or 0), cy * (c.stepy or 0)}, build_mode=defines.build_mode.forced}) do
         ghosts[#ghosts+1] = g
         if g.valid then g.silent_revive() end
       end
@@ -76,6 +78,11 @@ script.on_init(function()
     for _, k in pairs(c.sinks or {c.sink}) do
       run.sinks[#run.sinks+1] = s.find_entities_filtered{type="transport-belt", position={k[1]+.5+dx, k[2]+.5+dy}}[1]
     end
+    local nets, n = {}, 0
+    for _, e in pairs(s.find_entities_filtered{type="electric-pole"}) do
+      if not nets[e.electric_network_id] then nets[e.electric_network_id] = true; n = n + 1 end
+    end
+    if n > 1 then log("RESULT " .. id .. " POWER SPLIT into " .. n .. " networks") end
     -- free power, joined by one wire
     local pole = s.find_entities_filtered{type="electric-pole"}[1]
     if pole then
@@ -179,7 +186,7 @@ def main():
     done = json.load(open(path)) if os.path.exists(path) else {}
     for i, c in cases.items():
         mine = [l for l in seen if l.startswith(i + " ")]
-        ok = any("import=0" in l for l in mine) and not any("GHOST LEFT" in l or "UNPOWERED" in l or "no belt" in l or "LAB MISSING" in l for l in mine)
+        ok = any("import=0" in l for l in mine) and not any("GHOST LEFT" in l or "UNPOWERED" in l or "POWER SPLIT" in l or "no belt" in l or "LAB MISSING" in l for l in mine)
         last = ([l for l in mine if "per_min" in l] or [""])[-1]
         for item, rate in c.get("expect", {}).items():
             m = re.search(rf"[ :]{item} \+([\d.]+)", last)

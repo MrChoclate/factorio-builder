@@ -101,7 +101,7 @@ def smelter_section(b, x):
 
 def smelter_tile():
     b = BP("Smelter tile: 8 furnaces", ["stone-furnace"],
-           "Drag to repeat it, up to 6 in a row per yellow belt. Outer belts: ore on one lane, coal on the other. Centre belt: plates.")
+           "Drag to repeat it: sideways up to 6 per yellow belt, up or down for a new array. Outer belts: ore on one lane, coal on the other. Centre belt: plates.")
     b.grid = (TILE, 11); b.origin = (0, 0)
     for y in (0, 5, 10):
         b.belt((0, y), (TILE - 1, y))
@@ -112,14 +112,14 @@ def smelter_tile():
 def smelter():
     b = BP("Smelter: 1 full yellow belt (iron, copper, steel, brick)", ["stone-furnace", "iron-plate"],
            "Upper input: ore, or iron plates to make steel. Lower input: coal. Output: centre belt, east side. Drag up or down to stack more.")
-    b.grid = (69, 13); b.origin = (-9, -1)
-    b.belt((-9, 3), (-8, 3)); b.splitter(-7, 3, E)
-    b.belt((-6, 3), (-6, -1), (-3, -1), last=S); b.belt((-6, 4), (-6, 11), (-3, 11), last=N)
-    b.belt((-9, 6), (-8, 6)); b.ug((-7, 6), (-5, 6), E); b.splitter(-4, 5, E)
-    b.belt((-3, 5), (-3, 1)); b.belt((-3, 6), (-3, 9))
+    b.grid = (67, 11); b.origin = (-7, 0)
+    b.belt((-7, 4), (-7, 4), last=E); b.splitter(-6, 4, E)       # ore, split to the west side of both merges
+    b.belt((-5, 4), (-5, 2), (-4, 2)); b.belt((-5, 5), (-5, 8), (-4, 8))
+    b.belt((-7, 6), (-7, 6), last=E); b.ug((-6, 6), (-4, 6), E); b.splitter(-3, 5, E)  # coal, split to the east side
+    b.belt((-2, 5), (-2, 2), (-2, 2), last=W); b.belt((-2, 6), (-2, 8), (-2, 8), last=W)
     end = 6 * TILE - 1
-    b.belt((-3, 0), (end, 0)); b.belt((-3, 10), (end, 10)); b.belt((0, 5), (end, 5))
-    b.poles = [(-1, -2), (-1, 3), (-1, 7), (-1, 11)]  # the first overlaps the column above and joins the power
+    b.belt((-3, 2), (-3, 0), (end, 0)); b.belt((-3, 8), (-3, 10), (end, 10)); b.belt((0, 5), (end, 5))
+    b.poles = [(-1, 3), (-1, 7)]
     for i in range(6):
         b.poles += smelter_section(b, i * TILE)
     return b
@@ -217,13 +217,13 @@ def labs():
 META = {
  "smelter-column": dict(title="Smelter column", stage="start", order=10, summary="48 stone furnaces that turn one full yellow belt of ore into plates; the same blueprint makes steel or bricks.",
    inputs=[{"item": "iron-ore", "per_min": 900, "where": "west side, upper belt"}, {"item": "coal", "per_min": 65, "where": "west side, lower belt"}], outputs=[{"item": "iron-plate", "per_min": 900, "where": "east side, centre belt"}],
-   requires=["logistics", "electronics"], steps=["Drag up or down to stack several columns; they line up by themselves.", "Paste one for iron and one for copper, with ore on the upper input and coal on the lower input.", "Paste a third one fed with iron plates instead of ore to make 180 steel per minute."],
+   requires=["logistics", "electronics"], steps=["Drag up or down to add more columns; they touch with no gap, and the power joins by itself. Each column needs its own ore and coal belts.", "Paste one for iron and one for copper, with ore on the upper input and coal on the lower input.", "Paste a third one fed with iron plates instead of ore to make 180 steel per minute."],
    expansion="Upgrade to steel furnaces and red belts in place to double the output."),
  "smelter-tile": dict(title="Smelter tile", stage="start", order=11, summary="8 stone furnaces that join end to end, so you can start small and grow to a full belt.",
    inputs=[{"item": "iron-ore", "per_min": 150, "where": "west side, one lane of both outer belts"}, {"item": "coal", "per_min": 11, "where": "west side, other lane of both outer belts"}],
    outputs=[{"item": "iron-plate", "per_min": 150, "where": "east side, centre belt"}], requires=["logistics", "electronics"],
-   steps=["Hold the mouse button and drag to repeat it; the tiles line up by themselves.", "Put ore on one lane and coal on the other lane of both outer belts.", "Six tiles in a row use one full yellow belt of ore."],
-   expansion="Add more tiles to the east, up to 6 in a row."),
+   steps=["Hold the mouse button and drag to repeat it, sideways to make an array longer or up and down to add another array.", "Put ore on one lane and coal on the other lane of both outer belts.", "Six tiles in a row use one full yellow belt of ore."],
+   expansion="Add tiles to the east, up to 6 in a row, then start a new array directly above or below."),
  "ammo-starter": dict(title="Starter ammo", stage="start", order=20, summary="Two assemblers that put 55 magazines per minute on a belt for your turrets.",
    inputs=[{"item": "iron-plate", "per_min": 220, "where": "west side, north belt"}], outputs=[{"item": "firearm-magazine", "per_min": 55, "where": "east side, south belt"}], requires=["automation", "logistics"],
    steps=["Feed iron plates from the west and run the output belt along your defence wall."], expansion="Swap to assembler 2 in place."),

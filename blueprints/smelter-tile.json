@@ -28,11 +28,11 @@
   "electronics"
  ],
  "steps": [
-  "Hold the mouse button and drag to repeat it; the tiles line up by themselves.",
+  "Hold the mouse button and drag to repeat it, sideways to make an array longer or up and down to add another array.",
   "Put ore on one lane and coal on the other lane of both outer belts.",
   "Six tiles in a row use one full yellow belt of ore."
  ],
- "expansion": "Add more tiles to the east, up to 6 in a row.",
+ "expansion": "Add tiles to the east, up to 6 in a row, then start a new array directly above or below.",
  "power_kw": 208,
  "tested": "in-game"
 }
