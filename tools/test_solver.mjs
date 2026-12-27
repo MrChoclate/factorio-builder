@@ -1,7 +1,7 @@
 // Checks the calculator against ratios known from the game. Run: node tools/test_solver.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { makeModel, solve, buildingsFor } from '../site/solver.js';
+import { makeModel, solve, buildingsFor, upcycle, qualityShares } from '../site/solver.js';
 
 const model = makeModel(JSON.parse(readFileSync(new URL('../site/calculator.json', import.meta.url))));
 const everything = [...Object.keys(model.machines), ...Object.keys(model.modules), ...Object.keys(model.qualities), 'beacon'];
@@ -52,6 +52,39 @@ r = run('uranium-235', 1, { recipes: { 'uranium-235': 'kovarex-enrichment-proces
 // Each craft nets one U-235, and making its three U-238 yields a little more.
 near(count(r, 'kovarex-enrichment-process'), 1 / (1 + 3 * 0.007 / 0.993), 'Kovarex centrifuges');
 near(r.made['sulfuric-acid'], r.made['uranium-ore'], 'one sulfuric acid per uranium ore');
+
+// Shares measured in the game with a 25% chance: 74.9% normal, 22.7% uncommon, 2.1% rare, 0.27% epic, 0.03% legendary.
+[0.75, 0.225, 0.0225, 0.00225, 0.00025].forEach((s, i) => near(qualityShares(0.25, 0, 5)[i], s, `quality share ${i}`));
+near(qualityShares(0.25, 0, 3)[2], 0.025, 'the best unlocked quality takes the rest');
+
+// Beacon power: 10 buildings with 4 beacons each, 8 buildings to a beacon.
+r = run('iron-gear-wheel', 60, { beaconReach: 8, beaconQuality: 'legendary', setups: { 'iron-gear-wheel': { machine: 'assembling-machine-3', beacons: 4, beaconModule: 'speed-module' } },
+  targets: [{ item: 'iron-gear-wheel', amount: 10, unit: 'machines' }] });
+let s0 = r.steps.find(s => s.recipeId === 'iron-gear-wheel');
+assert.equal(s0.beaconCount, 5);
+near(s0.beaconWatts, 5 * 480e3 / 6, 'legendary beacon power');
+
+// One tier by hand: a rare plate from a self-recycling loop needs the inverse of its chance to pass.
+{
+  const state = { recipes: {}, setups: {}, bonuses: {}, module: '', fuel: 'coal', mining: 0,
+    unlocked: new Set(['electric-furnace', 'electric-mining-drill', 'recycler', 'quality-module-3', 'uncommon']) };
+  const u = upcycle(model, 'iron-plate', 'uncommon', state);
+  // Furnace: 2 x 2.5% = 5%. Recycler: 4 x 2.5% = 10%, returning a quarter.
+  let normal = 0.95, good = 0.05;
+  for (let i = 0; i < 60; i++) { good += normal * 0.25 * 0.1; normal *= 0.25 * 0.9; }
+  near(u.parts['iron-ore'], 1 / good, 'ore for one uncommon plate');
+}
+for (const item of Object.keys(model.items).filter(i => !model.items[i].fluid)) for (const q of ['uncommon', 'rare', 'epic', 'legendary']) for (const casting of [false, true]) {
+  const u = upcycle(model, item, q, { recipes: {}, setups: {}, bonuses: {}, casting, module: '', fuel: 'coal', mining: 0, unlocked: new Set(everything) });
+  if (!u) continue;
+  const net = { [`${item}@${q}`]: -1 };
+  for (const s of u.steps) for (const [k, n] of Object.entries(s.flows)) net[k] = (net[k] ?? 0) + n * s.rate;
+  for (const o of [u.parts, u.missing]) for (const k in o) net[k] = (net[k] ?? 0) + o[k];
+  for (const k in u.spare) net[k] -= u.spare[k];
+  const size = Math.max(1, ...u.steps.map(s => s.rate));
+  for (const [k, n] of Object.entries(net)) assert.ok(Math.abs(n) < 1e-6 * size, `${q} ${item}: ${k} is off by ${n}`);
+  if (Object.keys(u.missing).length) console.log(`${q} ${item}: cannot reach`, u.missing);
+}
 
 for (const item of Object.keys(model.items)) {
   for (const o of [{}, { casting: true, module: 'productivity-module-3' }, { unlocked: early }]) {

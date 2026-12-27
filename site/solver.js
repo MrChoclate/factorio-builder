@@ -19,7 +19,7 @@ const SHORTFALL = 1e7;
 
 export function makeModel(data) {
   const makers = {}; // item -> recipes with a positive net yield
-  for (const [id, r] of Object.entries(data.recipes))
+  for (const [id, r] of Object.entries(data.recipes).filter(([, r]) => !r.recycle))
     for (const [item, n] of r.out)
       if (n > (r.in.find(i => i[0] === item)?.[1] ?? 0)) (makers[item] ??= []).push(id);
   return { ...data, makers };
@@ -60,23 +60,25 @@ export const moduleAllowed = (model, machine, recipe, module) => {
   const m = model.modules[module];
   if (!m || !machine.slots) return false;
   if (m.kind === 'productivity') return machine.effects.includes('productivity') && recipe.productivity;
+  if (m.kind === 'quality') return machine.effects.includes('quality') && recipe.quality;
   return m.kind === 'speed' ? machine.effects.includes('speed') : machine.effects.includes('consumption');
 };
 
 /** Module effects at a quality. Quality adds 30% per level to the good effects and leaves the bad ones alone. */
 function moduleEffects(model, module, quality) {
   const m = model.modules[module], k = 1 + 0.3 * model.qualities[quality].level;
-  return { speed: m.speed * (m.speed > 0 ? k : 1), productivity: m.productivity * k, consumption: m.consumption * (m.consumption < 0 ? k : 1) };
+  return { speed: m.speed * (m.speed > 0 ? k : 1), productivity: m.productivity * k, consumption: m.consumption * (m.consumption < 0 ? k : 1),
+    quality: m.quality * (m.quality > 0 ? k : 1) };
 }
 
-/** Speed, yield and power of one building that runs one recipe. */
-export function setup(model, recipeId, state) {
-  const recipe = model.recipes[recipeId], own = state.setups[recipeId] ?? {};
+/** Speed, yield and power of one building that runs one recipe. A step that aims for quality has its own key and default module. */
+export function setup(model, recipeId, state, loop) {
+  const key = loop?.key ?? recipeId, recipe = model.recipes[recipeId], own = state.setups[key] ?? {};
   const options = machinesFor(model, recipeId, state.unlocked);
   const machineId = options.includes(own.machine) ? own.machine : options[0];
   const machine = model.machines[machineId];
-  const wanted = own.module ?? state.module;
-  const module = wanted && state.unlocked.has(wanted) && moduleAllowed(model, machine, recipe, wanted) ? wanted : '';
+  const wanted = own.module ?? loop?.module ?? state.module;
+  const module = wanted && (loop || model.modules[wanted]?.kind !== 'quality') && state.unlocked.has(wanted) && moduleAllowed(model, machine, recipe, wanted) ? wanted : '';
   const beaconModule = state.unlocked.has('beacon') && machine.beacons && state.unlocked.has(own.beaconModule) ? own.beaconModule : '';
   const beacons = beaconModule ? Math.max(0, Math.floor(own.beacons ?? 0)) : 0;
   const usable = q => (q === 'normal' || (model.qualities[q] && state.unlocked.has(q)) ? q : 'normal');
@@ -85,11 +87,11 @@ export function setup(model, recipeId, state) {
   const quality = hasQuality ? usable(own.quality ?? state.quality ?? 'normal') : 'normal';
   const moduleQuality = usable(own.moduleQuality ?? state.moduleQuality ?? 'normal'), beaconQuality = usable(state.beaconQuality ?? 'normal');
   const faster = 1 + 0.3 * model.qualities[quality].level;
-  const bonus = { speed: 0, productivity: machine.productivity, consumption: 0 };
+  const bonus = { speed: 0, productivity: machine.productivity, consumption: 0, quality: 0 };
   if (module) for (const e in bonus) bonus[e] += moduleEffects(model, module, moduleQuality)[e] * machine.slots;
   if (beacons) {
     const b = model.beacon, k = beacons * b.slots * (b.efficiency + b.per_level * model.qualities[beaconQuality].level) * b.profile[Math.min(beacons, b.profile.length) - 1];
-    for (const e of ['speed', 'consumption']) bonus[e] += moduleEffects(model, beaconModule, beaconQuality)[e] * k;
+    for (const e of ['speed', 'consumption', 'quality']) bonus[e] += moduleEffects(model, beaconModule, beaconQuality)[e] * k;
   }
   if (recipeId.startsWith('mine-')) bonus.productivity += (state.mining ?? 0) / 100;
   for (const [id, b] of Object.entries(model.bonuses)) bonus.productivity += (b.recipes[recipeId] ?? 0) * (state.bonuses[id] ?? 0);
@@ -102,12 +104,13 @@ export function setup(model, recipeId, state) {
   for (const [item, n] of recipe.in) add(item, -n);
   for (const [item, n, fixed] of recipe.out) add(item, n + (n - fixed) * bonus.productivity);
   const crafts = speed / recipe.time; // per second, for one building
-  let fuel = '';
+  let fuel = '', fuelUse = 0;
   if (machine.energy === 'burner') {
     fuel = machine.fuel.includes('chemical') ? state.fuel : Object.keys(model.items).find(i => machine.fuel.includes(model.items[i].fuel?.[0]));
-    add(fuel, -power / model.items[fuel].fuel[1] / crafts);
+    fuelUse = power / model.items[fuel].fuel[1] / crafts;
+    add(fuel, -fuelUse);
   }
-  return { recipeId, recipe, machineId, machine, options, module, beaconModule, beacons, quality, moduleQuality, hasQuality, bonus, crafts, flows, fuel,
+  return { key, recipeId, recipe, machineId, machine, options, module, beaconModule, beacons, beaconQuality, quality, moduleQuality, hasQuality, bonus, crafts, flows, fuel, fuelUse,
     electric: machine.energy === 'electric' ? power : 0, drain: machine.drain };
 }
 
@@ -144,17 +147,81 @@ function simplex(columns, need, cost) {
   throw new Error('No solution found');
 }
 
+export const withQuality = (item, quality) => (quality === 'normal' ? item : `${item}@${quality}`);
+export const splitQuality = key => { const [item, quality = 'normal'] = key.split('@'); return { item, quality }; };
+
+/** Average share of each quality in the output, from the quality of the ingredients up to the best one unlocked. */
+export function qualityShares(chance, from, count) {
+  const c = Math.min(1, Math.max(0, chance)), atLeast = i => (i === from ? 1 : i < count ? c * 0.1 ** (i - from - 1) : 0);
+  return Array.from({ length: count }, (_, i) => (i < from ? 0 : atLeast(i) - atLeast(i + 1)));
+}
+
 /**
- * state: { targets: [{item, amount, unit: 'min' | 's' | 'machines'}], unlocked: Set, recipes: {item: recipe | 'supply'},
- *          setups: {recipe: {machine, module, beacons, beaconModule, quality, moduleQuality}},
- *          module, quality, moduleQuality, beaconQuality, fuel, mining, bonuses, casting }
+ * Make one item of a quality: craft with quality modules, recycle what falls short, and craft again from the better parts.
+ * Returns the steps for one item per second, the normal parts they need and what is left over.
+ */
+export function upcycle(model, item, quality, state) {
+  const names = Object.keys(model.qualities), goal = names.indexOf(quality);
+  const count = Math.max(goal, ...names.map((q, i) => (state.unlocked.has(q) ? i : 0))) + 1;
+  const best = Object.keys(model.modules).filter(m => model.modules[m].kind === 'quality' && state.unlocked.has(m)).at(-1) ?? '';
+  const recipeId = chosenRecipe(model, item, state), solid = i => !model.items[i].fluid, steps = [];
+  if (recipeId === SUPPLY) return null;
+  const step = (id, from) => {
+    const crafting = id === recipeId, q = names[from];
+    const s = setup(model, id, state, { key: `${id}@${q}@${quality}`, module: crafting && from === goal ? undefined : best });
+    const flows = {}, add = (k, n) => { flows[k] = (flows[k] ?? 0) + n; };
+    for (const [i, n] of s.recipe.in) add(solid(i) ? withQuality(i, q) : i, -n);
+    const shares = qualityShares(s.recipe.quality ? s.bonus.quality : 0, from, count);
+    for (const [i, n, fixed] of s.recipe.out) {
+      const total = n + (n - fixed) * s.bonus.productivity;
+      if (!solid(i)) add(i, total);
+      else shares.forEach((share, k) => { if (share) add(withQuality(i, names[k]), total * share); });
+    }
+    if (s.fuel) add(s.fuel, -s.fuelUse);
+    steps.push({ ...s, flows, loop: { item, quality: q, goal: quality, crafting } });
+  };
+  const parts = model.recipes[recipeId].in.some(([i]) => solid(i)), recycle = `recycle-${item}`;
+  for (let i = 0; i <= goal; i++) if (i === 0 || parts) step(recipeId, i);
+  if (model.recipes[recycle] && machinesFor(model, recycle, state.unlocked).length) for (let i = 0; i < goal; i++) step(recycle, i);
+
+  const rows = [...new Set(steps.flatMap(s => Object.keys(s.flows)))], wanted = withQuality(item, quality);
+  if (!rows.includes(wanted)) rows.push(wanted);
+  const bought = k => k !== item && !k.includes('@');
+  const columns = steps.map(s => Object.fromEntries(rows.map((k, i) => [i, s.flows[k] ?? 0])));
+  // Every normal part goes in through the first step, so the fewest crafts there is also the cheapest loop.
+  const cost = steps.map((s, i) => (i === 0 ? 1e-2 : 1e-8 / s.crafts));
+  rows.forEach((_, i) => { columns.push({ [i]: -1 }); cost.push(0); });
+  rows.forEach((k, i) => { columns.push({ [i]: 1 }); cost.push(bought(k) ? 1e-6 / Math.max(1, -(steps[0].flows[k] ?? 0)) : SHORTFALL); });
+  const x = simplex(columns, rows.map(k => (k === wanted ? 1 : 0)), cost), n = steps.length, r = rows.length;
+  const pick = (offset, keep) => Object.fromEntries(rows.map((k, i) => [k, x[offset + i]]).filter(([k, v]) => v > 1e-9 && keep(k)));
+  return { steps: steps.map((s, i) => ({ ...s, rate: x[i] })), spare: pick(n, () => true), parts: pick(n + r, bought), missing: pick(n + r, k => !bought(k)) };
+}
+
+/**
+ * state: { targets: [{item, amount, unit: 'min' | 's' | 'machines', quality}], unlocked: Set, recipes: {item: recipe | 'supply'},
+ *          setups: {step key: {machine, module, beacons, beaconModule, quality, moduleQuality}},
+ *          module, quality, moduleQuality, beaconQuality, fuel, mining, bonuses, casting,
+ *          beaconReach: buildings that share one beacon }
  * All rates in the result are per second.
  */
 export function solve(model, state) {
-  const need = {}, targets = [];
+  const need = {}, targets = [], loops = [], missing = {}, extra = {};
+  const add = (list, k, n) => { list[k] = (list[k] ?? 0) + n; };
   for (const t of state.targets) {
     if (!(t.amount > 0) || !model.items[t.item]) continue;
     let rate = t.unit === 's' ? t.amount : t.amount / 60;
+    if (t.quality && t.quality !== 'normal' && !model.items[t.item].fluid) {
+      const u = upcycle(model, t.item, t.quality, state);
+      if (!u) { add(missing, withQuality(t.item, t.quality), rate); continue; }
+      for (const s of u.steps) {
+        const same = loops.find(l => l.key === s.key);
+        if (same) same.rate += s.rate * rate; else loops.push({ ...s, rate: s.rate * rate });
+      }
+      for (const [k, n] of Object.entries(u.parts)) { add(need, k, n * rate); targets.push(k); }
+      for (const [k, n] of Object.entries(u.spare)) add(extra, k, n * rate);
+      for (const [k, n] of Object.entries(u.missing)) add(missing, k, n * rate);
+      continue;
+    }
     if (t.unit === 'machines') {
       const id = chosenRecipe(model, t.item, state);
       if (id !== SUPPLY) { const s = setup(model, id, state); rate = t.amount * s.crafts * s.flows[t.item]; }
@@ -198,13 +265,17 @@ export function solve(model, state) {
   order.forEach((item, i) => { columns.push({ [i]: 1 }); cost.push(choice[item] === SUPPLY ? (model.items[item].fluid ? 0.01 : 1) : SHORTFALL); });
   const x = order.length ? simplex(columns, order.map(i => need[i] ?? 0), cost) : [];
   const p = plans.length, k = order.length, tiny = 1e-7;
-  const steps = plans.map((s, i) => {
-    const count = x[i] / s.crafts;
-    return { ...s, rate: x[i], count, watts: count * s.electric + Math.ceil(count - 1e-6) * s.drain };
+  const steps = [...loops, ...plans.map((s, i) => ({ ...s, rate: x[i] }))].map(s => {
+    const count = s.rate / s.crafts, whole = Math.ceil(count - 1e-6);
+    // Each building needs its own set of beacons in range, and neighbours can share them.
+    const beaconCount = s.beacons && whole ? Math.max(s.beacons, Math.ceil(whole * s.beacons / Math.max(1, state.beaconReach ?? 1))) : 0;
+    const beaconWatts = beaconCount * model.beacon.power * model.qualities[s.beaconQuality].beacon_power;
+    return { ...s, count, beaconCount, beaconWatts, watts: count * s.electric + whole * s.drain + beaconWatts };
   }).filter(s => s.rate > tiny && s.count > tiny);
   const list = offset => order.map((item, i) => ({ item, rate: x[offset + i], choice: choice[item] })).filter(e => e.rate > tiny);
   // Everything an item's makers and suppliers bring in, for the belt count.
   const made = {};
   for (const s of steps) for (const [item, n] of Object.entries(s.flows)) if (n > 0) made[item] = (made[item] ?? 0) + n * s.rate;
-  return { steps, spare: list(p), supplied: list(p + k), made, choice, order, watts: steps.reduce((sum, s) => sum + s.watts, 0) };
+  const rest = o => Object.entries(o).map(([item, rate]) => ({ item, rate, choice: 'loop' })).filter(e => e.rate > tiny);
+  return { steps, spare: [...rest(extra), ...list(p)], supplied: [...rest(missing), ...list(p + k)], made, choice, order, watts: steps.reduce((sum, s) => sum + s.watts, 0) };
 }

@@ -10,7 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 UNITS = {"": 1, "k": 1e3, "M": 1e6, "G": 1e9}
 MACHINES = ("assembling-machine", "furnace", "rocket-silo", "mining-drill")
-MODULE_EFFECTS = ("speed", "productivity", "consumption")
+MODULE_EFFECTS = ("speed", "productivity", "consumption", "quality")
 TOWER_PLOTS = 48  # 7 x 7 plots around the tower, less the tower itself
 
 
@@ -110,11 +110,11 @@ def main(game):
         name = label("recipe-name", n, item_label(n) if n in items or n in raw["fluid"] else None)
         recipes[n] = {"name": name, "categories": r.get("categories", ["crafting"]), "time": r.get("energy_required", 0.5),
                       "in": [[i["name"], i["amount"]] for i in r.get("ingredients") or []], "out": out,
-                      "productivity": bool(r.get("allow_productivity")), "tech": unlock.get(n), "where": condition(r)}
+                      "productivity": bool(r.get("allow_productivity")), "quality": r.get("allow_quality", True), "tech": unlock.get(n), "where": condition(r)}
 
     def source(n, categories, time, ins, out, title, extra=None):
         recipes[n] = {"name": title, "categories": categories, "time": time, "in": ins, "out": out,
-                      "productivity": True, "tech": None, "where": {}, "raw": True, **(extra or {})}
+                      "productivity": True, "quality": True, "tech": None, "where": {}, "raw": True, **(extra or {})}
 
     for n, r in raw["resource"].items():
         m = r["minable"]
@@ -138,6 +138,12 @@ def main(game):
     source("boil-water", ["boiling"], 1, [["water", rate]], [["steam", rate * ratio, 0]], "Boil water", {"raw": False})
 
     used = {i[0] for r in recipes.values() for i in r["in"] + r["out"]}
+    for n in sorted(used):
+        r = raw["recipe"].get(n + "-recycling")
+        if r and r.get("results") and r.get("categories") == ["recycling"]:
+            recipes["recycle-" + n] = {"name": "Recycle " + item_label(n).lower(), "categories": ["recycling"], "time": r.get("energy_required", 0.5),
+                                       "in": [[n, 1]], "out": [expected(p) for p in r["results"]], "productivity": False, "quality": True,
+                                       "tech": None, "where": {}, "recycle": True}
     fuels = {n: x for n, x in items.items() if x.get("fuel_value") and n in used}
     techs = {r["tech"] for r in recipes.values() if r["tech"]}
 
@@ -158,9 +164,9 @@ def main(game):
         "techs": {n: label("technology-name", n, label("technology-name", bare(n))) + (" " + n.rsplit("-", 1)[1] if bare(n) != n else "") for n in sorted(techs)},
         "modules": {n: {"name": item_label(n), "kind": m["category"], "tier": m["tier"],
                         **{e: m["effect"].get(e, 0) for e in MODULE_EFFECTS}}
-                    for n, m in raw["module"].items() if m["category"] != "quality"},
-        "qualities": {n: {"name": label("quality-name", n), "level": q["level"]} for n, q in raw["quality"].items() if not q.get("hidden")},
-        "beacon": {"efficiency": beacon["distribution_effectivity"], "per_level": beacon["distribution_effectivity_bonus_per_quality_level"], "slots": beacon["module_slots"], "profile": [round(p, 4) for p in beacon["profile"]]},
+                    for n, m in raw["module"].items()},
+        "qualities": {n: {"name": label("quality-name", n), "level": q["level"], "beacon_power": q.get("beacon_power_usage_multiplier", 1)} for n, q in raw["quality"].items() if not q.get("hidden")},
+        "beacon": {"efficiency": beacon["distribution_effectivity"], "per_level": beacon["distribution_effectivity_bonus_per_quality_level"], "slots": beacon["module_slots"], "power": watts(beacon["energy_usage"]), "profile": [round(p, 4) for p in beacon["profile"]]},
         "belts": {n: {"name": item_label(n), "rate": round(b["speed"] * 480, 3)} for n, b in raw["transport-belt"].items()},
         "bonuses": {n: {"name": label("technology-name", n), "recipes": {e["recipe"]: e["change"] for e in t["effects"]}}
                     for n, t in raw["technology"].items()
