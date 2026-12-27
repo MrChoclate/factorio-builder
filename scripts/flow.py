@@ -600,7 +600,10 @@ class Flow:
                             if v not in seen: seen.add(v); todo.append(v)
                     x[j] &= miss
                 if x[0] | x[1]: ways[l] = x
-        if s.supply is not None:
+        if s.supply is not None:                                                  # what the caller knows holds wherever the belt lies
+            for parts in s.belt.values():
+                for q in parts:
+                    if isinstance(q, tuple) and (*q[0], 0) in s.supply: maybe[q[1], q[2]] = 0
             ways = {(a, b): [s.b(s.supply[(*s.where[a], i)]) if (*s.where[a], i) in s.supply else 0 for i in (0, 1)] for a, b in {**ways, **maybe}}
         for (a, b), x in (ways if s.supply is not None else s.supplies(ways)).items():
             s.pairs[a, b] = x
