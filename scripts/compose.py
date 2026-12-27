@@ -51,8 +51,9 @@ def route_belts(b, nets, box, iters=60):
     return None
 
 
-def route_pipes(b, net, box, weight=1.6):
-    """Join all ports of one fluid. Like bplib.route, but aims at the next port, which matters on a map-sized area."""
+def route_pipes(b, net, box, weight=1.6, when=None):
+    """Join all ports of one fluid. Like bplib.route, but aims at the next port, which matters on a map-sized area.
+    when: {tile: stage}; the ports of early stages are joined first, so that later stages only add pipes."""
     x0, y0, x1, y1 = box; keep = {}
     for n, ts in b.nets.items():
         for t, into in ts:
@@ -61,11 +62,11 @@ def route_pipes(b, net, box, weight=1.6):
             for k in range(1, 4):                                 # the way to a port stays free for its own fluid
                 q = (t[0] - k * VEC[into][0], t[1] - k * VEC[into][1])
                 if q not in b.tile and q not in b.pipes: keep.setdefault(q, set()).add(n)
-    terms = list(b.nets[net]); t0, _ = terms.pop(0)
+    terms = list(b.nets[net]); when = when or {}; terms.sort(key=lambda t: when.get(t[0], 0)); t0, _ = terms.pop(0); b.tag = when.get(t0, b.tag)
     if not b._put(net, t0, set(VEC), keep): return False
     joined = {t0}; H = .34 * weight
     while terms:
-        k = min(range(len(terms)), key=lambda i: min(abs(terms[i][0][0] - q[0]) + abs(terms[i][0][1] - q[1]) for q in joined)); goal, into = terms.pop(k)
+        k = min(range(len(terms)), key=lambda i: (when.get(terms[i][0], 0), min(abs(terms[i][0][0] - q[0]) + abs(terms[i][0][1] - q[1]) for q in joined))); goal, into = terms.pop(k); b.tag = when.get(goal, b.tag)
         h = lambda t: H * (abs(t[0] - goal[0]) + abs(t[1] - goal[1])); others = {t for t, _ in terms}
         pq, G, par, c, end = [], {}, {}, 0, None
         for t in joined:
@@ -115,7 +116,7 @@ class Block:
     h = property(lambda s: s.box[3] - s.box[1] + 1)
 
 
-def compose(site, links, label="Goal-down base", margin=14, iters=80, pipe_order=None, wells=(), log=lambda *a: None):
+def compose(site, links, label="Goal-down base", margin=14, iters=80, pipe_order=None, wells=(), box=None, log=lambda *a: None):
     """site: {key: (Block, x, y, stage)}. Returns the blueprint with every piece tagged by stage."""
     b = BP(label, ["automation-science-pack", "chemical-science-pack"], ""); b.tag = 1
     for k, (bl, x, y, st) in site.items(): b.tag = st; b.paste(bl.bp, x, y, k)
@@ -153,7 +154,7 @@ def compose(site, links, label="Goal-down base", margin=14, iters=80, pipe_order
         for (p, o, r), (g, gd) in zip(fs, goals):
             s, sd = start[p, o, c, j]; nets.append((s, sd, g, gd, max(st, site[p][3])))
     xs, ys = [t[0] for t in b.tile], [t[1] for t in b.tile]
-    box = (min(xs), min(ys), max(xs) + margin, max(ys) + margin)
+    box = box or (min(xs), min(ys), max(xs) + margin, max(ys) + margin)
     # pipes first; belts pass under them. Tiles in front of belt ends stay free.
     pn = defaultdict(list)
     for k, (bl, x, y, st) in site.items():
@@ -175,7 +176,7 @@ def compose(site, links, label="Goal-down base", margin=14, iters=80, pipe_order
             save = (len(b.ents), dict(b.tile), dict(b.pipes), list(b.segs)); b.bad = None
             for f in order:
                 b.tag = min(st for *_, st in pn[f])
-                if not route_pipes(b, f, box): b.bad = ("pipes", b.fail); break
+                if not route_pipes(b, f, box, when={t: st for t, _, st in pn[f]}): b.bad = ("pipes", b.fail); break
             if not b.bad: break
             del b.ents[save[0]:]; b.tile, b.pipes, b.segs = save[1:]
     for t in hold: del b.tile[t]

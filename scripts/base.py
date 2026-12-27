@@ -12,7 +12,7 @@ USES = {  # ingredients taken from the belts
     "pipe-to-ground": (PIPE, IRON), "chemical-plant": (STEEL, GEAR, GC, PIPE), "oil-refinery": (STEEL, GEAR, GC, PIPE, BRICK),
     "storage-tank": (STEEL, IRON), "steel-chest": (STEEL,), "iron-chest": (IRON,), "electric-mining-drill": (IRON, GEAR, GC),
     "offshore-pump": (PIPE, GEAR), "pumpjack": (STEEL, GEAR, GC, PIPE), "steam-engine": (IRON, GEAR, PIPE),
-    "gun-turret": (IRON, GEAR, COPPER), "stone-wall": (BRICK,)}
+    "gun-turret": (IRON, GEAR, COPPER), "stone-wall": (BRICK,), "steel-furnace": (STEEL, BRICK)}
 A1 = "assembling-machine-1"
 STACK = {"transport-belt": 100, "stone-wall": 100, "pipe": 100, "assembling-machine-1": 50, "assembling-machine-2": 50, "electric-mining-drill": 50,
          "lab": 10, "steam-engine": 10, "chemical-plant": 10, "oil-refinery": 10, "offshore-pump": 20, "pumpjack": 20}
@@ -30,7 +30,8 @@ def limits(count):
     return out
 
 
-def mall(limit):
+def mall(limit, more=((), ()), makers=1):
+    """makers: groups that make gears and circuits for all the others. more: extra machines and links (see line()) for the north and the south row."""
     b = BP("Mall: every building", ["assembling-machine-1", "transport-belt"],
            "Makes every building the blueprints use, into chests that stop by themselves. Put wood in the marked chest for small poles.")
     #      y of each belt; the outer pair wraps around the east end so both rows reach all eight lanes
@@ -56,15 +57,19 @@ def mall(limit):
 
     # makers of the shared parts
     asm(1, -3, GEAR); asm(5, -3, GEAR); asm(9, -3, PIPE)
-    for x in (1, 5):
-        b.ins(x - 1, -1, S); b.ins(x, -1, S); b.ins(x + 1, -1, N)
+    extra = [13 + 4 * i for i in range(2 * (makers - 1))]
+    for x in extra: asm(x, -3, GEAR)
+    for x in (1, 5, *extra):
+        y, d = (-5, N) if extra else (-1, S)                    # many gears need an iron belt of their own
+        b.ins(x - 1, y, d); b.ins(x, y, d); b.ins(x + 1, -1, N)
     b.ins(8, -1, S); b.ins(9, -1, N, "long-handed-inserter")
-    asm(1, 4, "copper-cable"); asm(5, 4, GC); asm(9, 4, "copper-cable")
-    for x in (1, 9):
-        b.ins(x, 6, S); b.ins(x + 1, 6, S)
-    b.ins(4, 2, N, "long-handed-inserter"); b.ins(5, 2, S); b.ins(6, 2, N, "long-handed-inserter")
-    for y in (3, 4):
-        b.ins(3, y, W); b.ins(7, y, E)
+    for m in range(0, 12 * makers, 12):
+        asm(m + 1, 4, "copper-cable"); asm(m + 5, 4, GC); asm(m + 9, 4, "copper-cable")
+        for x in (m + 1, m + 9):
+            b.ins(x, 6, S); b.ins(x + 1, 6, S)
+        b.ins(m + 4, 2, N, "long-handed-inserter"); b.ins(m + 5, 2, S); b.ins(m + 6, 2, N, "long-handed-inserter")
+        for y in (3, 4):
+            b.ins(m + 3, y, W); b.ins(m + 7, y, E)
 
     def line(x, y, spec):
         """spec: machines and links from west to east. '>' = inserter, chest, inserter to the east; '<' = the same to the west;
@@ -84,20 +89,20 @@ def mall(limit):
                 cell(x + 1, y, t); x += 3
         return x
 
-    x = line(12, 4, ["|<", "underground-belt", "<", "transport-belt", ">", "splitter", ">|",
+    x = line(12 * makers, 4, ["|<", "underground-belt", "<", "transport-belt", ">", "splitter", ">|",
                      "|<", "long-handed-inserter", "<", "inserter", ">", "fast-inserter", ">|"])
-    x = line(x, 4, ["electric-mining-drill", ">|", "steam-engine", ">|", "offshore-pump", ">|", "pipe-to-ground", ">|", "gun-turret", ">|", "iron-chest", ">|"])
+    x = line(x, 4, ["electric-mining-drill", ">|", "steam-engine", ">|", "offshore-pump", ">|", "pipe-to-ground", ">|", "gun-turret", ">|", "iron-chest", ">|", *more[0]])
     store(x, 3, x, 2, N, PIPE, use_filters=True, filters=[{"index": 1, "name": PIPE, "quality": "normal", "comparator": "="}])  # loose pipes
     y = 11
     x2 = line(0, y, ["assembling-machine-1", ">", "assembling-machine-2", ">|", "|<", "lab", "<", "transport-belt",
                      "stone-furnace", ">", "boiler", ">|", "stone-wall", ">|", "steel-chest", ">|", "storage-tank", ">|",
-                     "chemical-plant", ">|", "oil-refinery", ">|", "pumpjack", ">|"])
+                     "chemical-plant", ">|", "oil-refinery", ">|", "pumpjack", ">|", *more[1]])
     # poles: wood chest and small poles, cable, medium poles, sticks
     b.add("iron-chest", x2, y - 1); b.ins(x2 + 1, y - 1, W); store(x2, y + 1, x2 + 1, y + 1, E, "small-electric-pole")
     cell(x2 + 3, y, "small-electric-pole"); b.ins(x2 + 5, y, E); cell(x2 + 7, y, "copper-cable"); b.ins(x2 + 9, y, W)
     cell(x2 + 11, y, "medium-electric-pole"); b.ins(x2 + 13, y - 1, E, "long-handed-inserter"); cell(x2 + 16, y, "iron-stick")
     store(x2 + 14, y + 1, x2 + 13, y + 1, W, "medium-electric-pole")
-    end = max(x, x2 + 18)
+    end = max(x + 1, x2 + 18)
     # belts; the five inputs all start on the west edge
     b.belt((-22, -1), (-3, -1), last=S); b.belt((-4, 0), (end + 1, 0), (end + 1, 15), (0, 15)); b.belt((0, 1), (end, 1), (end, 14), (0, 14))
     b.belt((-22, 6), (-17, 6), last=S); b.belt((-22, 8), (-17, 8), last=N); b.belt((-17, 7), (end - 2, 7))
@@ -106,7 +111,8 @@ def mall(limit):
     b.belt((-20, 11), (-20, 12), (-17, 12), last=S); b.belt((-22, 14), (-17, 14), last=N); b.belt((-17, 13), (-5, 13))
     for fx in (-12, -9, -6):
         b.add("stone-furnace", fx, 10); b.ins(fx, 12, S); b.ins(fx, 9, S)
-    b.ends = {"iron": (-23, -1), "copper": (-23, 6), "steel": (-23, 8), "stone": (-23, 10), "coal": (-23, 14)}
+    b.ends = {"iron": (-23, -1), "copper": (-23, 6), "steel": (-23, 8), "stone": (-23, 10), "coal": (-23, 14), **({"gear iron": (-23, -6)} if extra else {})}
+    if extra: b.belt((-22, -6), (end + 3, -6), (end + 3, 5), (end + 2, 5), last=W)      # what the gears leave refills the iron lane for the south row
     b.end = end + 1
     b.power("small-electric-pole"); b.powered = True
     return b

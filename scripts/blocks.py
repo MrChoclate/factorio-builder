@@ -109,7 +109,7 @@ def labs(cols=5, head=True):
     b = BP("Labs", ["lab"]); X = 3 * cols
     b.belt((0, 0), (X - 1, 0)); b.belt((-5 if head else 0, 1), (X - 1, 1)); inner = ["automation-science-pack", "logistic-science-pack", "military-science-pack", "chemical-science-pack"]
     flt = lambda l: dict(use_filters=True, filters=[{"index": i + 1, "name": n, "quality": "normal", "comparator": "="} for i, n in enumerate(l)])
-    outer = ["production-science-pack", "utility-science-pack"]
+    outer = ["production-science-pack", "utility-science-pack", "space-science-pack"]
     for x in range(1, X, 3):
         b.ins(x - 1, -1, S); b.ins(x, -1, S, LONG); b.ins(x - 1, 2, N); b.ins(x, 2, N, LONG)
         for k in range(3):
@@ -125,7 +125,8 @@ def labs(cols=5, head=True):
     R = 2.0 * 6 * cols * 60 / 30 / 2
     ins = {"red+green": ((-1, 0), E, 120), "chemical-science-pack": ((-4, 0), S, 60), "military-science-pack": ((-4, 2), N, 60),
            "production-science-pack": ((-11, 14), S, 60), "utility-science-pack": ((-11, 16), N, 60)} if head else {}
-    return Block("labs", b, ins)
+    r = Block("labs", b, ins); r.late = {j: 4 if j in outer else 2 for j in ins if j != "red+green"}      # stage in which an input starts
+    return r
 
 
 def shut(b):
@@ -164,10 +165,68 @@ def oil_plastic(advanced=True, n=3, light=3):
     return Block("plastic", b, {"coal": ((-4, 0), E, 175)}, {"plastic": ((-4, 1), W, {"plastic-bar": 351})}, {"crude": [((23, yr + 3), W)], "water": [((23, yr + 5), W)]})
 
 
-def mall(limit=None):
-    b = base.mall(limit or base.limits({})); e = b.ends; b.link("small-electric-pole") if 0 else None
-    r = {"iron": ("iron-plate", 150), "copper": ("copper-plate", 60), "steel": ("steel-plate", 30), "stone": ("stone", 100), "coal": ("coal", 5)}
-    return Block("mall", b, {j: (e[k], E, q) for k, (j, q) in r.items()})
+def fuel_site():
+    """The published rocket fuel site; coal and iron enter on one belt, one lane each."""
+    b = build.fuel(); b.power("medium-electric-pole"); b.belt((-9, 0), (-4, 0))
+    return Block("fuel", b, {"coal": ((-8, -1), S, 60), "iron-plate": ((-8, 1), N, 2)}, {"plastic": ((-4, 1), W, {"plastic-bar": 100}), "fuel": ((36, 0), E, {"rocket-fuel": 12})},
+                 {"lubricant": [((38, 7), W)], "acid": [((38, 9), W)], "crude": [((38, 23), W)], "water": [((38, 25), W)]})
+
+
+def silo():
+    """The rocket silo between two belts: structures and processing units to the west, rocket fuel to the east."""
+    b = BP("Silo", ["rocket-silo"]); b.add("rocket-silo", 0, 0); b.belt((-6, 3), (-6, -3)); b.belt((6, -3), (6, 3))
+    for x, y, d in ((-5, 0, W), (-5, 1, W), (5, 0, E)): b.ins(x, y, d, FAST)
+    b.add("medium-electric-pole", -5, 2); b.add("medium-electric-pole", 5, 1)
+    return Block("silo", b, {"silo parts": ((-6, 4), N, 20), "rocket-fuel": ((6, -4), S, 12)})
+
+
+def pad(cols=10):
+    """Landing pad east of the labs; white science goes along both sides of them, on the outermost belts."""
+    b = BP("Landing pad", ["cargo-landing-pad"]); X = 3 * cols; px, py = X + 4, -3
+    b.add("cargo-landing-pad", px, py, request_filters={"sections": [{"index": 1, "filters": [{"index": 1, "name": "space-science-pack", "quality": "normal", "comparator": "=", "count": 1000}]}]})
+    b.ins(px + 3, py - 1, S, FAST); b.belt((px + 3, py - 2), (px + 3, -15), (0, -15)); b.ins(px + 3, py + 8, N, FAST); b.belt((px + 3, py + 9), (px + 3, 16), (0, 16))
+    for y in (py - 1, py + 8): b.add("small-electric-pole", px + 4, y)
+    for x in range(1, X, 3): b.ins(x - 1, -13, N, LONG); b.ins(x - 1, 14, S, LONG)
+    return Block("pad", b)
+
+
+def ammo():
+    return Block("ammo", _powered(build.ammo_starter()), {"iron-plate": ((-1, 0), E, 220)}, {"out": ((10, 6), E, {"firearm-magazine": 55})})
+
+
+def _powered(b): b.power("small-electric-pole"); return b
+
+
+def ring_entry():
+    """Where yellow and red ammo join and enter the defence ring."""
+    b = BP("Ring entry", ["firearm-magazine"]); b.splitter(0, 0, S); b.belt((0, 1), (0, 2), last=S)
+    r = Block("ring entry", b, {"firearm-magazine": ((0, -1), S, 55), "piercing-rounds-magazine": ((1, -1), S, 15)}); r.late = {"piercing-rounds-magazine": 2}
+    return r
+
+
+def battery(n=2):
+    b = BP("Batteries", ["battery"]); b.belt((-5, 0), (3 * n - 1, 0)); b.belt((0, 1), (3 * n - 1, 1))
+    for i in range(n):
+        x = 1 + 3 * i; b.machine(CH, x, 4, "battery", S, {0: "acid"}); b.ins(x - 1, 2, N, LONG); b.ins(x, 2, S)
+    b.port((-1, 7), W, "acid"); shut(b); assert b.route(["acid"]), b.fail
+    b.power("medium-electric-pole")
+    return Block("battery", b, {"iron-plate": ((-4, -1), S, 22), "copper-plate": ((-4, 1), N, 22)}, {"out": ((3 * n, 1), E, {"battery": 11 * n})}, {"acid": [((-2, 7), E)]})
+
+
+MORE = (("|<", "underground-belt", "<", "transport-belt", ">|", "pipe-to-ground", ">|", "electric-mining-drill", ">|", "steel-furnace", ">|"), ("stone-furnace", ">|", "transport-belt", ">|", "assembling-machine-1", ">|"))      # extra machines of the mall
+
+
+def mall(limit=None, more=MORE, makers=3):
+    b = base.mall(limit or base.limits({}), more, makers); e = b.ends
+    r = {"iron": ("iron-plate", 200), "gear iron": ("iron-plate#gears", 300), "copper": ("copper-plate", 60), "steel": ("steel-plate", 30), "stone": ("stone", 100), "coal": ("coal", 5)}
+    return Block("mall", b, {j: (e[k], E, q) for k, (j, q) in r.items() if k in e})
+
+
+def plain_chests(b):
+    """Red chests need advanced circuits, which the mall does not have. Steel chests hold as much."""
+    for e in b.ents:
+        if e["name"] == "passive-provider-chest": e["name"] = "steel-chest"
+    return b
 
 
 def library(log=print, fresh=False):
@@ -182,8 +241,12 @@ def library(log=print, fresh=False):
     lib["red-green"] = real("red-green", rg, P.groups("start")[2], {"red+green": 120}); lib["blue"] = real("blue", bl, P.groups("blue")[2], {"chemical-science-pack": 60})
     m = lib["modules"]; m.ins = {j: (t, d, r * 20 / 22) for j, (t, d, r) in m.ins.items()}      # built for 22 because its lanes are uneven, used for 20
     lib["oil"], lib["plastic"], lib["mall"] = oil_main(), oil_plastic(), mall()
+    r = build.robot_factory(); lib["robots"] = real("robots", r, P.groups("robots")[2], {}); plain_chests(r.b)
+    lib["robots"].outs["out0"][2]["military-science-pack"] = 60; lib["robots"].outs["out1"][2]["piercing-rounds-magazine"] = 15
+    r = build.rocket_parts(); lib["rocket parts"] = real("rocket parts", r, P.groups("rocket")[2], {"silo parts": 20}); plain_chests(r.b)
+    lib["fuel"], lib["silo"], lib["pad"], lib["ammo"], lib["ring entry"], lib["battery"] = fuel_site(), silo(), pad(), ammo(), ring_entry(), battery()
     lib["labs"], lib["labs+"] = labs(), labs(head=False)
-    for j in ("coal", "stone"): lib["raw:" + j] = raw(j)
+    for j in ("coal", "stone", "iron-ore"): lib["raw:" + j] = raw(j)
     pickle.dump(lib, open(f, "wb"))
     return lib
 

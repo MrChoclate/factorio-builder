@@ -6,13 +6,18 @@ from collections import defaultdict
 from blocks import *
 from compose import *
 from layout import *
-import layout
+import base, layout, nauvis
 
 MADE = {"iron-plate": 1, "copper-plate": 1, "stone-brick": .5}     # smelted next to the west edge: plates per ore
 # key: (library block, stage). Everything the target needs apart from smelters, which plan() sizes to fit.
-BLOCKS = {"mall": ("mall", 1), "rg": ("red-green", 1), "labs": ("labs", 1), "blue": ("blue", 2), "mil": ("military", 2), "oil1": ("oil", 2), "oil2": ("oil", 3), "pl1": ("plastic", 3), "pl2": ("plastic", 3),
-          "lds1": ("lds", 3), "lds2": ("lds", 3), "pu1": ("processing", 3), "pu2": ("processing", 3), "frames": ("frames", 3), "yellow": ("yellow", 3), "modules": ("modules", 3), "furnaces": ("furnaces", 3),
-          "rails1": ("rails", 3), "rails2": ("rails", 3), "purple1": ("purple", 3), "purple2": ("purple", 3)}
+BLOCKS = {"mall": ("mall", 1), "rg": ("red-green", 1), "labs": ("labs", 1), "ammo": ("ammo", 1), "ring": ("ring entry", 1),
+          "blue": ("blue", 2), "robots": ("robots", 2), "oil1": ("oil", 2),
+          "rocket": ("rocket parts", 3), "fuel": ("fuel", 3), "silo": ("silo", 3),
+          "oil2": ("oil", 4), "pl1": ("plastic", 4), "pl2": ("plastic", 4), "battery": ("battery", 4),
+          "lds1": ("lds", 4), "lds2": ("lds", 4), "pu1": ("processing", 4), "pu2": ("processing", 4), "frames": ("frames", 4), "yellow": ("yellow", 4), "modules": ("modules", 4), "furnaces": ("furnaces", 4),
+          "rails1": ("rails", 4), "rails2": ("rails", 4), "purple1": ("purple", 4), "purple2": ("purple", 4)}
+STAGES = {1: "red and green science", 2: "blue and military science, robots", 3: "rocket silo", 4: "purple and yellow science"}
+RING = 9            # tag of the defence ring, a blueprint of its own
 
 
 def pack(want, bins, new=None, tries=3000, seed=0, full=900):
@@ -35,15 +40,12 @@ def pack(want, bins, new=None, tries=3000, seed=0, full=900):
     return best[1]
 
 
-def plan(lib, blocks=BLOCKS, late=4, start=None):
+def plan(lib, blocks=BLOCKS, late=99, start=None):
     """Goal down: from the science blocks to plastic, steel, plates and ore. Returns (blocks with stage, links, smelters).
     late: from this stage on, plates and steel use steel furnaces, so half as many."""
     furnace = lambda item, st: "steel-furnace" if st >= late and item != "stone-brick" else "stone-furnace"      # one inserter is too slow for bricks in a steel furnace
     B = {k: (lib[n], st) for k, (n, st) in blocks.items()}; links, wall = [], []
-    def wants(item): return [(max(st, 3 if b.name == "labs" and j in ("production-science-pack", "utility-science-pack") else 2 if b.name == "labs" and j != "red+green" else st), r, (k, j)) for k, (b, st) in B.items() for j, (t, d, r) in b.ins.items() if j.split("#")[0] == item]
-    def serve(item, bins, new=None):
-        got = pack(wants(item), bins, new)
-        return got
+    def wants(item): return [(max(st, getattr(b, "late", {}).get(j, 0)), r, (k, j)) for k, (b, st) in B.items() for j, (t, d, r) in b.ins.items() if j.split("#")[0] == item]
     # everything that library blocks make themselves
     outs = defaultdict(list)
     for k, (b, st) in B.items():
@@ -55,7 +57,14 @@ def plan(lib, blocks=BLOCKS, late=4, start=None):
             key = f"hub {j}"; B[key] = (hub(j, len(bins), [b[1] for b in bins]), min(b[0] for b in bins))
             links += [(j, *b[2], key, b[1], f"{j}#{i}") for i, b in enumerate(sorted(bins, key=lambda b: b[0]))]; bins = [[min(b[0] for b in bins), have, (key, "out")]]
             w = [x for x in wants(j) if x[2][0] != key]
-        else: w = wants(j)
+        else:
+            w = wants(j)
+            try: pack(w, bins)
+            except ValueError:                                 # one user needs more than any single maker has: join makers for it
+                u = max(w, key=lambda u: u[1]); bigs = sorted((b for b in bins if b[0] <= u[0]), key=lambda b: -b[0])
+                n = next(n for n in range(2, len(bigs) + 1) if sum(b[1] for b in bigs[:n]) >= u[1]); key = f"hub {j}"; got = bigs[:n]
+                B[key] = (hub(j, n, [b[1] for b in got]), u[0]); links += [(j, *b[2], key, b[1], f"{j}#{i}") for i, b in enumerate(got)]
+                w = [x for x in w if x is not u]; bins = [b for b in bins if b not in got]; links.append((j, key, "out", u[2][0], u[1], u[2][1]))
         for st, cap, name, us in pack(w, bins): links += [(j, *name, k, r, jj) for _, r, (k, jj) in us]
     # steel: one stack of columns; two of them are joined for a group of users that needs more than one column makes
     size = lambda rate, st=0: 6 * math.ceil(1.05 * rate / (90 if st >= late else 45) - .01); steel = []
@@ -80,35 +89,67 @@ def plan(lib, blocks=BLOCKS, late=4, start=None):
     return B, links, wall, steel
 
 
-def build_base(lib, seed=0, steps=3000, cols=3, gap=7, corr=18, log=print, blocks=BLOCKS, late=4, start=None):
+def build_base(lib, seed=0, steps=3000, cols=3, gap=7, corr=18, log=print, blocks=BLOCKS, late=99, start=None):
     t = time.time(); B, links, wall, steel = plan(lib, blocks, late); wall.sort(key=lambda w: w[2])
     one = lambda k: Item([(k, B[k][0], 0, 0, B[k][1])])
     S = stack(steel); head = S.parts[-1]; B[head[0]] = (head[1], head[4])
-    done = {w[0] for w in wall} | {s[0] for s in steel} | {"labs", head[0]}
-    items = [S] + [one(k) for k in B if k not in done] + [Item([("labs", lib["labs"], 0, 0, 1), ("labs+", lib["labs+"], 15, 0, 1)])]
+    done = {w[0] for w in wall} | {s[0] for s in steel} | {"labs", "ring", head[0]}
+    items = [S] + [one(k) for k in B if k not in done] + [Item([("labs", lib["labs"], 0, 0, 1), ("labs+", lib["labs+"], 15, 0, 1), ("pad", lib["pad"], 0, 0, 3)])]
     raws = []
-    for j in ("coal", "stone"):
+    for j in ("coal", "stone", "iron-ore"):
         w = [(st, r, (k, i)) for k, (b, st) in B.items() for i, (_, _, r) in b.ins.items() if i == j]
         for i, (st, _, _, us) in enumerate(pack(w, [], lambda r: 1 if r <= 900 else 1e6)):
             raws.append((f"raw {j}{i}", lib["raw:" + j], st)); links += [(j, f"raw {j}{i}", "out", c, r, jj) for _, r, (c, jj) in us]
     def raw(site):
         s = dict(site); y = min(y + b.box[1] for b, x, y, _ in site.values()) - 22; x0 = max(x + b.box[2] for k, (b, x, _, _) in site.items() if k.startswith("iron-plate")) + 6
         for i, (k, b, st) in enumerate(raws): s[k] = (b, x0 + 5 * i, y, st)
+        s["ring"] = (lib["ring entry"], (min(x for _, x, _, _ in site.values()) + max(x for _, x, _, _ in site.values())) // 2, max(y + b.box[3] for b, x, y, _ in site.values()) + 12, 1)
         return s
     log(f"{len(wall)} plate columns with {sum(round(48 * w[1].bp_size) for w in wall)} furnaces, {len(steel)} of steel with {sum(round(48 * w[1].bp_size) for w in steel)}")
     fixed = [stack(wall[0::2], True), stack(wall[1::2], True)]
     c, columns, gaps, corrs = place(fixed, items, cols, seed, steps, gap, corr, raw, links, start); site = raw(put(columns, gaps, corrs))
     log(f"placed, cost {c:.0f}, {time.time() - t:.1f} s:", [[i.parts[0][0] for i in col] for col in columns])
-    top = min(y + b.box[1] for b, x, y, _ in site.values()); ox = site["oil1"][1] + 34
-    b = compose(site, links, wells=[("crude", (ox, top), N), ("water", (ox + 3, top), N)], log=log)
+    ends = lambda n: [(x if n % 2 == 0 else y) + b.box[n] for b, x, y, _ in site.values()]
+    rx, ry = site["ring"][1:3]; ring = (min(ends(0)) - 3, min(ends(1)) - 3, max(ends(2)) + 12, ry + 3)       # the ammo belt around everything
+    ox = site["fuel"][1] + 45; ox += 6 * (abs(ox - rx) < 6); south = ring[3] - 2
+    b = compose(site, links, wells=[("crude", (ox, south), 8), ("water", (ox + 3, south), 8)], box=(ring[0] + 3, ring[1] + 3, ring[2] - 3, south), log=log)
+    b.ring, b.entry, b.wells = ring, rx, {"crude-oil": (ox, south + 1), "water": (ox + 3, south + 1)}
     b.site, b.links, b.cost, b.columns = site, links, c, [[i.parts[0][0] for i in col] for col in columns]; log(f"composed {time.time() - t:.1f} s, {len(b.ents)} pieces, box {getattr(b, 'box', None)}", "FAILED " + str(b.bad)[:300] if b.bad else "all connected")
     return b
 
 
-def finish(b, n=3):
-    """Power, then one blueprint per stage; each contains the stages before it."""
-    power(b, n)
-    return [b.stage(k, f"Goal-down base {k}") for k in range(1, n + 1)]
+def inputs(b):
+    """{item: [tiles where its belts start]}."""
+    out = defaultdict(list)
+    for (x, y, lane), j in supplied(b).items():
+        if not lane: out[j].append((x, y))
+    return out
+
+
+def missing(b):
+    """Buildings that the base or its surroundings need and that neither the mall nor another block of the base makes."""
+    made = {e["recipe"] for e in b.ents if e.get("recipe")}
+    return sorted(({e["name"] for e in b.ents} | set(base.OUTSIDE)) - made)
+
+
+def finish(b, n=4):
+    """Power, the mall's stock, then one blueprint per stage; each contains the stages before it. The ring is the last blueprint."""
+    from collections import Counter
+    power(b, n); x0, y0, x1, y1 = b.ring; rx = b.entry
+    b.outer, b.outer_pipes = nauvis.ring(b, b.ring, RING, ((rx, y1), (x0, y1), (x0, y0), (x1, y0), (x1, y1), (rx + 2, y1)), "nswe", inputs(b), b.wells)
+    b.link("small-electric-pole", only=lambda e: e["_s"] in (1, RING)); b.tag = None
+    assert not missing(b), ("the mall does not make", missing(b))
+    pad = b.site["pad"]; b.origin = tuple(v - 20 - (v - 20 - p) % 2 for v, p in ((x0, pad[1] + 34), (y0, pad[2] - 3)))      # the game only places the landing pad on even tiles of its grid
+    out = []
+    for k in (*range(1, n + 1), RING):
+        s = b.stage(k, f"Goal-down base {k}: {STAGES[k]}" if k != RING else "Goal-down base: defence ring", only=k == RING); s.grid, s.origin, s.absolute = (32, 32), b.origin, True
+        # chests of the mall hold what this stage and the next one add, plus what is needed around the base
+        limit = base.limits(Counter(e["name"] for e in b.ents if e["_s"] in (k, k + 1) or e["_s"] == RING and k == 1))
+        for e in s.ents:
+            c = e.get("control_behavior", {}).get("circuit_condition", {}); i = c.get("first_signal", {}).get("name")
+            if k != RING and i in limit and c.get("comparator") == "<" and c["constant"] != 50: e["control_behavior"] = {"circuit_enabled": True, "circuit_condition": {**c, "constant": limit[i]}}
+        out.append(s)
+    return out
 
 
 def supplied(b):
@@ -125,15 +166,15 @@ def supplied(b):
 def rate_base(g, b, stages, rate=60, policies=None):
     """The real score of the finished blueprints, as score.py gives it."""
     import score as S, flow
-    sup = supplied(b); S.trace = lambda g, e, w=None: flow.trace(g, e, w, sup)
-    try: loaded = [S.load(g, s.obj()["blueprint"]) for s in stages]
+    ox, oy = getattr(b, "origin", (0, 0)); sup = {(x - ox, y - oy, l): j for (x, y, l), j in supplied(b).items()}; S.trace = lambda g, e, w=None: flow.trace(g, e, w, sup)
+    try: loaded = [S.load(g, s.obj()["blueprint"]) for s in stages if "ring" not in s.label]
     finally: S.trace = flow.trace
     return S.score(g, loaded, rate, True, False, policies=policies or S.POLICIES), loaded
 
 
 if __name__ == "__main__":
     a = sys.argv; opt = lambda n, d: type(d)(a[a.index(n) + 1]) if n in a else d
-    b = build_base(library(), opt("--seed", 0), opt("--steps", 3000), opt("--cols", 3), opt("--gap", 7), opt("--corr", 18), late=opt("--late", 4))
+    b = build_base(library(), opt("--seed", 0), opt("--steps", 3000), opt("--cols", 3), opt("--gap", 7), opt("--corr", 18), late=opt("--late", 99))
     out = opt("--out", "")
     if out: os.makedirs(out, exist_ok=True); pickle.dump(b, open(os.path.join(out, "base.pkl"), "wb"))
     if not b.bad:
