@@ -181,8 +181,8 @@ def build_base(lib, seed=0, steps=3000, cols=3, gap=7, corr=18, log=print, block
     ox = site["fuel"][1] + 45; ox += 6 * (abs(ox - rx) < 6); low = ring[3] - 2
     while any(abs(ox + 1 - site[k][1]) < 5 for k, *_ in raws): ox += 6     # the raw belts come in here too
     ys = [v for b, x, y, _ in site.values() for v in (y + b.box[1], y + b.box[3])]; down = layout.south(ys, [y + t[1] for b, x, y, _ in site.values() for f in ("crude", "water") for t, _ in b.pipes.get(f, [])])
-    wy, out, d = (low, 1, 8) if down else (ring[1] + 2, -1, 0)
-    b = compose(site, links, wells=[("crude", (ox, wy), d), ("water", (ox + 3, wy), d)], box=(ring[0] + 3, ring[1] + 2, ring[2] - 3, low), log=log)
+    wy, out, d = (low, 1, 8) if down else (ring[1] + 3, -1, 0)
+    b = compose(site, links, wells=[("crude", (ox, wy), d), ("water", (ox + 3, wy), d)], box=(ring[0] + 3, ring[1] + 3, ring[2] - 3, low), log=log)
     b.ring, b.entry, b.wells = ring, rx, {"crude-oil": (ox, wy + out), "water": (ox + 3, wy + out)}
     b.site, b.links, b.cost, b.columns = site, links, c, [[i.parts[0][0] for i in col] for col in columns]; log(f"composed {time.time() - t:.1f} s, {len(b.ents)} pieces, box {getattr(b, 'box', None)}", "FAILED " + str(b.bad)[:300] if b.bad else "all connected")
     return b
