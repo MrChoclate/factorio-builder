@@ -1,0 +1,788 @@
+#!/usr/bin/env python3
+"""Fast approximate benchmark: how long does it take to build this base from nothing? Lower is better.
+
+Score = simulated time until the rocket silo is researched AND the base can make the target rate of every Nauvis
+science at once. You start with one assembling machine 1 and one stone furnace.
+
+  python3 scripts/score.py blueprints/base-1.txt blueprints/base-2.txt ...   stages, in building order
+     --rate 60       science packs per minute, of each kind
+     --no-placing    building is instant: no walking, no placing by hand or by robots
+     --fill          add an ideal block for whatever the target still lacks, so an unfinished base gets a number
+     --json          machine-readable result
+     --set K=V       change any number in PARAMS
+     --check         compare the model with the rates measured in the game
+     --extract FILE  rebuild score-data.json from a data.raw dump
+
+A stage may repeat the previous one with additions (paste over) or be a separate block. For an optimiser, call
+load() once per blueprint and score() as often as needed.
+
+What it leaves out: belt wiring and belt capacity are not checked (test_ingame.py does that), machines of one recipe
+share their work wherever they stand, furnaces and miners always work on the ore that is needed, power is sized for
+every machine at full load, biters and wood gathering do not exist, modules are ignored. Differences of a few percent
+between two bases are noise: compare them with the same settings.
+
+How it works: every kind of machine is a queue with a capacity. An order (some machines with their share of belts,
+inserters, poles, miners and power) is expanded into work for every recipe; it is ready when the slowest queue is.
+Machines that are ready add capacity. The next order is always for the machine whose remaining work would take longest.
+"""
+import base64, heapq, json, math, os, sys, time, zlib
+from collections import Counter, defaultdict
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SCIENCES = ["automation-science-pack", "logistic-science-pack", "military-science-pack", "chemical-science-pack",
+            "production-science-pack", "utility-science-pack"]
+PARAMS = dict(
+    # guesses about the player
+    place_click=0.35,      # seconds to place one machine by hand
+    place_drag=0.10,       # seconds per piece for things placed in rows: belts, pipes, poles, inserters, walls
+    pickup=0.5,            # seconds to take one kind of item out of the mall
+    detour=1.3,            # walked distance / straight distance
+    robots=50,             # construction robots ordered as soon as the base can make them (0: never)
+    roboports=4,
+    robot_handling=1.0,    # seconds per piece on top of the flight
+    # guesses about the site
+    hand_mining=0.5,       # ore per second without any miner, to get started
+    lookback=120.0,        # seconds of production that belts and chests can hold ahead of an order
+    packs_ahead=300.0,     # seconds of science packs that may wait in front of the labs
+    crude_per_pumpjack=10.0,  # per second, a 100 % field
+    # game values
+    walk_speed=9.0, reach=10.0, robot_speed=3.6, starter_power=75.0)
+BOILER_KW, BOILER_COAL, FURNACE_COAL = 1800.0, 0.45, 0.0225      # two engines per boiler; coal is 4 MJ
+DRILL, BURNER = 0.5, 0.25
+SOLID = {"iron-ore", "copper-ore", "coal", "stone"}
+FREE = {"water", "wood", "crude-oil", "steam"}
+OIL = ("heavy-oil", "light-oil", "petroleum-gas")
+CLICKED = {"furnace", "assembling-machine", "lab", "rocket-silo", "mining-drill", "boiler", "generator", "roboport", "storage-tank", "offshore-pump"}
+INSERTER = {"burner-inserter": 1, "inserter": 1, "long-handed-inserter": 2, "fast-inserter": 1, "bulk-inserter": 1}
+
+OLD = {"stack-inserter": "bulk-inserter", "filter-inserter": "fast-inserter", "stack-filter-inserter": "bulk-inserter", "logistic-chest-passive-provider": "passive-provider-chest"}
+
+
+# ---------------------------------------------------------------- game data
+
+def extract(path):
+    raw = json.load(open(path))
+    recipes, techs, machines, items = {}, {}, {}, {}
+    for n, r in raw["recipe"].items():
+        if n.endswith("-recycling") or n.endswith("-barrel") or not r.get("results"): continue
+        ing = r.get("ingredients") or []
+        if not isinstance(ing, list) or any("amount" not in x for x in r["results"]): continue
+        recipes[n] = dict(t=r.get("energy_required", .5), cat=r.get("categories") or [r.get("category", "crafting")],
+                          on=r.get("enabled", True) is not False, i={x["name"]: x["amount"] for x in ing},
+                          o={x["name"]: x["amount"] * x.get("probability", 1) for x in r["results"]})
+    for n, t in raw["technology"].items():
+        u = t.get("unit") or {}
+        if u and "count" not in u: continue
+        techs[n] = dict(pre=t.get("prerequisites") or [], count=u.get("count", 0), time=u.get("time", 0),
+                        packs={a: b for a, b in u.get("ingredients") or []}, trig=t.get("research_trigger"),
+                        recipes=[e["recipe"] for e in t.get("effects") or [] if e["type"] == "unlock-recipe"])
+    for k in ("furnace", "assembling-machine", "lab", "rocket-silo"):
+        for n, m in raw[k].items():
+            w = float(m["energy_usage"].replace("kW", "")) if m["energy_usage"].endswith("kW") else 0
+            size = math.ceil(m["collision_box"][1][0] * 2)
+            machines[n] = dict(kind=k, speed=m.get("crafting_speed") or m.get("researching_speed"), size=size,
+                               kw=w if m["energy_source"]["type"] == "electric" else 0, cat=m.get("crafting_categories") or [])
+    for k in raw:
+        for n, m in raw[k].items():
+            if isinstance(m, dict) and "collision_box" in m and n in raw["item"]: items[n] = k
+    out = dict(recipes=recipes, techs=techs, machines=machines, entities=items)
+    json.dump(out, open(os.path.join(HERE, "score-data.json"), "w"), separators=(",", ":"))
+
+
+class Game:
+    def __init__(s):
+        d = json.load(open(os.path.join(HERE, "score-data.json")))
+        s.R, s.T, s.M, s.E = d["recipes"], d["techs"], d["machines"], d["entities"]
+        s.ins = json.load(open(os.path.join(HERE, "inserters.json")))
+        s.by_recipe = defaultdict(list)
+        for t, v in s.T.items():
+            for r in v["recipes"]: s.by_recipe[r].append(t)
+        s._flat, s._clos, s._unl, s._grp = {}, {}, {}, {}
+
+    def recipe(s, item):
+        return "solid-fuel-from-light-oil" if item == "solid-fuel" else item
+
+    def flat(s, item):
+        """Work to make one item: {recipe: crafts}, ores and oil products included as pseudo recipes."""
+        if item in s._flat: return s._flat[item]
+        out = defaultdict(float)
+        if item in SOLID or item in OIL: out[item] = 1.0
+        elif item not in FREE:
+            r = s.R.get(s.recipe(item))
+            if r is None: raise ValueError(f"no recipe for {item}")
+            n = 1 / r["o"][item]; out[s.recipe(item)] = n
+            for j, a in r["i"].items():
+                for k, v in s.flat(j).items(): out[k] += v * a * n
+        s._flat[item] = dict(out); return s._flat[item]
+
+    def vector(s, items):
+        out = defaultdict(float)
+        for i, n in items.items():
+            if n > 0:
+                for k, v in s.flat(i).items(): out[k] += v * n
+        return out
+
+    def closure(s, tech):
+        if tech not in s._clos:
+            seen = []
+            for p in s.T[tech]["pre"]: seen += [x for x in s.closure(p) if x not in seen]
+            s._clos[tech] = seen + [tech]
+        return s._clos[tech]
+
+    def unlocker(s, recipe):
+        """Cheapest technology that unlocks a recipe, or None if it is known from the start."""
+        if recipe not in s._unl:
+            t = [x for x in s.by_recipe[recipe]] if recipe in s.R and not s.R[recipe]["on"] else []
+            s._unl[recipe] = min(t, key=lambda x: len(s.closure(x))) if t else None
+        return s._unl[recipe]
+
+
+def group_of(g, recipe):
+    k = g._grp.get(recipe)
+    if k is None: k = g._grp[recipe] = _group_of(g, recipe)
+    return k
+
+
+def _group_of(g, recipe):
+    r = g.R[recipe]
+    if "smelting" in r["cat"]: return "smelt"
+    if "oil-processing" in r["cat"]: return "refinery"
+    if recipe.startswith("solid-fuel"): return "solid-fuel-from-light-oil"
+    return recipe
+
+
+# ---------------------------------------------------------------- blueprints
+
+def decode(text):
+    b = json.loads(zlib.decompress(base64.b64decode(text.strip()[1:])))
+    def walk(o):
+        if "blueprint" in o: return [o["blueprint"]]
+        return [x for c in o.get("blueprint_book", {}).get("blueprints", []) for x in walk(c)]
+    return walk(b)
+
+
+def load(g, blueprint, label=None):
+    """One blueprint -> what the simulator needs to know about it. This is the slow part; keep the result."""
+    ents = blueprint.get("entities", [])
+    if blueprint.get("version", 1 << 49) >> 48 < 2:             # Factorio 1.1: 8 directions, other inserter names
+        ents = [dict(e, direction=e.get("direction", 0) * 2, name=OLD.get(e["name"], e["name"])) for e in ents]
+    tile, mach, others = {}, [], Counter()
+    for e in ents:
+        n, x, y = e["name"], e["position"]["x"], e["position"]["y"]
+        m = g.M.get(n)
+        if not m:
+            others[n] += 1; continue
+        i = len(mach); s = m["size"]
+        grp = "smelt" if m["kind"] == "furnace" else "lab" if m["kind"] == "lab" else "silo" if m["kind"] == "rocket-silo" \
+            else group_of(g, e["recipe"]) if e.get("recipe") in g.R else None
+        mach.append([n, e.get("recipe"), grp, x, y, 0.0, 0.0])
+        x0, y0 = math.floor(x - s / 2 + .01), math.floor(y - s / 2 + .01)
+        for a in range(s):
+            for b in range(s): tile[x0 + a, y0 + b] = i
+    # what the inserters around each machine can carry
+    for e in ents:
+        r = INSERTER.get(e["name"])
+        if not r: continue
+        x, y, d = math.floor(e["position"]["x"]), math.floor(e["position"]["y"]), e.get("direction", 0) // 4 % 4
+        dx, dy = ((0, -1), (1, 0), (0, 1), (-1, 0))[d]
+        a, b = tile.get((x + dx * r, y + dy * r)), tile.get((x - dx * r, y - dy * r))
+        v = g.ins.get(e["name"], g.ins["fast-inserter"])
+        if a is not None: mach[a][5] += v["chest-belt" if b is None else "chest-chest"]
+        if b is not None: mach[b][6] += v["belt-chest" if a is None else "chest-chest"]
+    groups = {}
+    for n, rec, grp, x, y, out, inn in mach:
+        if grp is None: continue
+        m = g.M[n]; f = 1.0
+        if grp not in ("smelt", "lab", "silo", "refinery") and rec:
+            r = g.R[rec]; per_min = 60 / r["t"] * m["speed"]
+            o = per_min * sum(a for i, a in r["o"].items() if i not in OIL and i not in ("lubricant", "sulfuric-acid"))
+            q = per_min * sum(a for i, a in r["i"].items() if i not in OIL and i not in FREE and i not in ("lubricant", "sulfuric-acid"))
+            f = min(1.0, out / o if o else 1.0, inn / q if q else 1.0)
+        c = groups.setdefault((n, grp), [0, 0.0, []])
+        c[0] += 1; c[1] += m["speed"] * f; c[2].append((x, y))
+    mall = [(x, y) for n, rec, grp, x, y, *_ in mach if rec in g.E and g.E[rec] != "roboport"]
+    return dict(label=label or blueprint.get("label", "?"), groups=groups, others=others,
+                basic="basic-oil-processing" in {m[1] for m in mach}, advanced="advanced-oil-processing" in {m[1] for m in mach},
+                no_recipe=sum(1 for m in mach if m[2] is None), modules=sum(1 for e in ents if e.get("items")),
+                mall=(sum(p[0] for p in mall) / len(mall), sum(p[1] for p in mall) / len(mall)) if len(mall) > 5 else None,
+                keys={(e["name"], e["position"]["x"], e["position"]["y"]) for e in ents})
+
+
+def stages_of(g, loaded):
+    """Differences between consecutive stages."""
+    out, pc, po, pk, mall = [], {}, Counter(), set(), None
+    for b in loaded:
+        over = pk and len(pk & b["keys"]) > .5 * len(pk)       # pasted over the previous stage?
+        prev, prevo = (pc, po) if over else ({}, Counter())
+        mall = (over and mall) or b["mall"]
+        build, convert = [], []
+        room = Counter()
+        for k, c in b["groups"].items(): room[k[0]] += c[0]
+        for k, c in prev.items(): room[k[0]] -= c[0]
+        for (n, grp) in sorted(set(b["groups"]) | set(prev)):
+            c, p = b["groups"].get((n, grp), [0, 0., []]), prev.get((n, grp), [0, 0., []])
+            dn = c[0] - p[0]
+            if dn > 0:
+                new = min(dn, max(0, room[n])); room[n] -= new
+                unit = c[1] / c[0]
+                old = set(p[2]); xy = [q for q in c[2] if q not in old] or c[2]
+                xs, ys = [q[0] for q in xy], [q[1] for q in xy]
+                dist = math.dist((sum(xs) / len(xs), sum(ys) / len(ys)), mall) if mall else 40.0
+                w, h = max(xs) - min(xs), max(ys) - min(ys)     # walk along the site: its long side, more if it is wide too
+                tour = min(max(w, h, w * h / (2 * PARAMS["reach"])), math.sqrt(w * h * len(xy)) + w + h)
+                if new: build.append([n, grp, new, unit, min(dist, 400.0), tour / new])
+                if dn > new: convert.append((grp, (dn - new) * unit))
+            elif dn < 0: convert.append((grp, dn * p[1] / p[0]))
+        extra = {i: max(0, c - prevo[i]) for i, c in b["others"].items() if i in g.E}
+        out.append(dict(label=b["label"], build=build, convert=convert, extra={i: c for i, c in extra.items() if c}, advanced=b["advanced"]))
+        if over: pc, po, pk = b["groups"], b["others"], b["keys"]
+        else: pc, po, pk = b["groups"], b["others"], b["keys"]
+    return out
+
+
+# ---------------------------------------------------------------- simulation
+
+class Queue:
+    """Machines of one kind. F: when they finish what is already ordered."""
+    __slots__ = ("F", "cap", "pend", "total", "log")
+    def __init__(s): s.F, s.cap, s.pend, s.total, s.log = 0.0, 0.0, [], 0.0, []
+
+    def add(s, t, c):
+        heapq.heappush(s.pend, (t, c)); s.total += c; s.log.append((t, c))
+
+    def serve(s, work, now, commit=True):
+        F, cap, pend = s.F, s.cap, s.pend if commit else list(s.pend)
+        while pend and pend[0][0] <= F:                       # new machines share the existing backlog
+            t, c = heapq.heappop(pend)
+            if cap + c > 1e-9: F = max(t, t + (F - t) * cap / (cap + c))
+            cap = max(0.0, cap + c)
+        if now > F: F = now
+        while True:
+            if pend and (cap <= 1e-9 or pend[0][0] < F + work / cap):
+                t, c = heapq.heappop(pend)
+                if t > F: work -= cap * (t - F); F = t
+                cap = max(0.0, cap + c)
+            elif cap <= 1e-9: return math.inf
+            else: break
+        F += max(0.0, work) / cap
+        if commit: s.F, s.cap = F, cap
+        return F
+
+
+class Sim:
+    def __init__(s, g, stages, rate, par, placing, policy, fill=False):
+        s.g, s.rate, s.placing, s.fill = g, rate, placing, fill
+        s.hold, s.batch, s.ahead, s.par = policy[0], policy[1], policy[2], {**par, "parallel": policy[3]}
+        s.stages = [dict(x, build=[list(b) for b in x["build"]], extra=dict(x["extra"])) for x in stages]
+        s.q = defaultdict(Queue)
+        s.q["hand"].add(0, .5); s.q["smelt"].add(0, 1.0); s.q["mine"].add(0, par["hand_mining"]); s.q["person"].add(0, 1.0)
+        s.unlock = {}                                   # tech -> time
+        s.waiting = defaultdict(list)                   # tech -> capacity that waits for it
+        s.oil = [0.0, 0.0, 0.0, 0.0]; s.adv = math.inf
+        s.kw, s.supply = 0.0, par["starter_power"]
+        s.prepaid = defaultdict(float)
+        s.blame = defaultdict(lambda: defaultdict(float)); s.spent = Counter()
+        s.robots_at = math.inf
+        s.ok, s.block = {}, {}                          # item -> since when it can be made, what it lacks
+        s.target = g.vector({p: rate / 60 for p in SCIENCES})
+        w = s.loads(s.target, 1.0, True)
+        ore = sum(s.target.get(i, 0) for i in SOLID) - s.direct(s.target)
+        s.ore_per_smelter = ore / w["smelt"]
+        s.last_stage_time = {}
+
+    # ---- demand
+    def direct(s, v):
+        """Ore that is not smelted (coal for plastic, stone for rails, iron ore for concrete)."""
+        return sum(v[r] * a for r in v if r in s.g.R and "smelting" not in s.g.R[r]["cat"] for i, a in s.g.R[r]["i"].items() if i in SOLID)
+
+    def cycles(s, h, l, p, adv, hc=True, lc=True):
+        """Refinery cycles for a mix of products, with cracking: (cycles, heavy crafts, light crafts)."""
+        if not adv: return p / 45, 0, 0
+        def spare(c):
+            hv = max(0, c * 25 - h) if hc else 0
+            lt = c * 45 + hv * .75 - l
+            return hv, lt
+        c = max(h / 25, (l + (.75 * h if hc else 0)) / (45 + (18.75 if hc else 0)))
+        if lc: c = max(c, (p + (l + (.75 * h if hc else 0)) * 2 / 3) / (55 + (45 + (18.75 if hc else 0)) * 2 / 3))
+        else: c = max(c, p / 55)
+        short = max(0, p - c * 55); lt = min(short * 1.5, max(0, spare(c)[1])) if lc else 0
+        hv = min(max(0, (l + lt - 45 * c) / .75), spare(c)[0]) if hc else 0
+        return c, hv / 40, lt / 30
+
+    def loads(s, v, scale=1.0, adv=True):
+        """Machine-seconds per queue for a vector of crafts."""
+        out = defaultdict(float)
+        for r, n in v.items():
+            if r in SOLID: out["mine"] += n * scale
+            elif r not in OIL: out[group_of(s.g, r)] += n * scale * s.g.R[r]["t"]
+        if any(v.get(o) for o in OIL):
+            c, h, l = s.cycles(*(v.get(o, 0) * scale for o in OIL), adv)
+            out["refinery"] += c * 5
+            if h > 1e-9: out["heavy-oil-cracking"] += h * 2
+            if l > 1e-9: out["light-oil-cracking"] += l * 2
+        return out
+
+    # ---- can it be made now?
+    def handable(s, r): return any(c in ("crafting", "advanced-crafting") for c in s.g.R[r]["cat"])
+
+    def can(s, v, now):
+        for r in v:
+            if r in SOLID: continue
+            if r in OIL:
+                if s.q["refinery"].total <= 0 or (r != "petroleum-gas" and s.adv > now): return r
+                continue
+            t = s.g.unlocker(r)
+            if t and s.unlock.get(t, math.inf) > now: return r
+            k = group_of(s.g, r)
+            if s.q[k].total <= 1e-9 and not s.handable(r): return r
+        return None
+
+    def lacks(s, item, now):
+        """What stops one item from being made now, or None. Remembers answers: what can be made stays possible."""
+        if s.ok.get(item, math.inf) <= now: return None
+        b = s.block.get(item)
+        if b and s.can((b,), now): return b
+        b = s.block[item] = s.can(s.g.flat(item), now)
+        if not b: s.ok[item] = now
+        return b
+
+    # ---- run one order through the queues; returns when it is ready and what held it up
+    def order(s, v, now):
+        g, q, lo = s.g, s.q, max(0.0, now - s.par["lookback"])
+        fin, why, end, last = {}, {}, now, None
+        solid = 0.0
+        for r in SOLID:
+            if v.get(r): solid += v[r]
+        if solid:
+            t = q["mine"].serve(solid, lo)
+            for r in SOLID: fin[r], why[r] = t, "mine"
+            end, last = max(end, t), "mine"
+        if any(v.get(o) for o in OIL):
+            adv = s.adv <= now
+            if adv and not s.oil[3]: s.oil = [0.0, 0.0, 0.0, 1.0]
+            hc, lc = q["heavy-oil-cracking"].total > 0, q["light-oil-cracking"].total > 0
+            a = s.cycles(*s.oil[:3], adv, hc, lc)
+            for i, o in enumerate(OIL): s.oil[i] += v.get(o, 0)
+            b = s.cycles(*s.oil[:3], adv, hc, lc)
+            t, w = q["refinery"].serve(max(0, b[0] - a[0]) * 5, lo), "refinery"
+            for k, n in (("heavy-oil-cracking", b[1] - a[1]), ("light-oil-cracking", b[2] - a[2])):
+                if n > 1e-9:
+                    u = q[k].serve(n * 2, lo)
+                    if u > t: t, w = u, k
+            for o in OIL: fin[o], why[o] = t, w
+            if t > end: end, last = t, w
+        for r in sorted((r for r in v if r in g.R), key=s.depth):
+            n = v[r]
+            if s.prepaid.get(r):
+                d = min(n, s.prepaid[r]); n -= d; s.prepaid[r] -= d
+            rec = g.R[r]; k = group_of(g, r); up, uw = 0.0, None
+            for i in rec["i"]:
+                i = i if i in fin else g.recipe(i)
+                if fin.get(i, 0) > up: up, uw = fin[i], why[i]
+            qk = q[k]
+            if qk.total <= 1e-9: k = "hand"
+            elif qk.cap <= 1e-9 and s.handable(r) and q["hand"].serve(n * rec["t"], lo, False) < qk.serve(n * rec["t"], lo, False): k = "hand"
+            t = q[k].serve(n * rec["t"], lo)
+            up += rec["t"] if n else 0
+            if t >= up: fin[r], why[r] = t, k
+            else: fin[r], why[r] = up, uw
+            if fin[r] > end or last is None: end, last = fin[r], why[r]
+        return end, last
+
+    _depth = {}
+    def depth(s, r):
+        d = s._depth.get(r)
+        if d is None:
+            d = s._depth[r] = 1 + max([0] + [s.depth(s.g.recipe(i)) for i in s.g.R[r]["i"] if s.g.recipe(i) in s.g.R and i not in OIL and i not in FREE and i not in SOLID])
+        return d
+
+    # ---- technologies
+    def plan(s):
+        g, seq, stage = s.g, [], {}
+        def want(t, k):
+            for x in g.closure(t):
+                if x not in stage: stage[x] = k; seq.append(x)
+        for t in ("steam-power", "electronics", "automation", "electric-mining-drill", "logistics"): want(t, 0)
+        for k, st in enumerate(s.stages):
+            need = {b[0] for b in st["build"]} | set(st["extra"]) | {r for b in st["build"] for r in [b[1]] if r in g.R}
+            for r in sorted(need, key=lambda r: (len(g.closure(g.unlocker(r))) if g.unlocker(r) else 0, r)):
+                if r == "rocket-silo": continue
+                for x in g.vector({r: 1}) if r in g.E else [r]:
+                    if x in g.R and g.unlocker(x): want(g.unlocker(x), k)
+            if st["advanced"]: want("advanced-oil-processing", k)
+        want("rocket-silo", len(s.stages))
+        for p in SCIENCES: want(p, len(s.stages))
+        for r in s.target:
+            if r in g.R and g.unlocker(r): want(g.unlocker(r), len(s.stages))
+        if s.placing and s.par["robots"] and any(b[1] == "construction-robot" for st in s.stages for b in st["build"]):
+            want("construction-robotics", len(s.stages))
+        # keep prerequisites first, but let what an early stage needs come early
+        s.techs, s.tech_stage = seq, stage
+
+    def research(s, now, k):
+        """Research the first possible technology. False if nothing can be researched now."""
+        for i, t in enumerate(s.techs):
+            T = s.g.T[t]
+            if any(p not in s.unlock for p in T["pre"]): continue
+            if T["trig"]:
+                kind, item = T["trig"]["type"], T["trig"].get("item")
+                if kind == "mine-entity": item = "pumpjack"
+                n = T["trig"].get("count", 1)
+                v = s.g.vector({item: n})
+                if s.can(v, now): continue
+                end, why = s.order(v, now); s.prepaid[item] += n / s.g.R[item]["o"][item]
+                s.done(t, end, now, why, i); return True
+            if s.q["lab"].total <= 0: continue
+            if s.tech_stage[t] > k and s.bought(k) < s.hold: continue
+            v = s.g.vector({p: a * T["count"] for p, a in T["packs"].items()})
+            if s.can(v, now): continue
+            ready, why = s.order(v, now)
+            labs = s.q["lab"].serve(T["count"] * T["time"], now)
+            for r, w in s.loads(v).items(): s.W[r] -= w
+            s.W["lab"] -= T["count"] * T["time"]
+            s.done(t, max(ready, labs), now, "lab" if labs >= ready else why, i)
+            s.TR = max(ready, labs - s.par["packs_ahead"]); return True
+        return False
+
+    def done(s, t, end, now, why, i):
+        s.unlock[t] = end; del s.techs[i]; s.TR = end
+        s.blame["research"][why] += end - now
+        for k, c in s.waiting.pop(t, []): s.q[k].add(max(end, c[0]), c[1])
+        if t == "advanced-oil-processing" and s.adv_stage: s.adv = max(end, s.adv_stage[0])
+
+    # ---- buildings
+    def bought(s, k):
+        if k >= len(s.stages): return 1.0
+        left = sum(b[2] for b in s.stages[k]["build"]); return 1 - left / max(1, s.size[k])
+
+    def bundle(s, n, grp, count, now, share):
+        """Items for some machines with their part of belts, inserters, poles, miners and power."""
+        items, m = Counter({n: count}), s.g.M[n]
+        for i, c in share.items(): items[i] += c * count
+        kw, ore, burn = m["kw"] * count, 0.0, 0.0
+        if grp == "smelt":
+            ore = s.ore_per_smelter * m["speed"] * count
+            burn = FURNACE_COAL * count if not m["kw"] else 0
+        elif grp in s.need and grp in s.g.R:
+            r = s.g.R[grp]; ore = sum(a for i, a in r["i"].items() if i in SOLID) / r["t"] * m["speed"] * count
+        elif grp == "refinery":
+            jacks = 20 * count / s.par["crude_per_pumpjack"]
+            items["pumpjack"] += jacks; items["pipe"] += 5 * jacks; kw += 90 * jacks
+        s.mine_new = ore
+        def drills(x):
+            nonlocal kw
+            if s.unlock.get("electric-mining-drill", math.inf) <= now:
+                items["electric-mining-drill"] += x / DRILL; items["transport-belt"] += 1.5 * x / DRILL
+                items["small-electric-pole"] += .3 * x / DRILL; kw += 90 * x / DRILL
+            else: items["burner-mining-drill"] += x / (BURNER - .0375)
+        drills(ore + burn)
+        s.kw += kw
+        if s.kw > s.supply:
+            b = math.ceil((s.kw - s.supply) / BOILER_KW); s.supply += b * BOILER_KW
+            items["steam-engine"] += 2 * b; items["boiler"] += b; items["pipe"] += 4 * b; items["offshore-pump"] += b / 20
+            drills(b * BOILER_COAL)
+        return items
+
+    def place(s, items, dist, walk, ready, now):
+        """Walking and placing. Robots take over when they are faster."""
+        if not s.placing: return ready, False
+        p = s.par; clicks = drags = 0.0
+        for i, c in items.items():
+            if s.g.E.get(i) in CLICKED: clicks += c
+            else: drags += c
+        kinds = sum(1 for c in items.values() if c > .5)
+        trip = (2 * max(0.0, dist - p["reach"]) + walk) * p["detour"] / p["walk_speed"]
+        hand = trip + kinds * p["pickup"] + clicks * p["place_click"] + drags * p["place_drag"]
+        if s.robots_at <= now:
+            bot = (clicks + drags) * (2 * min(dist, 55.0) / p["robot_speed"] + p["robot_handling"]) / p["robots"]
+            if bot < hand:
+                t = s.q["robots"].serve(bot, now); s.spent["robots"] += bot
+                return max(ready, t), t > ready
+        t = s.q["person"].serve(hand, now); s.spent["person"] += hand
+        return max(ready + hand, t), t > ready + hand
+
+    def choose(s, now, last=99):
+        """Next machine: the one whose remaining work would take longest, in the first stage where something can be built."""
+        hand_eta = sum(w for r, w in s.W.items() if w > 0 and r in s.g.R and s.q[r].total <= 1e-9) / .5
+        soon = Counter()
+        for l in s.waiting.values():
+            for grp, c in l: soon[grp] += c[1]
+        for k, st in enumerate(s.stages):
+            if k > last: break
+            best = None
+            for j, (n, grp, left, unit, dist, _) in enumerate(st["build"]):
+                if left <= 0: continue
+                w = max(0.0, s.W.get(grp, 0.0)); cap = s.q[grp].total + soon[grp]
+                eta = w / cap if cap > 1e-9 else (1e12 if grp == "lab" else hand_eta if w > 0 else 0)
+                key = (eta, s.need.get(grp, 0) > 0, w)
+                if best is None or key > best[0]:
+                    if s.lacks(n, now) or s.g.M[n]["kw"] and s.lacks("steam-engine", now): continue
+                    if grp == "refinery" and s.lacks("pumpjack", now): continue
+                    best = key, j
+            if best: return k, best[1]
+            for i, c in st["extra"].items():                    # loose pieces that were not ready with their machines
+                if c > .5 and s.bought(k) >= 1 and not s.lacks(i, now): return k, i
+        return None
+
+    def build(s, k, j, now, slot):
+        st = s.stages[k]
+        if isinstance(j, str):
+            items, dist, grp = Counter({j: st["extra"].pop(j)}), 40.0, None; walk = 0
+            if s.g.E.get(j) == "roboport": s.kw += 50 * items[j]
+        else:
+            b = st["build"][j]; n, grp, left, unit, dist, step = b
+            have = s.q[grp].total / unit if unit else 0
+            c = min(left, max(1, int(have * s.batch)))
+            machines_left = sum(x[2] for x in st["build"])
+            share = {}
+            for i, e in st["extra"].items():
+                if not s.lacks(i, now): share[i] = e / machines_left
+            for i, e in share.items(): st["extra"][i] -= e * c
+            b[2] -= c; walk = step * c
+            items = s.bundle(n, grp, c, now, share)
+        v = s.g.vector(items)
+        for r, w in s.loads(v).items(): s.W[r] -= w
+        ready, why = s.order(v, now)
+        end, slow = s.place(items, dist, walk, ready, now)
+        s.blame[st["label"]]["walking and placing" if slow else why] += end - now
+        heapq.heapreplace(s.slots, end)
+        s.last_stage_time[k] = max(s.last_stage_time.get(k, 0), end)
+        s.first.setdefault(k, now)
+        if grp:
+            s.count += c
+            if s.mine_new: s.q["mine"].add(end, s.mine_new)
+            s.activate(grp, end, unit * c)
+
+    def activate(s, grp, t, cap):
+        u = s.g.unlocker("basic-oil-processing" if grp == "refinery" else grp) if grp == "refinery" or grp in s.g.R else None
+        if u and u not in s.unlock: s.waiting[u].append((grp, (t, cap)))
+        else: s.q[grp].add(max(t, s.unlock.get(u, 0)), cap)
+
+    def fill_stage(s):
+        have = defaultdict(float)
+        for st in s.stages:
+            for n, grp, c, unit, *_ in st["build"]: have[grp] += c * unit
+            for grp, c in st["convert"]: have[grp] += c
+        build = []
+        for grp, w in sorted(s.need.items()):
+            if grp == "mine": continue
+            short = w - have[grp]
+            if short <= 1e-6: continue
+            n = "stone-furnace" if grp == "smelt" else "oil-refinery" if grp == "refinery" else "chemical-plant" if "chemistry" in s.g.R[grp]["cat"] else "assembling-machine-2"
+            u = s.g.M[n]["speed"]; build.append([n, grp, math.ceil(short / u - 1e-6), u, 60.0, 4.0])
+        if not have["lab"]: build.append(["lab", "lab", 30, 1.0, 40.0, 2.0])
+        t = sum(b[2] for b in build)
+        s.added = {f"{b[0]}: {b[1]}": b[2] for b in build}
+        if t: s.stages.append(dict(label="Added by --fill", build=build, convert=[], advanced=True,
+                                   extra={"transport-belt": 12 * t, "inserter": 3 * t, "medium-electric-pole": t // 2 + 1}))
+
+    # ---- the whole run
+    def run(s):
+        g = s.g
+        s.need = dict(s.loads(s.target)); s.added = {}
+        if s.fill: s.fill_stage()
+        s.plan()
+        s.size = [sum(b[2] for b in st["build"]) for st in s.stages]
+        s.TR, s.count, s.first = 0.0, 0, {}
+        s.slots = [0.0] * int(s.par["parallel"])
+        s.adv_stage = []
+        # all the work ahead, to know what will be the bottleneck
+        W = Counter()
+        for st in s.stages:
+            it = Counter(st["extra"])
+            for n, grp, c, *_ in st["build"]: it[n] += c
+            it["steam-engine"] += sum(g.M[b[0]]["kw"] * b[2] for b in st["build"]) / 900
+            sm = sum(b[2] for b in st["build"] if b[1] == "smelt"); it["electric-mining-drill"] += sm * s.ore_per_smelter / DRILL
+            for i, c in it.items():
+                for k, v in g.flat(i).items(): W[k] += v * c
+        for t in s.techs:
+            T = g.T[t]
+            for p, a in T["packs"].items():
+                for k, v in g.flat(p).items(): W[k] += v * a * T["count"]
+        s.W = s.loads(W); s.W["lab"] = sum(g.T[t]["count"] * g.T[t]["time"] for t in s.techs)
+        converted, k_now, robots = set(), 0, False
+        want_robots = s.par["robots"] > 0 and "construction-robotics" in s.techs
+        s.stuck = None
+        for _ in range(20000):
+            nb = s.slots[0]
+            while k_now < len(s.stages) and s.bought(k_now) >= 1: k_now += 1
+            for k, st in enumerate(s.stages):                  # recipe changes are free, once the stage has begun
+                if k not in converted and (k < k_now or (k == k_now and not s.size[k])) :
+                    converted.add(k)
+                    for grp, c in st["convert"]:
+                        if c > 0: s.activate(grp, nb, c)
+                        else: s.q[grp].add(nb, c)
+                    if st["advanced"] and not s.adv_stage:
+                        s.adv_stage = [nb]
+                        if "advanced-oil-processing" in s.unlock: s.adv = max(nb, s.unlock["advanced-oil-processing"])
+            if want_robots and not robots and s.unlock.get("construction-robotics", math.inf) <= nb and s.q["construction-robot"].total > 0:
+                it = {"construction-robot": s.par["robots"], "roboport": s.par["roboports"]}
+                v = g.vector(it)
+                if not s.can(v, nb):
+                    robots = True; t, why = s.order(v, nb); s.robots_at = t; s.q["robots"].add(t, 1.0); heapq.heapreplace(s.slots, t)
+                    continue
+            if s.techs and s.TR <= nb and s.research(s.TR, k_now): continue
+            c = s.choose(nb, k_now + s.ahead)
+            if c:
+                s.build(*c, nb, None); continue
+            if not s.techs and all(s.bought(k) >= 1 for k in range(len(s.stages))) and not any(c > .5 for st in s.stages for c in st["extra"].values()): break
+            if s.techs and s.TR > nb: later = s.TR
+            else:
+                times = [t for t in list(s.unlock.values()) + s.slots + [s.adv, s.TR] if nb < t < math.inf]
+                if not times:
+                    if s.techs and s.research(max(nb, s.TR), len(s.stages)): continue
+                    c = s.choose(nb)
+                    if c: s.build(*c, nb, None); continue
+                    s.stuck = s.explain(nb); break
+                later = min(times)
+            if s.techs and nb >= s.TR and s.TR < later: s.TR = nb if s.TR < nb else later
+            heapq.heapreplace(s.slots, later)
+        return s.result()
+
+    def explain(s, now):
+        out = {}
+        for t in s.techs:
+            if all(p in s.unlock for p in s.g.T[t]["pre"]):
+                x = s.can(s.g.vector(s.g.T[t]["packs"] or {}), now)
+                if x: out["research " + t] = x
+        for st in s.stages:
+            for n in [b[0] for b in st["build"] if b[2] > 0] + [i for i, c in st["extra"].items() if c > .5]:
+                x = s.can(s.g.vector({n: 1}), now)
+                if x: out["build " + n] = x
+        return out
+
+    def when(s, need):
+        """First moment at which every queue can carry the load; (inf, queues) if some never can."""
+        t, short = 0.0, {}
+        for k, w in need.items():
+            have = 0.0
+            for a, c in sorted(s.q[k].log):
+                have += c
+                if have >= w * .999: break
+            total = s.q[k].total
+            if total < w * .98: short[k] = round(total / w, 3)     # 2 % tolerance
+            else: t = max(t, a)
+        return (math.inf if short else t), short
+
+    def result(s):
+        g = s.g
+        # the last miners, if smelters alone did not bring enough
+        gap = s.need["mine"] - s.q["mine"].total
+        if gap > 0 and not [k for k in s.when(s.need)[1] if k != "mine"] and "electric-mining-drill" in s.unlock:
+            now = max(s.slots); n = math.ceil(gap / DRILL)
+            t, _ = s.order(g.vector({"electric-mining-drill": n, "transport-belt": 1.5 * n}), now)
+            s.q["mine"].add(s.place({"electric-mining-drill": n, "transport-belt": 1.5 * n}, 60, 3 * n, t, now)[0], gap)
+        silo = s.unlock.get("rocket-silo", math.inf)
+        base, short = s.when(s.need)
+        base = max([base] + [s.unlock.get(p, math.inf) for p in SCIENCES])
+        each, upto = {}, Counter()
+        for p in SCIENCES:
+            need = s.loads(g.vector({p: s.rate / 60})); t, sh = s.when(need)
+            lim = min(need, key=lambda k: s.q[k].total / need[k])
+            each[p] = dict(ready=max(t, s.unlock.get(p, math.inf)), max_rate=s.rate * s.q[lim].total / need[lim], limit=lim)
+            if sh: continue
+            upto[p] = s.rate / 60
+        together, _ = s.when(s.loads(g.vector(upto))) if upto else (math.inf, None)
+        if upto: together = max([together] + [s.unlock.get(p, math.inf) for p in upto])
+        stages = []
+        for k, st in enumerate(s.stages):
+            b = s.blame.get(st["label"], {}); tot = sum(b.values()) or 1
+            stages.append(dict(label=st["label"], start=s.first.get(k), end=s.last_stage_time.get(k), complete=s.bought(k) >= 1 and not any(c > .5 for c in st["extra"].values()),
+                               limits=[(a, round(c / tot, 2)) for a, c in sorted(b.items(), key=lambda x: -x[1])[:4]]))
+        b = s.blame["research"]; tot = sum(b.values()) or 1
+        return dict(score=max(silo, base), silo=silo, base=base, missing=short, sciences=each, together=(list(upto), together), stages=stages,
+                    research_limits=[(a, round(c / tot, 2)) for a, c in sorted(b.items(), key=lambda x: -x[1])[:4]],
+                    power_mw=round(s.kw / 1000, 1), boilers=round(s.supply / BOILER_KW), mining=round(s.q["mine"].total * 60),
+                    person_h=s.spent["person"] / 3600, robots_at=s.robots_at, stuck=s.stuck, added=s.added,
+                    policy=dict(hold=s.hold, batch=s.batch, ahead=s.ahead, parallel=s.par["parallel"]))
+
+
+# Ways to order the work: part of a stage to build before researching for the next one, batch size relative to the
+# machines that stand, stages to build ahead, orders at once.
+POLICIES = [(.5, b, 1, p) for b, p in ((.1, 3), (.1, 8), (.2, 4), (.2, 6), (.3, 4))]
+
+
+def score(g, loaded, rate=60, placing=True, fill=False, par=None, policies=POLICIES):
+    """Best result over a few ways to order the work (a player would not pick a bad one)."""
+    st = stages_of(g, loaded); p = {**PARAMS, **(par or {})}
+    runs = [Sim(g, st, rate, p, placing, x, fill).run() for x in policies]
+    return min(runs, key=lambda r: (r["score"], r["silo"], r["together"][1], -len(r["together"][0])))
+
+
+# ---------------------------------------------------------------- report
+
+def hm(t):
+    return "never" if t is None or t == math.inf else f"{int(t // 3600)}:{int(t % 3600 // 60):02d}"
+
+
+NAMES = {"smelt": "furnaces", "mine": "mining", "hand": "the first assembler", "lab": "labs"}
+def name(k): return NAMES.get(k, k)
+
+
+def report(r, rate):
+    out = [f"SCORE {hm(r['score'])} (h:mm)" + ("" if r["score"] < math.inf else ": the target is not reached")]
+    out.append(f"  rocket silo researched {hm(r['silo'])}   all sciences at {rate:g}/min {hm(r['base'])}")
+    if r["score"] == math.inf and r["together"][0]:
+        out.append(f"  reached: {', '.join(p.split('-')[0] for p in r['together'][0])} together at {rate:g}/min after {hm(r['together'][1])}")
+    out.append("Science            ready   most/min  limited by")
+    for p, e in r["sciences"].items(): out.append(f"  {p.split('-')[0]:15} {hm(e['ready']):>6} {e['max_rate']:9.0f}  {name(e['limit'])}")
+    if r["missing"]: out.append("Short for the target (have/need): " + ", ".join(f"{name(k)} {v:.0%}" for k, v in r["missing"].items()))
+    if r["added"]: out.append("Added by --fill: " + ", ".join(f"{c}x {k}" for k, c in r["added"].items()))
+    out.append("Phase                          from     to  what orders waited for")
+    for s in r["stages"]:
+        if s["start"] is None and s["complete"]: out.append(f"  {s['label'][:27]:27} only recipes change"); continue
+        out.append(f"  {s['label'][:27]:27} {hm(s['start']):>6} {hm(s['end']):>6}  " + ", ".join(f"{name(a)} {c:.0%}" for a, c in s["limits"]) + ("" if s["complete"] else "  (not finished)"))
+    out.append(f"  {'Research':27} {'0:00':>6} {'':>6}  " + ", ".join(f"{name(a)} {c:.0%}" for a, c in r["research_limits"]))
+    out.append(f"Power {r['power_mw']} MW ({r['boilers']} boilers), mining {r['mining']}/min. Walking and placing by hand {r['person_h']:.1f} h, robots from {hm(r['robots_at'])}.")
+    if r["stuck"]: out.append("Blocked: " + "; ".join(f"{a} needs {name(b)}" for a, b in r["stuck"].items()))
+    return "\n".join(out)
+
+
+# blueprint, what it makes per minute together, what the game measured (expect in test_ingame.py), inputs it gets from outside
+CHECKS = [
+    ("science-red-green", {"automation-science-pack": 60, "logistic-science-pack": 60}, 59),
+    ("science-blue", {"chemical-science-pack": 60}, 58),
+    ("robot-factory", {"flying-robot-frame": 10.8, "military-science-pack": 59.5, "piercing-rounds-magazine": 14.5}, 10.8),
+    ("rocket-parts", {"low-density-structure": 12, "processing-unit": 11}, 12),
+    ("ammo-starter", {"firearm-magazine": 60}, 54),
+    ("oil-site-advanced", {"plastic-bar": 202, "sulfur": 74, "battery": 21, "lubricant": 160}, 202),
+    ("rocket-fuel-site", {"rocket-fuel": 11, "plastic-bar": 100, "lubricant": 99, "sulfuric-acid": 95}, 11),
+    ("smelter-tile", {"iron-plate": 1780 / 12}, 1780 / 12),
+]
+
+
+def check(g):
+    print("Highest rate by the model, next to the rate the game test requires (all products of a block together)")
+    for f, made, got in CHECKS:
+        b = load(g, decode(open(os.path.join(HERE, "..", "blueprints", f + ".txt")).read())[0])
+        cap = defaultdict(float)
+        for (n, k), c in b["groups"].items(): cap[k] += c[1]
+        s = Sim(g, [], 60, PARAMS, False, (0, .1, 9, 8))
+        need = s.loads(g.vector({i: n / 60 for i, n in made.items()}))
+        inside = {k: cap[k] / w for k, w in need.items() if cap[k] and w}
+        k = min(inside, key=inside.get); first = next(iter(made))
+        print(f"  {f:20} {first:24} model {made[first] * inside[k]:7.1f}  game {got:7.1f}  ({made[first] * inside[k] / got - 1:+.0%}, limited by {name(k)})")
+
+
+def main(a):
+    if "--extract" in a: return extract(a[a.index("--extract") + 1])
+    g = Game()
+    if "--check" in a: return check(g)
+    rate, par, files, i = 60.0, {}, [], 0
+    while i < len(a):
+        if a[i] == "--rate": rate = float(a[i + 1]); i += 1
+        elif a[i] == "--set": k, v = a[i + 1].split("="); assert k in PARAMS, k; par[k] = float(v); i += 1
+        elif not a[i].startswith("--"): files.append(a[i])
+        i += 1
+    if not files: return print(__doc__)
+    t0 = time.perf_counter()
+    loaded = [load(g, b) for f in files for b in decode(open(f).read())]
+    t1 = time.perf_counter()
+    r = score(g, loaded, rate, "--no-placing" not in a, "--fill" in a, par)
+    t2 = time.perf_counter()
+    if "--json" in a: print(json.dumps({k: (None if v == math.inf else v) for k, v in r.items()}, default=str))
+    else: print(report(r, rate)); print(f"Read in {(t1 - t0) * 1000:.0f} ms, scored in {(t2 - t1) * 1000:.0f} ms.")
+    if sum(b["modules"] for b in loaded): print("Note: modules in the blueprint are ignored.")
+
+
+if __name__ == "__main__": main(sys.argv[1:])

@@ -6,6 +6,8 @@ Ready-to-paste Factorio: Space Age blueprints for each stage of the game, publis
 
 `python3 scripts/build.py` writes the generated blueprints, and takes about a minute. `python3 scripts/test_ingame.py <factorio dir>` builds them in a headless game and records the ones that pass in `scripts/tested.json`; run `build.py` again afterwards.
 
+`python3 scripts/score.py blueprints/base-1*.txt blueprints/base-2*.txt ...` estimates how long a base takes to build from one assembler and one furnace until the rocket silo is researched and every Nauvis science runs at 60 per minute. Lower is better. It takes a fraction of a second and does not need the game; the options and what it leaves out are at the top of the file.
+
 ## Update the preview graphics
 
 The site build warns when a blueprint uses a building that has no preview picture; the preview then shows a box with its icon. `python3 scripts/make_sprites.py <folder>` cuts the graphics the blueprints use into `site/sprites.webp`; the folder holds `data-raw*.json` and the `factorio-graphics-*.zip` files. Commit the two `site/sprites.*` files with the blueprint. The icons of what machines make come from `site/icons.webp`. The graphics belong to Wube Software and are only used on this site.
