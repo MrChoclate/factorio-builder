@@ -48,7 +48,7 @@ def layers(pic, d=0):
             out.append(s)
         return out
     if "filename" not in pic and "filenames" not in pic and "stripes" not in pic:
-        for k in ("picture", "animation"):
+        for k in ("picture", "animation", "structure"):
             if k in pic:
                 return layers(pic[k], d)
         return []
@@ -79,7 +79,7 @@ def body(p, d):
         return layers(p.get("off_animation"), d)
     if t == "roboport":
         return [l for k in ("base", "base_patch", "door_animation_down", "door_animation_up") for l in layers(p.get(k), d)]
-    if t == "accumulator":
+    if t in ("accumulator", "lightning-attractor"):
         return layers(p["chargable_graphics"]["picture"], d)
     if t.endswith("-combinator"):
         return layers(p["sprites"], d)
@@ -92,7 +92,7 @@ def body(p, d):
         if v.get("always_draw"):
             out += layers(v.get(DIRS[d] + "_animation") or v.get("animation"), d)
     out = out or layers((p.get("robot_door") or {}).get("animation"), d)
-    for k in ("pictures", "picture", "animation", "integration_patch"):
+    for k in ("pictures", "picture", "animation", "animations", "integration_patch"):
         out = out or layers(p.get(k), d)
     return out
 
