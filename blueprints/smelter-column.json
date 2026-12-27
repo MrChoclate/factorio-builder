@@ -3,24 +3,28 @@
  "title": "Smelter column",
  "stage": "start",
  "order": 10,
- "summary": "48 stone furnaces that turn one full yellow belt of ore into plates; the same blueprint makes steel or bricks.",
+ "summary": "48 stone furnaces that turn one full yellow belt of ore into plates; the same blueprint makes steel or bricks. Design: Early Smelting (easy to do by hand), from factorioprints.",
+ "source": {
+  "title": "Early Smelting (easy to do by hand)",
+  "url": "https://fbe.factorygamefan.com/?source=https://factorioprints.xyz/api/blueprintData/4ca8459a62911b0c07d4af1f7633785978ab4248/position/0"
+ },
  "inputs": [
   {
    "item": "iron-ore",
    "per_min": 900,
-   "where": "west side, upper belt"
+   "where": "east side, row 5 from the top"
   },
   {
    "item": "coal",
    "per_min": 65,
-   "where": "west side, lower belt"
+   "where": "north side, into the underground belt 5 tiles from the east edge"
   }
  ],
  "outputs": [
   {
    "item": "iron-plate",
    "per_min": 900,
-   "where": "east side, centre belt"
+   "where": "west side, centre belt"
   }
  ],
  "requires": [
@@ -28,9 +32,10 @@
   "electronics"
  ],
  "steps": [
-  "Drag up or down to add more columns; they touch with no gap, and the power joins by itself. Each column needs its own ore and coal belts.",
-  "Paste one for iron and one for copper, with ore on the upper input and coal on the lower input.",
-  "Paste a third one fed with iron plates instead of ore to make 180 steel per minute."
+  "Paste more columns directly above or below; power and coal pass from one to the next, so coal is connected only once, at the top.",
+  "Each column needs its own ore belt on the east side.",
+  "Feed a column with iron plates instead of ore to make 180 steel per minute.",
+  "Press H to flip it if your ore comes from the west."
  ],
  "expansion": "Upgrade to steel furnaces and red belts in place to double the output.",
  "power_kw": 1248,

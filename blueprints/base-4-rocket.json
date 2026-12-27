@@ -1,0 +1,72 @@
+{
+ "id": "base-4-rocket",
+ "title": "Whole base 4: rocket silo and white science",
+ "stage": "space",
+ "order": 1,
+ "summary": "Paste it over base 3. It adds a second area to the east with a rocket silo that gets parts for a rocket every 5 minutes, and a landing pad whose white science goes straight to the labs. It removes nothing.",
+ "inputs": [
+  {
+   "item": "iron-ore",
+   "per_min": 900,
+   "where": "east side"
+  },
+  {
+   "item": "copper-ore",
+   "per_min": 900,
+   "where": "east side"
+  },
+  {
+   "item": "stone",
+   "per_min": 45,
+   "where": "east side"
+  },
+  {
+   "item": "coal",
+   "per_min": 260,
+   "where": "east side"
+  },
+  {
+   "item": "crude-oil",
+   "per_min": 3600,
+   "where": "south side, left pipe of the east part"
+  },
+  {
+   "item": "water",
+   "per_min": 5000,
+   "where": "south side, right pipe of the east part"
+  }
+ ],
+ "outputs": [
+  {
+   "item": "rocket-part",
+   "per_min": 10,
+   "where": "in the silo"
+  },
+  {
+   "item": "space-science-pack",
+   "per_min": 60,
+   "where": "from the landing pad into the labs, as fast as your platform sends it"
+  },
+  {
+   "item": "space-platform-starter-pack",
+   "per_min": 0.05,
+   "where": "red chest in the rocket parts block"
+  }
+ ],
+ "requires": [
+  "rocket-silo",
+  "low-density-structure",
+  "processing-unit",
+  "rocket-fuel",
+  "concrete",
+  "space-science-pack"
+ ],
+ "steps": [
+  "Paste it on the same spot as base 3.",
+  "The silo and the landing pad are built by the rocket parts block itself; robots place them when they are ready.",
+  "The landing pad already asks for white science."
+ ],
+ "expansion": "Paste base 5 over it for purple and yellow science.",
+ "power_kw": 55942,
+ "tested": "in-game"
+}

@@ -47,7 +47,7 @@ def raw_cost(counts):
 class Group:
     def __init__(s, name, item, kind, n, ins, out, length, rate, fluid=False):
         s.name, s.item, s.kind, s.n, s.ins, s.out, s.len, s.rate, s.fluid = name, item, kind, n, ins, out, length, rate, fluid
-        s.reach = length - 2 if item.endswith("-robot") else length   # end of the last machine
+        s.reach = length - 2 if item in LIMITED else length   # end of the last machine
         s.lead = 6 if item == "electronic-circuit" else 3   # tiles from the end of the group to where its product is on the belt
 
 
@@ -59,7 +59,7 @@ class Layout:
         for i in range(len(groups)): rnd.choice(s.rows).append(i)
         s.side = {(i, j): rnd.random() < .5 for i, g in enumerate(groups) for j in g.ins}
         s.oside = {i: rnd.random() < .5 for i in range(len(groups))}
-        s.dir = [1] * (R + 1)
+        s.dir = [1] * (R + 1); s.stage = "purple" if "production-science-pack" in s.sinks else "yellow" if "utility-science-pack" in s.sinks else None
         s.prod = defaultdict(list)
         for i, g in enumerate(groups):
             if g.out: s.prod[g.out].append(i)
@@ -115,11 +115,19 @@ class Layout:
                         for p in missing: links.append((q, p, j)); incoming[p].add(j)
                     if len(src) > 1: bad += 1; why.append(("two sources", j))
                 else: bad += 2; why.append(("idle makers", j))
-            for p in ps:   # enough machines beside each pair?
-                d = direct.get((p, j))
-                if d and p not in missing:
-                    cap = sum(G[i].rate for i in d)
-                    if need[p][j] > cap * 1.001: bad += 1.5 * (need[p][j] / cap - 1) + .5; why.append(("short", p, j))
+            # enough machines for every set of belts that depends on them? (a maker between two belts counts once)
+            eff = {p: need[p][j] for p in ps if p not in missing}
+            for q, t, i in links:
+                if i == j and t is not None: eff[q] = eff.get(q, 0) + need[t][j]
+            for p, q in eff.items():                                 # a row of makers writes one lane
+                d = [min(450, sum(G[i].rate for i in direct[p, j] if row[i] == r)) for r in {row[i] for i in direct.get((p, j), ())}]
+                if d and q > sum(d) * 1.03: bad += .5 + q / sum(d); why.append(("lane", p, j))
+            keys = list(eff)
+            for m in range(1, 1 << len(keys)):
+                S = [keys[b] for b in range(len(keys)) if m >> b & 1]
+                cap = sum(G[i].rate for i in {i for p in S for i in direct.get((p, j), ())})
+                want = sum(eff[p] for p in S)
+                if cap and want > cap * 1.03: bad += 1.5 * (want / cap - 1) + .5; why.append(("short", S, j))
         # lanes
         lanes = []
         for p in range(R + 1):
@@ -136,6 +144,12 @@ class Layout:
             z = max(0, len(north) - 2) + max(0, len(south) - 2) + max(0, len(north) + len(south) + len(free) - 4)
             if z: bad += z; why.append(("lanes", p))
             lanes.append((north, south, free))
+        for i, r in row.items():                                # at most three inserters fit on one side of a machine, two beside a pipe
+            for sd in (0, 1):
+                k = sum(1 for j in G[i].ins if s.side[i, j] == sd) + (i in direct.get((r + sd, G[i].out), ()))
+                room = 3 if not G[i].fluid or (sd == 0) != (r == 0) else 2
+                if k > 2 and G[i].n > 2 and s.stage: bad += 1; why.append(("poles", G[i].name))   # three on every machine leave no spot for a pole
+                if k > room: bad += k - room; why.append(("inserters", G[i].name))
         for i, r in row.items():                                # pipes come from outside, so only the first and last row can have them
             if G[i].fluid and r not in (0, R - 1): bad += 1; why.append(("pipe", G[i].name))
         leaving = {(a, j) for a, b, j in links}
@@ -172,6 +186,13 @@ class Layout:
                 if us and (p, j) not in leaving and min(start[u] for u in us) + 3 > min(start[i] for i in d): bad += .5; why.append(("no user after", p, j))
                 for u in users.get((p, j), ()):
                     if start[u] + G[u].len > f: bad += .3 + (start[u] + G[u].len - f) / 40; why.append(("downstream", p, j, G[u].name))
+        if s.stage in ("purple", "yellow"):                      # users near the start of a belt get only what is made before them
+            for (p, j), d in direct.items():
+                sg = s.dir[p]; at = lambda i, f: sg * (start[i] + f * G[i].len)
+                us = sorted(users.get((p, j), ()), key=lambda u: at(u, .5)); took = 0
+                for u in us:
+                    took += G[u].ins[j]; made = sum(G[i].rate for i in d if at(i, .5) <= at(u, .5) + 3)
+                    if took > made * 1.03: bad += .5 + (took - made) / 400; why.append(("upstream", p, j)); break
         link = 0
         for a, b, j in links:
             if b is None: link += 25 if s.dir[a] < 0 else 25 + W; continue
@@ -205,7 +226,7 @@ def anneal(make, seconds, seed):
 
 
 A1, A2, CH = "assembling-machine-1", "assembling-machine-2", "chemical-plant"
-EXTERNAL = {"iron-plate", "copper-plate", "steel-plate", "coal", "stone-brick", "plastic-bar", "sulfur", "battery"}  # the last three come from the oil site
+EXTERNAL = {"rocket-fuel", "iron-ore", "stone", "iron-plate", "copper-plate", "steel-plate", "coal", "stone-brick", "plastic-bar", "sulfur", "battery"}  # the last three come from the oil site
 FLUIDS = {"petroleum-gas", "sulfuric-acid", "lubricant", "water", "heavy-oil"}
 CHEMISTRY = ("plastic-bar", "sulfur", "sulfuric-acid", "battery")
 STAGES = {  # assembler, targets per minute, items that leave the block
@@ -213,36 +234,50 @@ STAGES = {  # assembler, targets per minute, items that leave the block
     "blue": (A2, {"chemical-science-pack": 60}, ("chemical-science-pack",)),
     "robots": (A2, {"military-science-pack": 60, "piercing-rounds-magazine": 15, "construction-robot": 5.5, "logistic-robot": 5.5},
                ("military-science-pack", "piercing-rounds-magazine")),
+    # parts for one rocket every 5 minutes, plus the silo itself, the landing pad and platform starter packs from spare capacity
+    "rocket": (A2, {"low-density-structure": 10, "processing-unit": 10, "rocket-silo": .003, "cargo-landing-pad": .003, "space-platform-starter-pack": .003}, ("low-density-structure", "processing-unit")),
 }
+STAGES.update({
+    "lds": (A2, {"low-density-structure": 60}, ("low-density-structure",)),
+    "purple": (A2, {"production-science-pack": 60}, ("production-science-pack",)),
+    "yellow": (A2, {"utility-science-pack": 60}, ("utility-science-pack",)),
+})
+LIMITED = {"construction-robot": 2, "logistic-robot": 2, "rocket-silo": 1, "cargo-landing-pad": 1, "space-platform-starter-pack": 1}  # goes into a chest; stacks to keep
+EXTRA = {"yellow": {"low-density-structure"}}   # made in another block of the same stage
+CIRCUIT_SPARE = {"purple": 1.07, "yellow": 1.2}   # spare circuit assemblers
+SPREAD = {"purple": 130, "yellow": 130}   # most items per minute that one machine may put out
 CELL = {A1: 3, A2: 5}   # assemblers in one circuit cell: cable, circuit, cable (, circuit, cable)
 
 
 def groups(stage, part=8):
     """Shared machine groups for a stage. Big groups are cut into parts of at most `part` machines so they can sit on both sides of a belt."""
     asm, targets, _ = STAGES[stage]
-    need, order = demand(targets, EXTERNAL | FLUIDS - {"sulfuric-acid"})
+    need, order = demand(targets, EXTERNAL | FLUIDS | EXTRA.get(stage, set()))
     out, count = [], {}
     for i in order:
         kind = CH if i in CHEMISTRY else asm
         rate = need[i] - (3 * need["electronic-circuit"] if i == "copper-cable" else 0)  # circuits have their own cable assemblers beside them
-        if rate < .01: continue
+        if rate < 1e-6: continue
         rec = RECIPES[i]; each = rec["out"] * 60 * SPEED[kind] / rec["time"]
-        n = max(1, math.ceil(rate / each - 1e-6))
+        n = max(1, math.ceil(rate * (CIRCUIT_SPARE.get(stage, 1) if i == "electronic-circuit" else 1) / each - 1e-6))   # circuits need some spare
+        if stage in SPREAD: n = max(n, math.ceil(rate / SPREAD[stage] - 1e-6))   # fast recipes: more machines, so that one fast inserter empties each
         solid = {j: a for j, a in rec["in"].items() if j not in FLUIDS}
         fluid = len(solid) < len(rec["in"]) or i in FLUIDS
         if i == "electronic-circuit":
             cell = 3 if rate <= .9 * each else CELL[kind]; g = cell // 2
             for k in range(math.ceil(n / g)):
                 f = min(1, rate / (math.ceil(n / g) * g * each) * 1.02)
+                if stage == "yellow": f = max(f, .92)            # the cells that feed the processing units run flat out
                 out.append(Group(f"circuits {k + 1}", i, kind, cell, {"iron-plate": g * each * f, "copper-plate": 1.5 * g * each * f}, i, 4 * cell - 1, g * each))
             count[i] = (math.ceil(n / g) * g, kind, rate / each); count["cable for circuits"] = (math.ceil(n / g) * (g + 1), kind, rate / each * 1.5)
             continue
         if i == "piercing-rounds-magazine": n = 3
         count[i] = (n, kind, rate / each)
         m = math.ceil(n / part)
+        if stage in ("purple", "yellow"): m = max(m, math.ceil(rate / LANE - .01))   # one group fills one lane
         for k in range(m):
             c = n // m + (k < n % m); r = min(c * each, rate * c / n * 1.02)
-            robot = i.endswith("-robot")
+            robot = i in LIMITED
             out.append(Group(i + (f" {k + 1}" if m > 1 else ""), i, kind, c, {j: a * r / rec["out"] for j, a in solid.items()},
                              None if robot or i in FLUIDS else i, 3 * c + (2 if robot else 0), c * each, fluid))
     if stage == "robots":  # one roboport assembler; its gears wait in a buffer chest
@@ -257,7 +292,7 @@ def solve(stage, rows, seconds, seeds=8, procs=4):
     gs, count, need = groups(stage)
     global _job
     def _job(a):
-        s = anneal(lambda rnd: Layout(gs, EXTERNAL, STAGES[stage][2], a[0], rnd), seconds, a[1])
+        s = anneal(lambda rnd: Layout(gs, EXTERNAL | EXTRA.get(stage, set()), STAGES[stage][2], a[0], rnd), seconds, a[1])
         return s.score(True)["total"], a[0], s.copy()
     with mp.get_context("fork").Pool(procs) as p:
         res = sorted(p.map(_job, [(R, k) for R in rows for k in range(seeds)], chunksize=1), key=lambda r: r[0])
@@ -267,13 +302,13 @@ def solve(stage, rows, seconds, seeds=8, procs=4):
 if __name__ == "__main__":
     stage = sys.argv[1] if len(sys.argv) > 1 else "start"
     sec = float(sys.argv[2]) if len(sys.argv) > 2 else 5
-    rows = [int(r) for r in sys.argv[3].split(",")] if len(sys.argv) > 3 else {"start": [2, 3, 4], "blue": [4, 5, 6], "robots": [3, 4, 5, 6]}[stage]
+    rows = [int(r) for r in sys.argv[3].split(",")] if len(sys.argv) > 3 else {"start": [2, 3, 4], "blue": [4, 5, 6], "robots": [3, 4, 5, 6], "rocket": [4, 5, 6], "lds": [1, 2], "purple": [5, 6, 7], "yellow": [6, 7, 8]}[stage]
     gs, count, res = solve(stage, rows, sec)
     for k, (n, kind, exact) in count.items(): print(f"{k:28} {n:3} x {kind:22} needs {exact:.2f}")
     print(sum(c[0] for c in count.values()), "machines")
     out = []
     for total, R, st in res[:12]:
-        s = Layout(gs, EXTERNAL, STAGES[stage][2], R, random.Random(0)); s.restore(st); f = s.score(True)
+        s = Layout(gs, EXTERNAL | EXTRA.get(stage, set()), STAGES[stage][2], R, random.Random(0)); s.restore(st); f = s.score(True)
         print(R, total, "area", f["area"], "width", f["width"], "feeds", f["feeds"], "links", len(f["links"]), "broken rules", f["why"])
         out.append(dict(R=R, rows=st[0], side=[[i, j, v] for (i, j), v in st[1].items()], oside=list(st[2].items()), dir=st[3], total=total))
     json.dump(out, open(os.path.join(HERE, f"plan-{stage}.json"), "w"))

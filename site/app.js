@@ -101,7 +101,7 @@ async function detail(bp) {
   const picker = all.length > 1 ? el('select', { ariaLabel: 'Blueprint in this book', onchange: e => show(all[e.target.value]) },
     ...all.map((p, i) => el('option', { value: i }, p.label || `Blueprint ${i + 1}`))) : null;
   main.replaceChildren(
-    el('a', { href: `#${stage.id}`, className: 'dim' }, stage.title), el('h2', {}, bp.title), el('p', {}, bp.summary),
+    el('a', { href: `#${stage.id}`, className: 'dim' }, stage.title), el('h2', {}, bp.title), el('p', {}, bp.summary), ...(bp.source ? [el('p', {}, 'Original design: ', el('a', { href: bp.source.url }, bp.source.title))] : []),
     el('div', { className: 'row' }, copyButton(bp), download(bp), el('span', { className: 'dim' }, TESTED[bp.tested]), picker),
     el('details', {}, el('summary', {}, 'Show blueprint text'),
       el('textarea', { value: bp.string, readOnly: true, rows: 8, style: 'width:100%', ariaLabel: 'Blueprint text', onfocus: e => e.target.select() })),

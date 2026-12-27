@@ -13,27 +13,27 @@
   {
    "item": "copper-ore",
    "per_min": 890,
-   "where": "west side"
+   "where": "west side, third belt from the north"
   },
   {
    "item": "coal",
    "per_min": 780,
-   "where": "west side"
+   "where": "west side, second belt from the north"
   },
   {
    "item": "stone",
    "per_min": 700,
-   "where": "west side, bottom belt"
+   "where": "west side, northernmost belt"
   },
   {
    "item": "crude-oil",
    "per_min": 3600,
-   "where": "north side, left pipe"
+   "where": "south side, left pipe"
   },
   {
    "item": "water",
    "per_min": 6800,
-   "where": "north side, right pipe"
+   "where": "south side, right pipe"
   }
  ],
  "outputs": [
@@ -70,7 +70,7 @@
  "steps": [
   "Paste it on the same spot as base 2."
  ],
- "expansion": "Purple and yellow science connect on the east side.",
- "power_kw": 40335,
+ "expansion": "Paste base 4 over it for the rocket silo and white science.",
+ "power_kw": 40526,
  "tested": "in-game"
 }

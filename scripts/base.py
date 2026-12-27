@@ -17,7 +17,7 @@ A1 = "assembling-machine-1"
 STACK = {"transport-belt": 100, "stone-wall": 100, "pipe": 100, "assembling-machine-1": 50, "assembling-machine-2": 50, "electric-mining-drill": 50,
          "lab": 10, "steam-engine": 10, "chemical-plant": 10, "oil-refinery": 10, "offshore-pump": 20, "pumpjack": 20}
 # stock the mall keeps of buildings that no blueprint contains: ore fields, power, outposts
-OUTSIDE = {"electric-mining-drill": 60, "steam-engine": 48, "boiler": 24, "offshore-pump": 3, "pumpjack": 8, "gun-turret": 10, "stone-wall": 100,
+OUTSIDE = {"electric-mining-drill": 60, "steam-engine": 48, "boiler": 24, "offshore-pump": 3, "pumpjack": 28, "gun-turret": 10, "stone-wall": 100,
            "iron-chest": 30, "steel-chest": 5, "transport-belt": 600, "medium-electric-pole": 60, "small-electric-pole": 40, "pipe-to-ground": 60, "pipe": 100}
 
 

@@ -11,7 +11,16 @@ CASES = {
     expect={"flying-robot-frame": 10.8, "military-science-pack": 59.5, "piercing-rounds-magazine": 44},
     watch=["construction-robot", "logistic-robot", "roboport", "military-science-pack", "firearm-magazine", "piercing-rounds-magazine", "grenade", "stone-wall", "flying-robot-frame", "electric-engine-unit",
            "engine-unit", "electronic-circuit", "advanced-circuit", "battery", "plastic-bar", "lubricant", "iron-plate", "copper-plate", "steel-plate", "coal", "stone-brick"]),
- "smelter-column": dict(stack=2, belts=[["iron-ore", -7, 9], ["coal", -7, 11], ["iron-ore", -7, 30], ["coal", -7, 32]], fluids=[], origin=["stone-furnace", 0, 2], sinks=[[25, 10], [25, 31]], expect={"iron-plate": 1780}, watch=["iron-plate"]),
+ "rocket-parts": dict(belts=[], fluids=[], origin=["assembling-machine-2", 2, 4], drain=True, expect={"low-density-structure": 9.9, "processing-unit": 9.9},
+    watch=["low-density-structure", "processing-unit", "rocket-silo", "cargo-landing-pad", "space-platform-starter-pack", "space-platform-foundation", "concrete", "electronic-circuit", "advanced-circuit",
+           "copper-cable", "electric-engine-unit", "engine-unit", "iron-plate", "copper-plate", "steel-plate", "plastic-bar", "stone-brick", "iron-ore", "sulfuric-acid", "water", "lubricant"]),
+ "rocket-fuel-site": dict(belts=[["coal", -3, 0, 1], ["iron-plate", -3, 0, 2]], fluids=[["crude-oil", 38, 23], ["water", 38, 25]], taps=[["lubricant", 38, 7, 100], ["sulfuric-acid", 38, 9, 100]],
+    origin=["chemical-plant", 1, 4], sinks=[[-3, 1], [35, 0]], expect={"rocket-fuel": 11, "plastic-bar": 100, "lubricant": 99, "sulfuric-acid": 95},
+    watch=["rocket-fuel", "solid-fuel", "plastic-bar", "sulfuric-acid", "lubricant", "petroleum-gas", "light-oil", "heavy-oil", "crude-oil", "water", "coal"]),
+ "oil-extension": dict(belts=[], fluids=[["crude-oil", 68, 21], ["water", 67, 19]], taps=[["petroleum-gas", 64, 6, 3100], ["petroleum-gas", 64, 5, 3100], ["petroleum-gas", 64, 4, 3100]], origin=["chemical-plant", 3, 5], sinks=[], expect={"petroleum-gas": 9100},
+    watch=["petroleum-gas", "light-oil", "heavy-oil", "crude-oil", "water"]),
+ "smelter-column": dict(stack=2, extra=[["transport-belt", 53, 4, 12], ["transport-belt", 53, 15, 12], ["transport-belt", 48, -3, 8], ["underground-belt", 48, -2, 8]],
+    belts=[["iron-ore", 53, 4], ["iron-ore", 53, 15], ["coal", 48, -3]], fluids=[], origin=["stone-furnace", 0, 2], sinks=[[0, 5], [0, 16]], expect={"iron-plate": 1780}, watch=["iron-plate", "coal"]),
  "smelter-tile": dict(belts=[["iron-ore", 0, 0, 1], ["coal", 0, 0, 2], ["iron-ore", 0, 10, 1], ["coal", 0, 10, 2],
       ["iron-ore", 0, 11, 1], ["coal", 0, 11, 2], ["iron-ore", 0, 21, 1], ["coal", 0, 21, 2]], fluids=[], origin=["stone-furnace", 0, 2],
     copies=6, stack=2, sinks=[[47, 5], [47, 16]], expect={"iron-plate": 1780}, watch=["iron-plate"]),
@@ -32,6 +41,12 @@ CASES = {
  "oil-site": dict(belts=[["coal", -3, 0], ["iron-plate", 21, 0, 1], ["copper-plate", 21, 0, 2]], fluids=[["crude-oil", 23, 23], ["water", 23, 25]], taps=[["lubricant", 24, 7, 165]],
     origin=["chemical-plant", 1, 4], sinks=[[-3, 1], [21, 1]], expect={"plastic-bar": 105, "sulfur": 34},
     watch=["plastic-bar", "sulfur", "battery", "lubricant", "petroleum-gas", "light-oil", "heavy-oil", "crude-oil", "water", "coal", "iron-plate"]),
+ "science-purple-yellow": dict(modules=True, belts=[["iron-ore", x, 2] for x in (14, 15, 25, 26, 40, 41, 59, 60, 78, 79)] + [["copper-ore", x, 2] for x in (93, 94, 104, 105, 115, 116, 127, 128)]
+    + [["coal", 2, 11], ["coal", 121, 2], ["stone", 2, 21], ["stone", 3, 22]], fluids=[["lubricant", 50, 117], ["sulfuric-acid", 76, 117], ["petroleum-gas", 108, 117]],
+    origin=["assembling-machine-2", 0, 0], sinks=[[57, 115]], expect={"production-science-pack": 45, "utility-science-pack": 45},
+    watch=["production-science-pack", "utility-science-pack", "rail", "iron-stick", "electric-furnace", "productivity-module", "electronic-circuit", "advanced-circuit", "processing-unit", "copper-cable", "low-density-structure",
+           "battery", "flying-robot-frame", "electric-engine-unit", "engine-unit", "pipe", "iron-gear-wheel", "plastic-bar", "steel-plate", "stone-brick", "stone", "iron-plate", "copper-plate", "iron-ore", "copper-ore", "coal",
+           "sulfuric-acid", "lubricant", "petroleum-gas"]),
  "defence-wall": dict(copies=3, belts=[["firearm-magazine", 0, 7]], fluids=[], origin=["gun-turret", 1, 4], watch=[]),
 }
 CASES["oil-site-advanced"] = {**CASES["oil-site"], "expect": {"plastic-bar": 202, "sulfur": 74, "battery": 21, "lubricant": 160}}
@@ -65,6 +80,14 @@ script.on_init(function()
     for pass = 1, 2 do
       for _, g in pairs(ghosts) do if g.valid then g.silent_revive() end end
     end
+    if c.modules then  -- the requested modules, which robots would bring
+      for _, p in pairs(s.find_entities_filtered{name="item-request-proxy"}) do
+        for _, q in pairs(p.insert_plan) do
+          for _ = 1, #(q.items.in_inventory or {}) do p.proxy_target.get_module_inventory().insert{name=q.id.name} end
+        end
+        p.destroy()
+      end
+    end
     if @SHAPES@ then  -- true belt shapes, to compare with a drawing
       for _, e in pairs(s.find_entities_filtered{type="transport-belt"}) do
         if e.belt_shape ~= "straight" then log(string.format("RESULT %s CURVE %.1f %.1f %s %d", id, e.position.x, e.position.y, e.belt_shape, e.direction)) end
@@ -77,6 +100,9 @@ script.on_init(function()
       if not best or e.position.y < best.y or (e.position.y == best.y and e.position.x < best.x) then best = e.position end
     end
     local dx, dy = best.x - c.ax, best.y - c.ay
+    for _, x in pairs(c.extra or {}) do  -- belts around the blueprint that the player lays
+      s.create_entity{name=x[1], position={x[2]+.5+dx, x[3]+.5+dy}, direction=x[4], force="player", type=x[1] == "underground-belt" and "input" or nil}
+    end
     local run = {id=id, s=s, belts={}, dx=dx, dy=dy, last={}, built=#ghosts}
     for _, b in pairs(c.belts) do
       local e = s.find_entities_filtered{type="transport-belt", position={b[2]+.5+dx, b[3]+.5+dy}}[1]

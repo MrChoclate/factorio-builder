@@ -516,6 +516,66 @@
 },
 "out": 1,
 "time": 1
+},
+"space-platform-starter-pack": {
+"in": {
+"space-platform-foundation": 60,
+"steel-plate": 20,
+"processing-unit": 20
+},
+"out": 1,
+"time": 60
+},
+"space-platform-foundation": {
+"in": {
+"steel-plate": 20,
+"copper-cable": 20
+},
+"out": 1,
+"time": 10
+},
+"thruster": {
+"in": {
+"steel-plate": 10,
+"processing-unit": 10,
+"electric-engine-unit": 5
+},
+"out": 1,
+"time": 10
+},
+"asteroid-collector": {
+"in": {
+"low-density-structure": 20,
+"electric-engine-unit": 8,
+"processing-unit": 5
+},
+"out": 1,
+"time": 10
+},
+"crusher": {
+"in": {
+"low-density-structure": 20,
+"steel-plate": 10,
+"electric-engine-unit": 10
+},
+"out": 1,
+"time": 10
+},
+"cargo-bay": {
+"in": {
+"steel-plate": 20,
+"low-density-structure": 20,
+"processing-unit": 5
+},
+"out": 1,
+"time": 10
+},
+"solid-fuel-from-petroleum-gas": {
+"in": {
+"petroleum-gas": 20
+},
+"out": 1,
+"time": 1
 }
 },
 "raw": {

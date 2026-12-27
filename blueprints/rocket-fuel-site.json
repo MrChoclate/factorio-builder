@@ -1,0 +1,64 @@
+{
+ "id": "rocket-fuel-site",
+ "title": "Rocket fuel site",
+ "stage": "space",
+ "order": 4,
+ "summary": "Turns crude oil into rocket fuel first, then uses the petroleum that comes with it for plastic, and adds acid and lubricant pipes for the rocket parts block.",
+ "inputs": [
+  {
+   "item": "coal",
+   "per_min": 60,
+   "where": "west side, upper belt, north lane"
+  },
+  {
+   "item": "iron-plate",
+   "per_min": 2,
+   "where": "west side, upper belt, south lane"
+  },
+  {
+   "item": "crude-oil",
+   "per_min": 3600,
+   "where": "south-east pipe"
+  },
+  {
+   "item": "water",
+   "per_min": 5000,
+   "where": "south-east pipe, below the crude"
+  }
+ ],
+ "outputs": [
+  {
+   "item": "rocket-fuel",
+   "per_min": 12,
+   "where": "east side belt"
+  },
+  {
+   "item": "plastic-bar",
+   "per_min": 100,
+   "where": "west side, lower belt"
+  },
+  {
+   "item": "lubricant",
+   "per_min": 100,
+   "where": "east side, upper pipe"
+  },
+  {
+   "item": "sulfuric-acid",
+   "per_min": 100,
+   "where": "east side, lower pipe"
+  }
+ ],
+ "requires": [
+  "rocket-fuel",
+  "advanced-oil-processing",
+  "lubricant",
+  "sulfur-processing"
+ ],
+ "steps": [
+  "Connect crude and water at the south-east corner and one belt with coal and iron on the west side.",
+  "Light oil is only cracked while its tank holds more than 5,000, so rocket fuel always comes first."
+ ],
+ "expansion": "Paste a second one beside it for more launches.",
+ "power_kw": 3884,
+ "tested": "in-game"
+}

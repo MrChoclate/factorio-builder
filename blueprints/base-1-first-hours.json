@@ -8,22 +8,22 @@
   {
    "item": "iron-ore",
    "per_min": 900,
-   "where": "west side"
+   "where": "west side, fourth belt from the north"
   },
   {
    "item": "copper-ore",
    "per_min": 230,
-   "where": "west side, below the iron; 900 while everything fills up"
+   "where": "west side, third belt from the north; 900 while everything fills up"
   },
   {
    "item": "coal",
    "per_min": 125,
-   "where": "west side, below the copper"
+   "where": "west side, second belt from the north"
   },
   {
    "item": "stone",
    "per_min": 130,
-   "where": "west side, bottom belt; only while the mall fills up"
+   "where": "west side, northernmost belt; only while the mall fills up"
   }
  ],
  "outputs": [
