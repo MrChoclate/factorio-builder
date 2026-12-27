@@ -198,7 +198,11 @@ need = function(i, n)                                  -- how many are in hand; 
   end
   local name = RI[i]; local r = name and R[name]
   if r and f.recipes[name] and f.recipes[name].enabled then
-    local out = r.o[i]; local l = S.by[name] or {}; local n = math.ceil(short/out); local some = false
+    local out = r.o[i]; local l = S.by[name] or {}
+    if not (S.idle2 and S.idle2 > 60) then                    -- once belts feed machines for this, nobody carries for the others
+      for _, m in pairs(l) do if not m.h and m.c <= S.conn then depth = depth - 1; return got end end
+    end
+     local n = math.ceil(short/out); local some = false
     for _, m in ipairs(l) do
       if n <= 0 then break end
       if m.e.get_recipe() then
@@ -313,6 +317,9 @@ local function think()
   end
   -- coal for furnaces that a drill feeds, and for the drill
   isres = false; pri = 1
+  for _, m in pairs(S.by["small-electric-pole"] or {}) do                     -- wood never comes by belt
+    if not m.h and m.e.get_recipe() and m.e.get_item_count("wood") < 25 then job{what="feed", m=m, give={wood=need("wood", 50)}, name="wood", x=m.x, y=m.y} end
+  end
   for _, m in pairs(S.by.smelt or {}) do
     if m.dr and not seen[m] and m.e.get_fuel_inventory() and m.e.get_fuel_inventory().get_item_count() < 3 then
       seen[m] = true; local c = need("coal", 15); if c > 0 then job{what="feed", m=m, give={coal=c}, name="refuel", x=m.x, y=m.y} end
@@ -489,7 +496,7 @@ script.on_event(defines.events.on_tick, function(ev)
           if ok then q.researched = true; lg("tech " .. n) end
         end
       end
-      if f.technologies["oil-gathering"].researched and not f.technologies["oil-processing"].researched and (S.inv.pumpjack or 0) > 0 then f.technologies["oil-processing"].researched = true; lg("tech oil-processing, first pumpjack set") end
+      if f.technologies["oil-gathering"].researched and not f.technologies["oil-processing"].researched and ((S.inv.pumpjack or 0) > 0 or S.stock and S.stock.pumpjack) then f.technologies["oil-processing"].researched = true; spend(40, "walking"); lg("tech oil-processing, first pumpjack set") end
       if not f.current_research then
         for _, n in ipairs(P.techs) do
           local T, q = P.T[n], f.technologies[n]

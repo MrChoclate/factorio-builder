@@ -29,7 +29,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import score as S
 from flow import trace
 
-HAND = dict(feed=0.35, visit_work=60.0, visit_walk=1.0, round_work=100.0, belt_speed=1.875, chest_s=300.0, stacks=80, cell=14.0)
+# hand_share (part of the time a hand-fed machine really works) and carry_factor were fitted to one game run, the first 14 steps
+# of the compact-bootstrap plan: step 14 at 1:45 in both. The first ten steps are still up to twice too fast.
+HAND = dict(feed=0.35, visit_work=60.0, coal_work=300.0, hand_share=0.2, carry_factor=5.0, visit_walk=1.0, round_work=100.0, belt_speed=1.875, chest_s=300.0, stacks=80, cell=14.0)
 VIRTUAL = ("electric-mining-drill", "burner-mining-drill", "steam-engine", "boiler", "offshore-pump", "pumpjack")
 SM = {"iron-plate": "iron-ore", "copper-plate": "copper-ore", "stone-brick": "stone", "steel-plate": "iron-plate"}
 count = lambda v: sum(v.values()) if isinstance(v, dict) else v
@@ -69,6 +71,8 @@ class Base:
         # the first assembler and furnace stand where the player starts: beside the first hand-fed assemblers
         l = [(m[4], m[5]) for m in b.mach if m[8] and g.M[m[1]]["kind"] == "assembling-machine"][:8] or [(m[4], m[5]) for m in b.mach[:4]] or [(0.0, 0.0)]
         b.start = tuple(doc.get("start") or (sorted(p[0] for p in l)[len(l) // 2], sorted(p[1] for p in l)[len(l) // 2]))
+        near = {(math.floor(x) + p, math.floor(y) + q) for st in b.steps for _, _, x, y in st.get("drills") or [] for p in (-1, 0, 1) for q in (-1, 0, 1)}
+        b.drilled = {i for i, e in enumerate(b.ents) if g.M.get(e["name"], {}).get("kind") == "furnace" and (math.floor(e["position"]["x"]), math.floor(e["position"]["y"])) in near}
         made = {v: k for k, v in SM.items() if k != "steel-plate"}; b.found = defaultdict(list)       # item -> [(step, x, y)] beside hand-fed machines
         for k, st in enumerate(b.steps):
             for _, ore, x, y in st.get("drills") or []:
@@ -161,7 +165,7 @@ def tour(points, start):
 def run(b, rate=60, par=None):
     g = b.g; par = {**S.PARAMS, "parallel": 1, **HAND, **(par or {})}
     s = S.Sim(g, [], rate, par, True, (0, .1, 9, 1)); s.W = Counter(); s.need = dict(s.loads(s.target)); s.TR = 0.0; s.adv_stage = []; s.prod = {}; s.stuck = None
-    s.q["person"] = S.Queue(); walk = par["detour"] / par["walk_speed"]
+    s.q["person"] = S.Queue(); s.q["hand"].add(0, .5 * par["hand_share"] - .5); walk = par["detour"] / par["walk_speed"]
     seq, seen = [], set()
     def want(t):
         for x in g.closure(t):
@@ -195,7 +199,7 @@ def run(b, rate=60, par=None):
     def at(i, here=None):
         l = [q for q in b.found.get(i, []) if q[0] < now_step[0]] if i != "lab" else [(0, m[4], m[5]) for m in b.mach if m[3] == "lab"]
         return min(l, key=lambda q: math.dist(q[1:], here or b.start))[1:] if l else b.start
-    now_step = [0]
+    now_step = [0]; off = set()
     def learn():
         nonlocal P
         left = {t: g.T[t] for t in s.techs}
@@ -227,10 +231,10 @@ def run(b, rate=60, par=None):
             grp = S.group_of(g, r); h = byhand[grp]; total = s.q[grp].total
             if total > 0 and not h: continue
             unit = 1.0 if h == 0 else h; part = 1.0 if total <= 0 else min(1.0, h / total)
-            visits = math.ceil(n * part * g.R[r]["t"] / par["visit_work"])
+            visits = math.ceil(n * part * g.R[r]["t"] / (par["coal_work"] if grp == "smelt" and b.drilled else par["visit_work"]))      # drills bring the ore: only coal is carried
             here = at(next(iter(g.R[r]["o"]))); far = max([0.0] + [math.dist(at(i, here), here) for i in g.R[r]["i"] if i not in S.SOLID])
             carry += math.ceil(n * part * g.R[r]["t"] / unit / par["round_work"]) * 2 * max(0.0, far - par["reach"]) * walk
-            carry += visits * (par["feed"] * (len(g.R[r]["i"]) + .3) + par["pickup"] + par["visit_walk"])
+            carry += par["carry_factor"] * visits * (par["feed"] * (len(g.R[r]["i"]) + .3) + par["pickup"] + par["visit_walk"])
         pts = {}
         for i in need:
             l = [(x, y) for c, x, y in makers.get(i, []) if c < k]
@@ -258,14 +262,18 @@ def run(b, rate=60, par=None):
             for q, c in s.waiting.pop("oil-processing", []): s.q[q].add(max(end, c[0]), c[1])
         for i, n, r, grp, x, y, _, d, h, ok in joins[k]:
             if ok <= 0: continue
-            if not h and (i in b.hand or n == "lab") and k > b.at[i]: byhand[grp] -= 1; linked[grp] += 1; continue      # belts take over
+            if not h and i in off: continue
+            if not h and (i in b.hand or n == "lab") and k > b.at[i]: byhand[grp] -= 1; linked[grp] += 1; s.q[grp].add(end, g.M[n]["speed"] * (1 - par["hand_share"]) if n != "lab" and i not in b.drilled else 0.0); continue      # belts take over
             linked[grp] += not h
-            s.activate(grp, end + d / par["belt_speed"], g.M[n]["speed"] * ok)
-            if h: byhand[grp] += 1
+            if not h and byhand[grp] > 0 and grp != "lab":         # belts feed this now: nobody carries for the hand-fed ones any more
+                for m in b.mach:
+                    if m[8] and m[3] == grp and b.at[m[0]] <= k and m[0] not in off and not (grp == "smelt" and m[0] in b.drilled): off.add(m[0]); byhand[grp] -= 1; s.q[grp].add(end, -g.M[m[1]]["speed"] * par["hand_share"])
+            s.activate(grp, end + d / par["belt_speed"], g.M[n]["speed"] * ok * (par["hand_share"] if h and i not in b.drilled and n != "lab" else 1.0))
+            if h and i not in off: byhand[grp] += 1
             if grp == "refinery" and not s.adv_stage: s.adv_stage = [end]; s.adv = max(end, s.unlock.get("advanced-oil-processing", math.inf))
         for i, q in b.gone.items():
             if q == k and b.ents[i]["name"] in g.M:
-                m = next(m for m in b.mach if m[0] == i); s.q[m[3]].add(end, -g.M[m[1]]["speed"]); byhand[m[3]] -= m[8]
+                m = next(m for m in b.mach if m[0] == i); s.q[m[3]].add(end, -g.M[m[1]]["speed"] * (par["hand_share"] if m[8] and i not in b.drilled and m[1] != "lab" else 1.0)); byhand[m[3]] -= m[8]
         log.append(dict(step=k, name=st.get("name", st.get("id")), ready=ready, why=why, start=start, end=end, pieces=sum(need.values()), **{a: round(c, 1) for a, c in t.items()}))
         issue, prev = max(now, prev), start; P = end; pos = p2
     while s.techs:
