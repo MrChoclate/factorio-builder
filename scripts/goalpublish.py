@@ -119,7 +119,8 @@ def main():
         book = {"blueprint_book": {"item": "blueprint-book", "label": m["title"], "blueprints": [{**d, "index": i} for i, d in enumerate(pages)], "active_index": 0, "version": pages[0]["blueprint"]["version"]}}
         write(m, encode(book), st[last - 1].kw())
     want = Counter((e["name"], e["position"]["x"] - ox, e["position"]["y"] - oy) for e in b.ents if e["_s"] < G.RING)
-    norm = lambda c: Counter((n, x - min(v[1] for v in c), y - min(v[2] for v in c)) for n, x, y in c.elements())
+    def norm(c):
+        x0, y0 = min(k[1] for k in c), min(k[2] for k in c); return {(n, x - x0, y - y0): v for (n, x, y), v in c.items()}
     assert norm(count) == norm(want), "the books do not hold the tested base"
     for k, s in zip((G.RING, G.WALL), st[-2:]): write(META[k], encode(s.obj()), s.kw())
     json.dump(tested, open(path, "w"), indent=1)
