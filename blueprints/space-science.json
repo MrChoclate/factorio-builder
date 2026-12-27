@@ -1,0 +1,27 @@
+{
+ "id": "space-science",
+ "title": "Space science platform",
+ "stage": "space",
+ "order": 10,
+ "summary": "60 space science per minute from asteroids alone. It is also the front half of the inner planets ship.",
+ "inputs": [],
+ "outputs": [
+  {
+   "item": "space-science-pack",
+   "per_min": 60,
+   "where": "in the hub; stops at 2,000 in stock"
+  }
+ ],
+ "requires": [
+  "space-platform",
+  "space-science-pack",
+  "electric-energy-distribution-2"
+ ],
+ "steps": [
+  "Launch a space platform starter pack, then paste this on the new platform with the two hubs exactly on top of each other.",
+  "It needs about 170 more platform foundations (4 rockets) and the buildings; the hub asks for them by itself.",
+  "On Nauvis, set the cargo landing pad to request space science packs."
+ ],
+ "expansion": "Paste the inner planets ship on top to turn it into a ship. Nothing has to be removed.",
+ "tested": "calculated"
+}

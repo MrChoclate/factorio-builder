@@ -1,8 +1,8 @@
 [
  {"id": "start", "title": "First hours", "goal": "Smelting, red and green science, ammo, and a mall that makes the buildings you place.", "planned": [{"title": "Mall", "id": "mall"}]},
  {"id": "robots", "title": "Robots", "goal": "Blue and military science, and a compact base that makes 10 robots per minute.", "planned": [{"title": "Military science", "id": "science-military"}]},
- {"id": "space", "title": "Rocket and platforms", "goal": "Launch rockets and fly the first space platform.", "planned": [{"title": "Rocket silo supply"}, {"title": "Starter space platform"}]},
- {"id": "planets", "title": "Other planets", "goal": "A landing base for each planet.", "planned": [{"title": "Vulcanus base"}, {"title": "Fulgora base"}, {"title": "Gleba base"}, {"title": "Aquilo base"}]},
+ {"id": "space", "title": "Rocket and platforms", "goal": "Launch rockets and fly the first space platform.", "planned": [{"title": "Rocket silo supply"}, {"title": "Space science platform", "id": "space-science"}, {"title": "Inner planets ship", "id": "inner-ship"}]},
+ {"id": "planets", "title": "Other planets", "goal": "A landing base for each planet.", "planned": [{"title": "Vulcanus base", "id": "vulcanus-base"}, {"title": "Fulgora base", "id": "fulgora-base"}, {"title": "Gleba base", "id": "gleba-base"}, {"title": "Aquilo base", "id": "aquilo-base"}]},
  {"id": "beacons", "title": "Foundries and beacons", "goal": "Replace the smelters with foundries, modules and beacons.", "planned": [{"title": "Beaconed foundry block"}, {"title": "Electromagnetic plant circuits"}, {"title": "Module factory"}]},
  {"id": "legendary", "title": "Legendary megabase", "goal": "Legendary machines, beacons and modules.", "planned": [{"title": "Quality upcycler"}, {"title": "Legendary foundry block"}, {"title": "Megabase science block"}]}
 ]

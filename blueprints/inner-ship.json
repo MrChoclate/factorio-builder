@@ -1,0 +1,33 @@
+{
+ "id": "inner-ship",
+ "title": "Inner planets ship",
+ "stage": "space",
+ "order": 20,
+ "summary": "Flies cargo between Nauvis, Vulcanus, Fulgora and Gleba, and makes its own fuel and ammo.",
+ "inputs": [],
+ "outputs": [
+  {
+   "item": "firearm-magazine",
+   "per_min": 37,
+   "where": "for its own turrets; stops at 1,000 in the hub"
+  },
+  {
+   "item": "space-science-pack",
+   "per_min": 45,
+   "where": "in the hub; stops at 100 in stock"
+  }
+ ],
+ "requires": [
+  "space-platform-thruster",
+  "physical-projectile-damage-5",
+  "weapon-shooting-speed-5",
+  "inserter-capacity-bonus-2"
+ ],
+ "steps": [
+  "Paste it on a new platform or on the science platform, with the hubs on top of each other.",
+  "Add a schedule that returns to Nauvis after each planet. At Nauvis, wait until the hub holds 900 firearm magazines; the first fill takes about 35 minutes.",
+  "Don't leave it parked at Vulcanus, Fulgora or Gleba: asteroids there use up the ammo."
+ ],
+ "expansion": "Space is free on both sides for more turrets, and behind the furnaces for cargo bays. It is not strong enough for Aquilo.",
+ "tested": "calculated"
+}

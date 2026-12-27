@@ -77,6 +77,12 @@ def body(p, d):
         return layers(p.get("off_animation"), d)
     if t == "roboport":
         return [l for k in ("base", "base_patch", "door_animation_down", "door_animation_up") for l in layers(p.get(k), d)]
+    if t == "accumulator":
+        return layers(p["chargable_graphics"]["picture"], d)
+    if t.endswith("-combinator"):
+        return layers(p["sprites"], d)
+    if t == "space-platform-hub":  # one entry per render layer, bottom first
+        return [l for part in g["picture"] for l in layers(part, d)]
     if "animation_list" in g:
         return [l for a in g["animation_list"] if a.get("always_draw") for l in layers(a.get("animation"), d)]
     out = layers(g.get("idle_animation") or g.get("animation"), d)
@@ -169,6 +175,11 @@ def main():
     if listing:
         print("\n".join(sorted({f["filename"] for ls in pictures.values() for f in ls})))
         return
+
+    lost = sorted({f["filename"] for ls in pictures.values() for f in ls if not os.path.exists(local(f["filename"]))})
+    if lost:  # those buildings stay plain boxes
+        print("missing files:", *lost, sep="\n  ")
+        pictures = {k: ls for k, ls in pictures.items() if not any(f["filename"] in lost for f in ls)}
 
     from PIL import Image, ImageChops
     cache, made = {}, []

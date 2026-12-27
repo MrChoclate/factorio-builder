@@ -1,0 +1,61 @@
+{
+ "id": "vulcanus-base",
+ "title": "Vulcanus base",
+ "stage": "planets",
+ "order": 10,
+ "summary": "60 metallurgic science per minute, with its own steam power plant.",
+ "inputs": [
+  {
+   "item": "tungsten-ore",
+   "per_min": 453,
+   "where": "west side, top belt, north lane"
+  },
+  {
+   "item": "coal",
+   "per_min": 240,
+   "where": "west side, top belt, south lane"
+  },
+  {
+   "item": "calcite",
+   "per_min": 33,
+   "where": "west side, lowest belt"
+  },
+  {
+   "item": "lava",
+   "per_min": 11500,
+   "where": "south-west pipe"
+  },
+  {
+   "item": "sulfuric-acid",
+   "per_min": 4600,
+   "where": "north-west pipe, and the pipe at the south for the power plant"
+  }
+ ],
+ "outputs": [
+  {
+   "item": "metallurgic-science-pack",
+   "per_min": 60,
+   "where": "two chests in the middle row, on the right"
+  },
+  {
+   "item": "stone",
+   "per_min": 505,
+   "where": "west side, belt just above the calcite"
+  }
+ ],
+ "requires": [
+  "metallurgic-science-pack",
+  "logistic-system",
+  "worker-robots-speed-2",
+  "worker-robots-storage-1",
+  "inserter-capacity-bonus-2"
+ ],
+ "steps": [
+  "Make tungsten carbide in the three assemblers first: 8 foundries need 400. Foundries can be made in an assembling machine 2.",
+  "About 60 logistic robots do the carrying; put them in the roboport.",
+  "Send the stone belt into lava with an inserter, otherwise the lava foundries stop when it fills up.",
+  "The base powers itself (about 20 MW) and restarts by itself after a blackout."
+ ],
+ "expansion": "Foundries have 4 module slots and the rows leave room for beacons above the top row. The science waits in the chests for a rocket silo's requests.",
+ "tested": "in-game"
+}

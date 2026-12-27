@@ -37,7 +37,7 @@ export function boxes(bp) {
     if (dir % 2) [w, h] = [h, w];
     return { e, dir, mirror: !!e.mirror, w, h, x: e.position.x - w / 2, y: e.position.y - h / 2 };
   });
-  for (const t of bp.tiles ?? []) out.unshift({ tile: true, e: t, w: 1, h: 1, x: t.position.x, y: t.position.y });
+  for (const t of bp.tiles ?? []) out.unshift({ tile: true, e: t, dir: 0, w: 1, h: 1, x: t.position.x, y: t.position.y });
   return out;
 }
 
