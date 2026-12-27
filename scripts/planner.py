@@ -47,6 +47,8 @@ def raw_cost(counts):
 class Group:
     def __init__(s, name, item, kind, n, ins, out, length, rate, fluid=False):
         s.name, s.item, s.kind, s.n, s.ins, s.out, s.len, s.rate, s.fluid = name, item, kind, n, ins, out, length, rate, fluid
+        s.reach = length - 2 if item.endswith("-robot") else length   # end of the last machine
+        s.lead = 6 if item == "electronic-circuit" else 3   # tiles from the end of the group to where its product is on the belt
 
 
 class Layout:
@@ -136,6 +138,7 @@ class Layout:
             lanes.append((north, south, free))
         for i, r in row.items():                                # pipes come from outside, so only the first and last row can have them
             if G[i].fluid and r not in (0, R - 1): bad += 1; why.append(("pipe", G[i].name))
+        leaving = {(a, j) for a, b, j in links}
         # positions along x: users stay downstream of makers
         pos = {}
         W = 0
@@ -150,20 +153,25 @@ class Layout:
                     x = st + G[i].len + 1
             for (p, j), d in direct.items():
                 if s.dir[p] > 0:
-                    e = min(start[i] for i in d)
+                    e = min(start[i] + G[i].lead for i in d)     # behind the first inserter that puts it on the belt
                     f = max(start[i] + G[i].len for i in d)
                     us = users.get((p, j), ())
+                    if len(us) > 1 and (p, j) not in leaving:            # the last maker needs a user after it
+                        u = max(us, key=lambda u: start[u] + G[u].reach)
+                        if start[u] + G[u].reach < f + 2: start[u] = f + 2 - G[u].reach; ch = True
                     for u in us:
-                        lo = max(e + 1, (f - G[u].len + 1) if len(us) == 1 else e + 1)
+                        lo = max(e, (f + 2 - G[u].reach) if len(us) == 1 and (p, j) not in leaving else e)
                         if start[u] < lo: start[u] = lo; ch = True
             if not ch: break
         else: bad += 1; why.append("order")
         W = max(start[i] + G[i].len for i in row)
         for (p, j), d in direct.items():                         # belts running west: users must sit west of the makers
             if s.dir[p] < 0:
-                f = max(start[i] + G[i].len for i in d)
+                f = max(start[i] + G[i].len - G[i].lead for i in d)
+                us = users.get((p, j), ())
+                if us and (p, j) not in leaving and min(start[u] for u in us) + 3 > min(start[i] for i in d): bad += .5; why.append(("no user after", p, j))
                 for u in users.get((p, j), ()):
-                    if start[u] + G[u].len > f - 1: bad += .3 + (start[u] + G[u].len - f) / 40; why.append(("downstream", p, j, G[u].name))
+                    if start[u] + G[u].len > f: bad += .3 + (start[u] + G[u].len - f) / 40; why.append(("downstream", p, j, G[u].name))
         link = 0
         for a, b, j in links:
             if b is None: link += 25 if s.dir[a] < 0 else 25 + W; continue
@@ -203,8 +211,9 @@ CHEMISTRY = ("plastic-bar", "sulfur", "sulfuric-acid", "battery")
 STAGES = {  # assembler, targets per minute, items that leave the block
     "start": (A1, {"automation-science-pack": 60, "logistic-science-pack": 60}, ("automation-science-pack", "logistic-science-pack")),
     "blue": (A2, {"chemical-science-pack": 60}, ("chemical-science-pack",)),
-    "robots": (A2, {"chemical-science-pack": 60, "military-science-pack": 60, "piercing-rounds-magazine": 15, "construction-robot": 5.5, "logistic-robot": 5.5},
-               ("chemical-science-pack", "military-science-pack", "piercing-rounds-magazine"))}
+    "robots": (A2, {"military-science-pack": 60, "piercing-rounds-magazine": 15, "construction-robot": 5.5, "logistic-robot": 5.5},
+               ("military-science-pack", "piercing-rounds-magazine")),
+}
 CELL = {A1: 3, A2: 5}   # assemblers in one circuit cell: cable, circuit, cable (, circuit, cable)
 
 
@@ -222,10 +231,10 @@ def groups(stage, part=8):
         solid = {j: a for j, a in rec["in"].items() if j not in FLUIDS}
         fluid = len(solid) < len(rec["in"]) or i in FLUIDS
         if i == "electronic-circuit":
-            g = CELL[kind] // 2
+            cell = 3 if n == 1 else CELL[kind]; g = cell // 2
             for k in range(math.ceil(n / g)):
                 f = min(1, rate / (math.ceil(n / g) * g * each) * 1.02)
-                out.append(Group(f"circuits {k + 1}", i, kind, CELL[kind], {"iron-plate": g * each * f, "copper-plate": 1.5 * g * each * f}, i, 4 * CELL[kind] - 1, g * each))
+                out.append(Group(f"circuits {k + 1}", i, kind, cell, {"iron-plate": g * each * f, "copper-plate": 1.5 * g * each * f}, i, 4 * cell - 1, g * each))
             count[i] = (math.ceil(n / g) * g, kind, rate / each); count["cable for circuits"] = (math.ceil(n / g) * (g + 1), kind, rate / each * 1.5)
             continue
         if i == "piercing-rounds-magazine": n = 3
@@ -258,7 +267,7 @@ def solve(stage, rows, seconds, seeds=8, procs=4):
 if __name__ == "__main__":
     stage = sys.argv[1] if len(sys.argv) > 1 else "start"
     sec = float(sys.argv[2]) if len(sys.argv) > 2 else 5
-    rows = [int(r) for r in sys.argv[3].split(",")] if len(sys.argv) > 3 else {"start": [2, 3, 4], "blue": [4, 5, 6], "robots": [6, 7, 8]}[stage]
+    rows = [int(r) for r in sys.argv[3].split(",")] if len(sys.argv) > 3 else {"start": [2, 3, 4], "blue": [4, 5, 6], "robots": [3, 4, 5, 6]}[stage]
     gs, count, res = solve(stage, rows, sec)
     for k, (n, kind, exact) in count.items(): print(f"{k:28} {n:3} x {kind:22} needs {exact:.2f}")
     print(sum(c[0] for c in count.values()), "machines")

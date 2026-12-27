@@ -69,9 +69,11 @@ def main(source=ROOT / "blueprints", out=ROOT / "dist"):
     recipes = {e["recipe"] for e in placed if e.get("recipe")}
     recipes = {r for r in recipes if r not in icons and "recipe/" + r not in icons}
     if buildings:
-        errors.append("no preview picture for " + ", ".join(sorted(buildings)) + ": run scripts/make_sprites.py")
+        print("::warning::Previews show a box with an icon for " + ", ".join(sorted(buildings)) + ". Run scripts/make_sprites.py.")
+        for name in sorted(buildings - icons.keys()):
+            print(f"::warning::{name} has no icon either, so its box is blank.")
     if recipes:
-        errors.append("no icon for recipe " + ", ".join(sorted(recipes)) + ": run tools/build_icons.py")
+        print("::warning::No icon for recipe " + ", ".join(sorted(recipes)) + ": run tools/build_icons.py")
     if errors:
         sys.exit("\n".join(errors))
     shutil.rmtree(out, ignore_errors=True)

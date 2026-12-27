@@ -84,7 +84,7 @@ const LETTER = 'NESW';
 const at = (x, y) => `${Math.floor(x)},${Math.floor(y)}`;
 const turn = ([x, y], dir) => { for (let i = 0; i < dir; i++) [x, y] = [-y, x]; return [x, y]; };
 const isBelt = n => n.endsWith('transport-belt'), isUnder = n => n.endsWith('underground-belt'), isSplitter = n => /(^|-)splitter$/.test(n);
-const isPipe = n => n === 'pipe' || n === 'heat-pipe', isWall = n => n === 'stone-wall';
+const isPipe = n => n === 'pipe', isHeat = n => n === 'heat-pipe', isWall = n => n === 'stone-wall';
 
 /** For every tile that something moves items onto, the directions they arrive in. */
 export function beltFeeds(list) {
@@ -145,6 +145,7 @@ function drawSprites(g, list, b, s, art) {
     return !!f;
   };
   const feeds = beltFeeds(list), links = pipeLinks(list, art), walls = new Set(list.filter(i => isWall(i.e.name)).map(i => at(i.e.position.x, i.e.position.y)));
+  const heat = new Set(list.filter(i => isHeat(i.e.name)).map(i => at(i.e.position.x, i.e.position.y)));
   const around = (x, y, test) => DIRS.map(([dx, dy]) => test(at(x, y), at(x + dx, y + dy)) ? 1 : 0);
   const ground = [], standing = [], arms = [], icons = [], shadows = [];
 
@@ -171,6 +172,9 @@ function drawSprites(g, list, b, s, art) {
     } else if (isPipe(n)) {
       const key = pipeKey(around(x, y, (a, c) => links.has(`${a}>${c}`) && links.has(`${c}>${a}`)));
       standing.push([y - .5, () => put(`${n}/${key}`, x, y)]);
+    } else if (isHeat(n)) {
+      const key = pipeKey(around(x, y, (a, c) => heat.has(c))).replace(/^corner_(\w+)_(\w+)$/, 'corner_$2_$1').replace(/.*_single$/, 'single');
+      ground.push(() => put(`${n}/${key}`, x, y));
     } else if (isWall(n)) {
       const key = `${n}/${wallKey(around(x, y, (a, c) => walls.has(c)))}`;
       shadows.push(() => put(`${key}/shadow`, x, y));
@@ -190,7 +194,11 @@ function drawSprites(g, list, b, s, art) {
       if (key) {
         shadows.push(() => put(`${key}/shadow`, x, y));
         standing.push([y + h / 2 - .5, () => put(key, x, y)]);
-      } else standing.push([y, () => { g.fillStyle = colour(n); g.fillRect((item.x - b.x) * s + 1, (item.y - b.y) * s + 1, w * s - 2, h * s - 2); }]);
+      } else standing.push([y, () => {
+        g.fillStyle = colour(n);
+        g.fillRect((item.x - b.x) * s + 1, (item.y - b.y) * s + 1, w * s - 2, h * s - 2);
+        if (!e.recipe) art.icon(g, n, (x - b.x) * s, (y - b.y) * s, Math.min(w, h) * s * .8);
+      }]);
       if (e.recipe) icons.push(() => {
         const z = Math.min(w, h) * s * .5, X = (x - b.x) * s, Y = (y - b.y) * s;
         g.fillStyle = 'rgb(20 20 20 / .65)'; g.beginPath(); g.arc(X, Y, z * .62, 0, 7); g.fill();

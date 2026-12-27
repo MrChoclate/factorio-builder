@@ -27,7 +27,7 @@ class Real:
         s.g, s.R, s.f = gs, plan["R"], lay.score(True)
         s.lay, s.b = lay, BP(label, icons, text)
         s.W = s.f["width"]
-        s.nets = []      # what the surroundings have to connect
+        s.pipes = {}     # fluid -> tile where it enters
         s.assign()
 
     # which item goes on which belt and lane of each pair: (pair, item) -> [(belt 0/1, lane "N"/"S")]
@@ -292,7 +292,11 @@ def block(stage, label, icons, text, goals, pole="medium-electric-pole", fluids=
                 if r.f["why"]: break
                 b = r.build()
                 if not r.surround(goals, m, tries): continue
-                if fluids and b.route(list(fluids), pad=(0, 4)) is None: continue
+                if fluids:   # the pipes enter at the west edge, above or below the rows
+                    ys = [t[1] for t in b.tile]
+                    top = all(t[1] < PITCH for n in fluids for t, _ in b.nets[n]); y = min(ys) - 2 if top else max(ys) + 2
+                    for n in fluids: b.port((r.x0, y), W, n); r.pipes[n] = (r.x0, y); y += -2 if top else 2
+                    if b.route(list(fluids), pad=(0, 4, 1, 4)) is None: continue
                 b.power(pole); b.check(); b.powered = True
             except (ValueError, AssertionError, RuntimeError) as e:
                 continue

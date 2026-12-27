@@ -7,33 +7,33 @@
  "inputs": [
   {
    "item": "iron-ore",
-   "per_min": 1670,
-   "where": "iron smelters; 500 of it becomes steel"
+   "per_min": 1910,
+   "where": "iron smelters; 540 of it becomes steel"
   },
   {
    "item": "copper-ore",
-   "per_min": 840,
+   "per_min": 815,
    "where": "copper smelter"
   },
   {
    "item": "coal",
-   "per_min": 343,
-   "where": "217 for the smelters, 106 for the oil site, 20 for the robot factory"
+   "per_min": 625,
+   "where": "217 for the smelters, 106 for the oil site, 300 for grenades"
   },
   {
    "item": "water",
-   "per_min": 8000,
-   "where": "oil site and robot factory"
+   "per_min": 6700,
+   "where": "oil site"
   },
   {
    "item": "stone",
-   "per_min": 100,
-   "where": "mall, only while it fills up"
+   "per_min": 700,
+   "where": "600 becomes bricks for military science; the mall uses the rest while it fills up"
   },
   {
    "item": "crude-oil",
-   "per_min": 4800,
-   "where": "3,600 for the oil site, 1,200 for the robot factory"
+   "per_min": 3600,
+   "where": "oil site"
   }
  ],
  "outputs": [
@@ -54,28 +54,28 @@
   },
   {
    "item": "construction-robot",
-   "per_min": 5.6,
-   "where": "north-west chest, right; stops at 100"
+   "per_min": 5.5,
+   "where": "red chest beside its assembler; stops at 100. The two kinds share 11 a minute"
   },
   {
    "item": "logistic-robot",
-   "per_min": 5.6,
-   "where": "north-west chest, left; stops at 100"
+   "per_min": 5.5,
+   "where": "red chest beside its assembler; stops at 100. The two kinds share 11 a minute"
   },
   {
-   "item": "roboport",
-   "per_min": 0.2,
-   "where": "south-west chest; stops at 2 in stock"
-  },
-  {
-   "item": "firearm-magazine",
-   "per_min": 8.8,
-   "where": "south chest, left of the ammo pair; stops when 3 slots are full"
+   "item": "military-science-pack",
+   "per_min": 60,
+   "where": "east side, upper belt"
   },
   {
    "item": "piercing-rounds-magazine",
-   "per_min": 8.8,
-   "where": "south chest, right of the ammo pair; stops when 3 slots are full"
+   "per_min": 15,
+   "where": "east side, lower belt, for the ammo ring"
+  },
+  {
+   "item": "roboport",
+   "per_min": 0.1,
+   "where": "red chest beside its assembler; stops at 2"
   }
  ],
  "steps": [
