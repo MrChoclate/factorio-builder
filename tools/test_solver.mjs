@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { makeModel, solve, buildingsFor } from '../site/solver.js';
 
 const model = makeModel(JSON.parse(readFileSync(new URL('../site/calculator.json', import.meta.url))));
-const everything = [...Object.keys(model.machines), ...Object.keys(model.modules), 'beacon'];
+const everything = [...Object.keys(model.machines), ...Object.keys(model.modules), ...Object.keys(model.qualities), 'beacon'];
 const run = (item, amount, o = {}) => solve(model, { targets: [{ item, amount, unit: 'min' }], recipes: {}, setups: {}, bonuses: {},
   module: '', fuel: 'coal', mining: 0, ...o, unlocked: new Set(o.unlocked ?? everything) });
 const count = (r, id) => r.steps.find(s => s.recipeId === id)?.count ?? 0;
@@ -28,6 +28,17 @@ near(count(r, 'iron-plate'), 1 / 1.2 * 3.2 / (2 * 0.7), 'furnaces with productiv
 
 r = run('iron-gear-wheel', 60, { setups: { 'iron-gear-wheel': { machine: 'assembling-machine-3', beacons: 4, beaconModule: 'speed-module-3' } } });
 near(count(r, 'iron-gear-wheel'), 0.5 / (1.25 * (1 + 4 * 2 * 1.5 * 0.5 * 0.5)), 'gears with 4 beacons');
+
+// Speeds and bonuses measured in Factorio 2.1.28: assembling machine 3, four productivity 3, one beacon with two speed 3, all one quality.
+for (const [q, speed, productivity, consumption] of [['normal', 2.375, 0.4, 5.3], ['uncommon', 4.24125, 0.52, 5.58], ['rare', 6.88, 0.64, 5.86],
+  ['epic', 10.42625, 0.76, 6.14], ['legendary', 20.78125, 1, 6.7]]) {
+  r = run('iron-gear-wheel', 60, { module: 'productivity-module-3', quality: q, moduleQuality: q, beaconQuality: q,
+    setups: { 'iron-gear-wheel': { machine: 'assembling-machine-3', beacons: 1, beaconModule: 'speed-module-3' } } });
+  const s = r.steps.find(x => x.recipeId === 'iron-gear-wheel');
+  near(s.crafts * 0.5, speed, `${q} speed`);
+  near(s.bonus.productivity, productivity, `${q} productivity`);
+  near(s.bonus.consumption, consumption, `${q} power use`);
+}
 
 // 100 crude gives 25 heavy, 45 light and 55 petroleum, and cracking turns that into 97.5 petroleum.
 r = run('petroleum-gas', 97.5 * 60, {});

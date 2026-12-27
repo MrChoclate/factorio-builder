@@ -11,7 +11,7 @@ const PRESETS = [
     'speed-module', 'productivity-module', 'efficiency-module']],
   ['Rocket and platforms', ['assembling-machine-3', 'centrifuge', 'rocket-silo', 'crusher', 'express-transport-belt', 'beacon']],
   ['Other planets', ['foundry', 'electromagnetic-plant', 'biochamber', 'recycler', 'big-mining-drill', 'agricultural-tower', 'turbo-transport-belt',
-    'speed-module-2', 'productivity-module-2', 'efficiency-module-2']],
+    'speed-module-2', 'productivity-module-2', 'efficiency-module-2', 'uncommon', 'rare']],
   ['Everything', null],
 ];
 
@@ -34,7 +34,9 @@ const number = (label, value, max, onchange, key = label) => {
   return i;
 };
 
-const allUnlocks = () => [...Object.keys(model.machines), ...Object.keys(model.belts), ...Object.keys(model.modules), 'beacon'];
+const betterQualities = () => Object.keys(model.qualities).filter(q => q !== 'normal');
+const allUnlocks = () => [...Object.keys(model.machines), ...Object.keys(model.belts), ...Object.keys(model.modules), 'beacon', ...betterQualities()];
+const quality = q => (Object.hasOwn(model.qualities, q) ? q : 'normal');
 const preset = i => PRESETS[i][1] ? PRESETS.slice(0, i + 1).flatMap(p => p[1]) : allUnlocks();
 const itemName = i => model.items[i].name;
 
@@ -55,6 +57,7 @@ function load(source) {
     bonuses: Object.fromEntries(Object.keys(model.bonuses).map(b => [b, Math.min(1000, Math.max(0, Number(object(s.bonuses)[b]) || 0))])),
     module: Object.hasOwn(model.modules, s.module) ? s.module : '', fuel: chemical.includes(s.fuel) ? s.fuel : 'coal',
     mining: Math.min(1e5, Math.max(0, Number(s.mining) || 0)), casting: Boolean(s.casting),
+    quality: quality(s.quality), moduleQuality: quality(s.moduleQuality), beaconQuality: quality(s.beaconQuality),
   };
 }
 const dump = () => JSON.stringify({ ...state, unlocked: [...state.unlocked] });
@@ -106,7 +109,8 @@ function unlocks() {
       change();
     } }, title))),
     group('Crafting', kind('crafting')), group('Mining and pumping', kind('mining')), group('Belts', names(model.belts)),
-    group('Modules and beacons', [...names(model.modules), ['beacon', 'Beacon']]));
+    group('Modules and beacons', [...names(model.modules), ['beacon', 'Beacon']]),
+    group('Quality', betterQualities().map(q => [q, model.qualities[q].name])));
 }
 
 function settings() {
@@ -114,13 +118,15 @@ function settings() {
   const tick = el('input', { type: 'checkbox', checked: state.casting });
   tick.onchange = () => { state.casting = tick.checked; change(); };
   const fuels = Object.keys(model.items).filter(i => model.items[i].fuel?.[0] === 'chemical');
-  return el('section', {}, el('details', {}, el('summary', {}, 'Modules, fuel and research bonuses'), el('div', { className: 'fields' },
+  return el('section', {}, el('details', {}, el('summary', {}, 'Modules, quality, fuel and research bonuses'), el('div', { className: 'fields' },
     field('Default module', select('Default module', state.module, [['', 'None'], ...Object.entries(model.modules).map(([id, m]) => [id, m.name])], v => { state.module = v; change(); })),
+    [['quality', 'Building quality'], ['moduleQuality', 'Module quality'], ['beaconQuality', 'Quality of beacons and their modules']].map(([k, t]) =>
+      field(t, select(t, state[k], Object.entries(model.qualities).map(([id, q]) => [id, q.name]), v => { state[k] = v; change(); }))),
     field('Fuel for furnaces and boilers', select('Fuel', state.fuel, fuels.map(f => [f, itemName(f)]), v => { state.fuel = v; change(); })),
     field('Mining productivity bonus (%)', number('Mining productivity bonus', state.mining, 1e5, v => { state.mining = v; change(); })),
     Object.entries(model.bonuses).map(([id, b]) => field(`${b.name} level`, number(b.name, state.bonuses[id], 1000, v => { state.bonuses[id] = Math.floor(v); change(); }))),
     el('label', { className: 'tick' }, tick, 'Cast metal in foundries when unlocked')),
-    el('p', { className: 'dim' }, 'The default module fills every slot that accepts it, and only counts once you tick it as unlocked. You can change the modules and beacons of each row in the plan.')));
+    el('p', { className: 'dim' }, 'The default module fills every slot that accepts it. Modules and qualities only count once you tick them as unlocked. You can change each row in the plan.')));
 }
 
 // ---- Results ----
@@ -147,15 +153,18 @@ function stepRow(plan, s) {
   const made = Object.entries(s.flows).filter(([, n]) => n > 0);
   const modules = Object.entries(model.modules).filter(([m]) => state.unlocked.has(m) && moduleAllowed(model, s.machine, s.recipe, m)).map(([m, x]) => [m, x.name]);
   const beaconModules = Object.entries(model.modules).filter(([m, x]) => state.unlocked.has(m) && x.kind !== 'productivity').map(([m, x]) => [m, x.name]);
+  const qualities = ['normal', ...betterQualities().filter(q => state.unlocked.has(q))].map(q => [q, model.qualities[q].name]);
+  const qualityOf = (what, value, key) => qualities.length > 1 ? select(`${what} quality for ${title}`, value, qualities, v => tune(id, { [key]: v })) : null;
   const cell = (label, ...kids) => el('td', { data: { label } }, kids.some(Boolean) ? el('div', {}, ...kids) : null);
   return el('tr', {},
     cell('Makes', made.map(([i, n]) => el('div', {}, `${itemName(i)} `, el('strong', {}, perMin(n * s.rate)), belts(i, n * s.rate)))),
     cell('Recipe', chosen.length ? chosen.map(i => recipeSelect(i, id, chosen.length > 1)) : title,
       el('small', {}, places(s.recipe.where))),
     cell('Buildings', el('span', { className: 'count' }, num(Math.ceil(s.count - 1e-6), 0)), el('small', {}, `exactly ${num(s.count, 2)}`),
-      s.options.length > 1 ? select(`Building for ${title}`, s.machineId, s.options.map(m => [m, model.machines[m].name]), v => tune(id, { machine: v })) : s.machine.name),
+      s.options.length > 1 ? select(`Building for ${title}`, s.machineId, s.options.map(m => [m, model.machines[m].name]), v => tune(id, { machine: v })) : s.machine.name,
+      s.hasQuality ? qualityOf('Building', s.quality, 'quality') : null),
     cell('Modules', modules.length ? select(`Modules for ${title}`, s.module, [['', 'None'], ...modules], v => tune(id, { module: v })) : null,
-      s.module ? el('small', {}, `${s.machine.slots} in each`) : null),
+      s.module ? qualityOf('Module', s.moduleQuality, 'moduleQuality') : null, s.module ? el('small', {}, `${s.machine.slots} in each`) : null),
     cell('Beacons', state.unlocked.has('beacon') && s.machine.beacons && beaconModules.length ? [
       number(`Beacons on each building for ${title}`, s.beaconModule ? s.beacons : 0, 100, v => tune(id, { beacons: Math.floor(v), beaconModule: state.setups[id]?.beaconModule ?? (beaconModules.filter(([m]) => model.modules[m].kind === 'speed').at(-1) ?? beaconModules[0])[0] })), ' ',
       s.beacons ? select(`Beacon modules for ${title}`, s.beaconModule, beaconModules, v => tune(id, { beaconModule: v })) : null] : null),
@@ -202,7 +211,7 @@ function showResults() {
       table('Buildings in total', [...Object.entries(totals).map(([m, n]) => [model.machines[m].name, num(n, 0)]),
         ['Electric power, without beacons', `${num(plan.watts / 1e6, 2)} MW`]]),
       table('Research these recipes need', [...research].sort().map(t => [t]))),
-    copy, el('p', { className: 'dim' }, `Recipe data from Factorio: Space Age ${model.version}. Every building and module counts as normal quality.`)].filter(Boolean));
+    copy, el('p', { className: 'dim' }, `Recipe data from Factorio: Space Age ${model.version}. Quality here means the quality of your buildings and modules, not of the items they make.`)].filter(Boolean));
   if (inside && focus) [...results.querySelectorAll('[data-key]')].find(e => e.dataset.key === focus)?.focus();
 }
 

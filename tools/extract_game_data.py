@@ -159,7 +159,8 @@ def main(game):
         "modules": {n: {"name": item_label(n), "kind": m["category"], "tier": m["tier"],
                         **{e: m["effect"].get(e, 0) for e in MODULE_EFFECTS}}
                     for n, m in raw["module"].items() if m["category"] != "quality"},
-        "beacon": {"efficiency": beacon["distribution_effectivity"], "slots": beacon["module_slots"], "profile": [round(p, 4) for p in beacon["profile"]]},
+        "qualities": {n: {"name": label("quality-name", n), "level": q["level"]} for n, q in raw["quality"].items() if not q.get("hidden")},
+        "beacon": {"efficiency": beacon["distribution_effectivity"], "per_level": beacon["distribution_effectivity_bonus_per_quality_level"], "slots": beacon["module_slots"], "profile": [round(p, 4) for p in beacon["profile"]]},
         "belts": {n: {"name": item_label(n), "rate": round(b["speed"] * 480, 3)} for n, b in raw["transport-belt"].items()},
         "bonuses": {n: {"name": label("technology-name", n), "recipes": {e["recipe"]: e["change"] for e in t["effects"]}}
                     for n, t in raw["technology"].items()

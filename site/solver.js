@@ -63,6 +63,12 @@ export const moduleAllowed = (model, machine, recipe, module) => {
   return m.kind === 'speed' ? machine.effects.includes('speed') : machine.effects.includes('consumption');
 };
 
+/** Module effects at a quality. Quality adds 30% per level to the good effects and leaves the bad ones alone. */
+function moduleEffects(model, module, quality) {
+  const m = model.modules[module], k = 1 + 0.3 * model.qualities[quality].level;
+  return { speed: m.speed * (m.speed > 0 ? k : 1), productivity: m.productivity * k, consumption: m.consumption * (m.consumption < 0 ? k : 1) };
+}
+
 /** Speed, yield and power of one building that runs one recipe. */
 export function setup(model, recipeId, state) {
   const recipe = model.recipes[recipeId], own = state.setups[recipeId] ?? {};
@@ -73,18 +79,25 @@ export function setup(model, recipeId, state) {
   const module = wanted && state.unlocked.has(wanted) && moduleAllowed(model, machine, recipe, wanted) ? wanted : '';
   const beaconModule = state.unlocked.has('beacon') && machine.beacons && state.unlocked.has(own.beaconModule) ? own.beaconModule : '';
   const beacons = beaconModule ? Math.max(0, Math.floor(own.beacons ?? 0)) : 0;
+  const usable = q => (q === 'normal' || (model.qualities[q] && state.unlocked.has(q)) ? q : 'normal');
+  // Drills, pumps and towers do not get faster with quality.
+  const hasQuality = machine.kind === 'crafting';
+  const quality = hasQuality ? usable(own.quality ?? state.quality ?? 'normal') : 'normal';
+  const moduleQuality = usable(own.moduleQuality ?? state.moduleQuality ?? 'normal'), beaconQuality = usable(state.beaconQuality ?? 'normal');
+  const faster = 1 + 0.3 * model.qualities[quality].level;
   const bonus = { speed: 0, productivity: machine.productivity, consumption: 0 };
-  if (module) for (const e in bonus) bonus[e] += model.modules[module][e] * machine.slots;
+  if (module) for (const e in bonus) bonus[e] += moduleEffects(model, module, moduleQuality)[e] * machine.slots;
   if (beacons) {
-    const b = model.beacon, k = beacons * b.slots * b.efficiency * b.profile[Math.min(beacons, b.profile.length) - 1];
-    for (const e of ['speed', 'consumption']) bonus[e] += model.modules[beaconModule][e] * k;
+    const b = model.beacon, k = beacons * b.slots * (b.efficiency + b.per_level * model.qualities[beaconQuality].level) * b.profile[Math.min(beacons, b.profile.length) - 1];
+    for (const e of ['speed', 'consumption']) bonus[e] += moduleEffects(model, beaconModule, beaconQuality)[e] * k;
   }
   if (recipeId.startsWith('mine-')) bonus.productivity += (state.mining ?? 0) / 100;
   for (const [id, b] of Object.entries(model.bonuses)) bonus.productivity += (b.recipes[recipeId] ?? 0) * (state.bonuses[id] ?? 0);
   // The game caps recipe productivity at +300%. Mining has no cap.
   if (!recipeId.startsWith('mine-')) bonus.productivity = Math.min(3, bonus.productivity);
-  const speed = machine.speed * Math.max(0.2, 1 + bonus.speed);
-  const power = machine.power * Math.max(0.2, 1 + bonus.consumption);
+  const speed = machine.speed * faster * Math.max(0.2, 1 + bonus.speed);
+  // A better boiler burns more fuel to make more steam. Other buildings keep their power use.
+  const power = machine.power * (machineId === 'boiler' ? faster : 1) * Math.max(0.2, 1 + bonus.consumption);
   const flows = {}, add = (item, n) => { flows[item] = (flows[item] ?? 0) + n; };
   for (const [item, n] of recipe.in) add(item, -n);
   for (const [item, n, fixed] of recipe.out) add(item, n + (n - fixed) * bonus.productivity);
@@ -94,7 +107,7 @@ export function setup(model, recipeId, state) {
     fuel = machine.fuel.includes('chemical') ? state.fuel : Object.keys(model.items).find(i => machine.fuel.includes(model.items[i].fuel?.[0]));
     add(fuel, -power / model.items[fuel].fuel[1] / crafts);
   }
-  return { recipeId, recipe, machineId, machine, options, module, beaconModule, beacons, bonus, crafts, flows, fuel,
+  return { recipeId, recipe, machineId, machine, options, module, beaconModule, beacons, quality, moduleQuality, hasQuality, bonus, crafts, flows, fuel,
     electric: machine.energy === 'electric' ? power : 0, drain: machine.drain };
 }
 
@@ -133,7 +146,8 @@ function simplex(columns, need, cost) {
 
 /**
  * state: { targets: [{item, amount, unit: 'min' | 's' | 'machines'}], unlocked: Set, recipes: {item: recipe | 'supply'},
- *          setups: {recipe: {machine, module, beacons, beaconModule}}, module, fuel, mining, bonuses, casting }
+ *          setups: {recipe: {machine, module, beacons, beaconModule, quality, moduleQuality}},
+ *          module, quality, moduleQuality, beaconQuality, fuel, mining, bonuses, casting }
  * All rates in the result are per second.
  */
 export function solve(model, state) {

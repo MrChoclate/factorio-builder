@@ -35,3 +35,4 @@ summary{cursor:pointer;font-weight:600;font-size:18px}
   .steps td:empty{display:none!important}
   .steps select{max-width:100%;font-size:16px}
 }
+.steps td select{display:block}.steps td select+select{margin-top:6px}
