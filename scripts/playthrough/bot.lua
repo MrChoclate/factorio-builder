@@ -1,0 +1,510 @@
+-- A scripted player builds the base from one assembler and one furnace. Everything it uses is crafted by real machines.
+local P = helpers.json_to_table(require("plan"))
+local WALK, REACH, CLICK, DRAG, GRAB, DETOUR = 9, 10, 0.35, 0.10, 0.5, 1.3
+local AHEAD = 14
+local CLICKED = {["furnace"]=1,["assembling-machine"]=1,["lab"]=1,["rocket-silo"]=1,["mining-drill"]=1,["boiler"]=1,["generator"]=1,["storage-tank"]=1,["offshore-pump"]=1}
+local ORE = {["iron-ore"]=1,["copper-ore"]=1,["coal"]=1,["stone"]=1}
+local SM = {["iron-plate"]={"iron-ore",1},["copper-plate"]={"copper-ore",1},["stone-brick"]={"stone",2},["steel-plate"]={"iron-plate",5}}
+local S, s, f                      -- state, surface, force (S lives in storage)
+local function lg(t) log("BOT " .. string.format("%.1f", game.tick/60) .. " " .. t) end
+local E, O, R, RI = P.ents, P.orders, P.R, P.RI
+local ent = {}                     -- entity by plan number
+local ready = {}                   -- plan number -> connected
+local function dist(x, y) return math.sqrt((S.x-x)^2 + (S.y-y)^2) end
+local function add(i, n) S.inv[i] = (S.inv[i] or 0) + n end
+local function spend(sec, why) S.busy = math.max(S.busy, game.tick) + sec*60; S.used[why] = (S.used[why] or 0) + sec end
+local function walk(x, y, reach)
+  local d = dist(x, y); reach = reach or REACH
+  if d <= reach then return end
+  local k = (d - reach*0.7)/d; S.x, S.y = S.x + (x-S.x)*k, S.y + (y-S.y)*k
+  spend((d - reach*0.7)*DETOUR/WALK, "walking")
+end
+
+local function setup()
+  s = game.create_surface("base", {width=700, height=500, default_enable_all_autoplace_controls=false,
+    autoplace_settings={entity={treat_missing_as_default=false}, decorative={treat_missing_as_default=false}, tile={treat_missing_as_default=false}}})
+  s.generate_with_lab_tiles = true; s.request_to_generate_chunks({160,0}, 12); s.force_generate_chunk_requests(); s.always_day = true
+  s.create_global_electric_network()
+  local S = {x=20, y=-20, inv={}, busy=0, used={}, k=1, done=0, hand=0, belt=0, crude=0, drills=0, burners=0, engines=0, boilers=0, jacks=0,
+    placed=0, mach={}, bymach={}, chests={}, orders={}, ti=0, scan={}, tick=0, conn=0, wait={}, trig={}, taken={}, grabbed=0}
+  storage.S = S
+  S.eei = s.create_entity{name="electric-energy-interface", position={-60,-60}, force="player"}
+  S.eei.electric_buffer_size = 1e9; S.eei.power_usage = 0
+end
+
+local function register(k, e)
+  local q = E[k]; local t = e.type
+  if q and q.c and q.c < 1e6 and false then end
+  if t == "assembling-machine" or t == "furnace" or t == "lab" then
+    local m = {e=e, k=k, r=q and q.r, s=q and q.s, c=q and q.c or 1e9, t=t, x=e.position.x, y=e.position.y, burner=e.burner ~= nil, starter=(k==0)}
+    S.mach[#S.mach+1] = m
+    local key = t == "furnace" and "smelt" or t == "lab" and "LAB" or m.r or "?"
+    S.by = S.by or {}; S.by[key] = S.by[key] or {}; table.insert(S.by[key], m)
+    if t == "assembling-machine" and m.r then
+      if f.recipes[m.r] and f.recipes[m.r].enabled then e.set_recipe(m.r) else S.wait[#S.wait+1] = m
+        if m.r == "advanced-oil-processing" and f.recipes["basic-oil-processing"].enabled then e.set_recipe("basic-oil-processing"); m.basic = true end end
+    end
+    return m
+  end
+end
+
+local function put(k)
+  local q = E[k]
+  local a = {name=q.n, position={q.x,q.y}, direction=q.d, force="player", type=q.type, create_build_effect_smoke=false, raise_built=false, mirror=q.mirror}
+  local e = s.create_entity(a)
+  if not e then lg("CANNOT PLACE " .. q.n .. " " .. q.x .. "," .. q.y); return end
+  ent[k] = e; S.ent[k] = e
+  if q.filter then e.splitter_filter = {name=q.filter.name} end
+  if q.output_priority then e.splitter_output_priority = q.output_priority end
+  if q.input_priority then e.splitter_input_priority = q.input_priority end
+  if q.filters then e.use_filters = true; for i, x in pairs(q.filters) do e.set_filter(x.index or i, x.name) end end
+  if q.cc then S.valves[#S.valves+1] = {e, q.to, q.cc, q.filters and q.filters[1] and q.filters[1].name} end
+  if e.type == "container" then S.chests[#S.chests+1] = e end
+  register(k, e)
+end
+
+-- what is in the machines and chests, looked at every two seconds
+local function stock()
+  local t = {}
+  local function note(i, n, x, y, inv) local l = t[i]; if not l then l = {n=0}; t[i] = l end; l.n = l.n + n; l[#l+1] = {n=n, x=x, y=y, inv=inv} end
+  for _, m in pairs(S.mach) do
+    if m.t ~= "lab" then
+      local o = m.e.get_output_inventory()
+      if not o.is_empty() then for _, c in pairs(o.get_contents()) do note(c.name, c.count, m.x, m.y, o) end end
+    end
+  end
+  for _, e in pairs(S.chests) do
+    local o = e.get_inventory(defines.inventory.chest)
+    if not o.is_empty() then for _, c in pairs(o.get_contents()) do note(c.name, c.count, e.position.x, e.position.y, o) end end
+  end
+  S.stock, S.stick = t, game.tick
+end
+local function onbelts(i)
+  local c = S.scan[i]
+  if c and game.tick - c.t < 300 then return c end
+  c = {t=game.tick, n=0}; S.scan[i] = c
+  for _, k in ipairs(P.carry[i] or {}) do
+    local e = ent[k]
+    if e then
+      local n = e.get_transport_line(1).get_item_count(i) + e.get_transport_line(2).get_item_count(i)
+      if n > 0 then c[#c+1] = {k, n}; c.n = c.n + n*3 end
+    end
+  end
+  return c
+end
+
+-- ---- the player's thinking: what is short, down to the ore; returns jobs that can be done now
+local isres
+local jobs, res, depth, seen, pri, ores, agg
+local function job(j) jobs[#jobs+1] = j; j.res = isres; j.rank = #jobs; j.pri = pri; j.key = j.what .. (j.i or '') .. (j.m and j.m.k .. (j.pt or j.name or 'lab') or j.x and math.floor(j.x) .. ',' .. math.floor(j.y) or '') end
+local need
+local function crafts_inside(m, r)
+  local e = m.e; local c = e.is_crafting() and 1 or 0
+  local inv = e.get_inventory(defines.inventory.crafter_input); local least
+  for _, x in pairs(r.i) do if not x[3] then local n = math.floor(inv.get_item_count(x[1]) / x[2]); if not least or n < least then least = n end end end
+  return c + (least or 0)
+end
+local function feed_machine(m, name, n)               -- n crafts more in this machine; true if it could be arranged
+  local r = R[name]; local inv = m.e.get_inventory(defines.inventory.crafter_input); local give, ok = {}, true
+  for pass = 1, 2 do for _, x in pairs(r.i) do
+    if not x[3] and (SM[x[1]] and 2 or 1) == pass then                -- plates last, so that the gears get theirs
+      local want = math.ceil(x[2]*n) - 0
+      if want > 0 then
+        local got = need(x[1], want)
+        if got < want then ok = false end
+        if got > 0 then give[x[1]] = got end
+      end
+    end
+  end end
+  if m.starter and seen.starter then return end
+  if ok or next(give) and (function() for _, x in pairs(r.i) do if not x[3] and (give[x[1]] or 0) + inv.get_item_count(x[1]) < x[2] then return false end end return true end)() then
+    if m.starter then seen.starter = true end
+    job{what="feed", m=m, give=give, name=name, x=m.x, y=m.y}
+  end
+end
+need = function(i, n)                                  -- how many are in hand; jobs are added for the rest
+  if i == "wood" then add("wood", n); return n end
+  local free = (S.inv[i] or 0) - (res[i] or 0)
+  local got = math.max(0, math.min(n, free)); res[i] = (res[i] or 0) + got
+  local short = n - got
+  if short <= 0 or depth > 7 then return got end
+  if ORE[i] then
+    local j = seen["g"..i]
+    if j then j.n = j.n + short else
+      j = {what="ore", i=i, n=short}; seen["g"..i] = j; ores[#ores+1] = j; job(j)
+    end
+    return got
+  end
+  -- finished ones somewhere?
+  local st = S.stock[i]; local taken = S.taken[i] or 0
+  if st and st.n > taken then
+    table.sort(st, function(a, b) return a.n > b.n end); local c = 0
+    for _, h in ipairs(st) do
+      if short <= 0 or c > 12 then break end
+      if h.n > 0 and (h.n >= math.min(short, 5) or c < 4) then
+        c = c + 1; if not h.used then h.used = true; job{what="take", h=h, i=i, x=h.x, y=h.y} end
+        short = short - h.n
+      end
+    end
+  end
+  if short <= 0 then return got end
+  if P.carry[i] and short >= 2 then
+    local b = onbelts(i)
+    if b.n >= math.min(short, (S.idle2 or 0) > 20 and 1 or 30) then
+      local e, bd
+      for _, y in ipairs(b) do local z = ent[y[1]]; local d = dist(z.position.x, z.position.y) - 8*math.min(y[2], 8); if not e or d < bd then e, bd = z, d end end
+      if not seen["b"..i] then seen["b"..i] = true; job{what="belt", i=i, n=short, x=e.position.x, y=e.position.y, b=b} end
+      short = short - b.n
+      if short <= 0 then return got end
+    end
+  end
+  depth = depth + 1
+  if SM[i] then                                        -- smelt it in furnaces that have no belts yet, or that make this anyway
+    local ore, per = SM[i][1], SM[i][2]
+    if i ~= "steel-plate" or f.technologies["steel-processing"].researched then
+      local l = {}
+      for _, m in pairs(S.by.smelt or {}) do
+        local src = m.e.get_inventory(defines.inventory.crafter_input)[1]
+        local linked = m.c <= S.conn and (src.valid_for_read or m.e.is_crafting() or (S.idle2 or 0) < 20)
+        if m.pt and not src.valid_for_read and not m.e.is_crafting() then m.pt = nil end
+        local fi = m.e.get_fuel_inventory()
+        if fi and fi.is_empty() and (src.valid_for_read or m.e.is_crafting()) and m.e.burner.remaining_burning_fuel <= 0 and not seen[m] then
+          seen[m] = true; local c = need("coal", 5); if c > 0 then job{what="feed", m=m, give={coal=c}, name="refuel", x=m.x, y=m.y} end
+        end
+        if not linked then
+          if src.valid_for_read or m.e.is_crafting() then
+            if m.pt == i then short = short - math.floor((src.valid_for_read and src.count or 0) / per) - 1
+              if (src.valid_for_read and src.count or 0) < 8*per then l[#l+1] = m end end
+          elseif m.e.get_output_inventory().is_empty() or m.e.get_output_inventory()[1].name == i then l[#l+1] = m end
+        end
+      end
+      if short > 0 and #l > 0 then
+        table.sort(l, function(a, b) return dist(a.x,a.y) < dist(b.x,b.y) end)
+        local use = math.min(#l, math.max(1, math.ceil(short/12))); local each = math.min(50, math.max(16, math.ceil(short/use)))
+        for q = 1, use do
+          local m = l[q]
+          if not seen[m] then
+            seen[m] = true; local a = need(ore, each*per)
+            local fuel = m.e.get_fuel_inventory(); local c = 0
+            if fuel and fuel.get_item_count() < 3 then c = need("coal", 5) end
+            local alight = not fuel or fuel.get_item_count() + c > 0 or m.e.burner.remaining_burning_fuel > 0
+            if a >= per and alight then job{what="feed", m=m, give={[ore]=a, coal=c > 0 and c or nil}, pt=i, x=m.x, y=m.y} end
+          end
+        end
+      end
+    end
+    depth = depth - 1; return got
+  end
+  local name = RI[i]; local r = name and R[name]
+  if r and f.recipes[name] and f.recipes[name].enabled then
+    local out = r.o[i]; local l = S.by[name] or {}; local n = math.ceil(short/out); local some = false
+    for _, m in ipairs(l) do
+      if n <= 0 then break end
+      if m.e.get_recipe() then
+        some = true; n = n - crafts_inside(m, r)
+      end
+    end
+    if n > 0 then
+      local each = math.ceil(n/math.max(1, #l))
+      for _, m in ipairs(l) do
+        if n > 0 and m.e.get_recipe() and not seen[m] then
+          local fluid = false; for _, x in pairs(r.i) do if x[3] then fluid = true end end
+          if crafts_inside(m, r) < 3 and not (m.c <= S.conn and m.e.is_crafting()) then
+            seen[m] = true; feed_machine(m, name, math.min(each, math.max(2, math.ceil(120/r.t)), 40)); n = n - each
+          end
+        end
+      end
+    end
+    if n > 0 and r.hand and (not some or S.starter.r == name) and not seen.starter then       -- the first assembler makes what no other machine makes
+      local m = S.starter; local cr = m.e.get_recipe(); local idle = not cr or (not m.e.is_crafting() and crafts_inside(m, R[cr.name]) == 0)
+      if idle or cr.name == name and crafts_inside(m, r) < 3 then
+        local c = math.max(n, math.min(math.ceil(((agg[i] or 0) - (S.inv[i] or 0))/out), math.ceil(40/r.t * math.min(1, S.rate/6))))
+        feed_machine(m, name, math.min(c, math.max(2, math.ceil((pri == 1 and 100 or 30)/r.t)), 100))
+      elseif cr.name ~= name then seen.starter = true end
+    end
+  end
+  depth = depth - 1
+  return got
+end
+
+local function wants(o)
+  if o.w then return o.w end
+  local w = {}
+  for _, k in ipairs(o.e) do if k > 0 then w[E[k].n] = (w[E[k].n] or 0) + 1 end end
+  for i, n in pairs(o.v) do w[i] = (w[i] or 0) + n end
+  o.w = w; return w
+end
+local function known(o)
+  if o.ok then return true end
+  for i in pairs(wants(o)) do local n = RI[i]; if n and f.recipes[n] and not f.recipes[n].enabled then return false end end
+  o.ok = true; return true
+end
+local function current() for _, t in ipairs(P.techs) do if not f.technologies[t].researched and P.T[t].trig then
+    local ok = true; for _, p in pairs(P.T[t].pre) do if not f.technologies[p].researched then ok = false end end
+    if ok then return t end end end end
+
+local function think()
+  jobs, res, depth, seen, ores = {}, {}, 0, {}, {}
+  -- orders first in line whose things are all in hand can be placed
+  agg = {}; local q = 0
+  for j = S.k, #O do if not O[j].done and known(O[j]) then q = q + 1; if q > AHEAD then break end; for i, c in pairs(wants(O[j])) do agg[i] = (agg[i] or 0) + c end end end
+  local place
+  local n = 0
+  for j = S.k, #O do
+    local o = O[j]
+    if not o.done and (known(o) or j == S.k) then
+      n = n + 1; pri = n; if n > AHEAD then break end
+      isres = false; local all = true; local w = wants(o); local pend = {}
+      for i, c in pairs(w) do local got = need(i, c); if got < c then all = false end end
+      if all and not place then place = j end
+      if n == 1 and not place and #jobs > 0 then
+        -- trigger technologies and packs come right after the first order
+      end
+      if n == 1 then
+        isres = true
+        local t = current()
+        if t and P.T[t].trig.item then
+          local i, c = P.T[t].trig.item, P.T[t].trig.count or 1
+          local have = f.get_item_production_statistics(s).get_input_count(i)
+          if have < c then need(i, c - have + (S.inv[i] or 0)) end
+        end
+        -- packs for labs without belts
+        local r = f.current_research; isres = true
+        if r and S.by.LAB then
+          local left = math.ceil((1 - f.research_progress) * r.research_unit_count)
+          local labs = {}; for _, m in ipairs(S.by.LAB) do local short = m.c > S.conn
+            if not short then local iv = m.e.get_inventory(defines.inventory.lab_input); for _, p in pairs(r.research_unit_ingredients) do if iv.get_item_count(p.name) == 0 then short = true end end end
+            if short then labs[#labs+1] = m end end
+          table.sort(labs, function(a, b) return a.k < b.k end); while #labs > 24 do labs[#labs] = nil end
+          if #labs > 0 then
+            local per = math.max(1, math.min(math.ceil(left/#labs), math.ceil(600/(r.research_unit_energy/60)))); local pack = 0; for _, p in pairs(r.research_unit_ingredients) do pack = p.name; if (S.inv[p.name] or 0) < math.min(left, per*#labs)*0.8 then pack = false; need(p.name, math.min(left, per*#labs)); res[p.name] = 0; break end end
+            table.sort(labs, function(a, b) return a.k < b.k end)
+            local give = {}
+            for _, p in pairs(r.research_unit_ingredients) do give[p.name] = 0 end
+            for q, m in ipairs(labs) do
+              local inv = m.e.get_inventory(defines.inventory.lab_input); local g, full = {}, true
+              if left > 0 and pack then
+                for p in pairs(give) do
+                  local c = inv.get_item_count(p)
+                  if c < math.max(1, per/2) then local x = need(p, per); if x > 0 then g[p] = x end; if x + c < 1 then full = false end end
+                end
+                if next(g) and full then job{what="feed", m=m, give=g, x=m.x, y=m.y, lab=true} end
+                left = left - per
+              end
+            end
+          end
+        end
+      end
+    end
+  end
+  return place
+end
+
+local function finish(o, j)
+  for i, n in pairs(o.v) do
+    if i == "electric-mining-drill" then S.drills = S.drills + n elseif i == "burner-mining-drill" then S.burners = S.burners + n
+    elseif i == "steam-engine" then S.engines = S.engines + n elseif i == "boiler" then S.boilers = S.boilers + n
+    elseif i == "pumpjack" then S.jacks = S.jacks + n; f.technologies["oil-processing"].researched = true end
+  end
+  o.done = true; S.done = S.done + 1; S.od[j] = true
+  while S.k <= #O and O[S.k].done do S.k = S.k + 1 end
+  -- a machine counts as connected when every order up to its last piece is placed
+  local c = 0; while c < #O and O[c+1].done do c = c + 1 end
+  if c + 0 > S.conn then
+    S.conn = c
+    for _, m in pairs(S.mach) do
+      if m.c <= c and not m.clean and m.t == "furnace" then
+        m.clean = true; local src = m.e.get_inventory(defines.inventory.crafter_input)[1]
+        if src.valid_for_read and SM[m.s] and src.name ~= SM[m.s][1] then add(src.name, src.count); src.clear() end
+        local o2 = m.e.get_output_inventory()[1]; if o2.valid_for_read and o2.name ~= m.s then add(o2.name, o2.count); o2.clear() end
+      end
+    end
+  end
+  if j % 5 == 0 or O[j+1] == nil or O[j+1].st ~= o.st then lg(string.format("order %d of %d stage %d placed, score %d s", j, #O, o.st+1, o.at)) end
+end
+
+local function act()
+  if S.now then                                        -- go on placing the order in hand
+    local o = O[S.now]; local best, bd
+    local left = S.left
+    for n = 1, #left do local q = E[left[n]]; local d = (q.x-S.x)^2 + (q.y-S.y)^2; if not best or d < bd then best, bd = n, d end end
+    if not best then
+      for i, n in pairs(o.v) do add(i, -n); local p = prototypes.entity[i]; spend(n * (CLICKED[p.type] and CLICK or DRAG), "placing") end
+      finish(o, S.now); S.now = nil; return
+    end
+    local k = left[best]; local q = E[k]; walk(q.x, q.y); add(q.n, -1); put(k); S.placed = S.placed + 1
+    spend(CLICKED[prototypes.entity[q.n].type] and CLICK or DRAG, "placing"); left[best] = left[#left]; left[#left] = nil
+    return
+  end
+  if game.tick - S.stick > 60 or S.dirty then stock(); S.dirty = false; S.taken = {} end
+  local place = think()
+  local hungry
+  if place and not known(O[S.k]) then
+    for _, j in ipairs(jobs) do if j.res and (S.bad[j.key] or 0) < game.tick then hungry = true end end
+  end
+  if place and not (hungry and S.turn) then
+    S.turn = true
+    S.now = place; S.left = {}; for i, k in ipairs(O[place].e) do S.left[i] = k end
+    local kinds = 0; for _ in pairs(wants(O[place])) do kinds = kinds + 1 end
+    return
+  end
+  local only = place and hungry; if only then S.turn = (S.streak or 0) < 8 and true or false; S.streak = S.turn and (S.streak or 0) + 1 or 0 end
+  local best, bc
+  local cum = 0; for _, j in ipairs(ores) do if S.hand < cum + math.min(j.n, 20) then j.skip = true end; cum = cum + j.n end   -- first things first while ore is scarce
+  for _, j in ipairs(jobs) do if not j.skip and (not only or j.res or j.what == 'ore') and (S.bad[j.key] or 0) < game.tick then local c = (j.x and math.max(0, dist(j.x, j.y) - REACH)/7 or 0) + (j.h and 8/math.min(j.h.n, 8) - 1 or 0) + j.pri*0.3 + j.rank*0.1; if not bc or c < bc then best, bc = j, c end end end
+  if not best then S.idle2 = (S.idle2 or 0) + 0.5; spend(0.5, "waiting"); return end
+  S.idle2 = math.max(0, (S.idle2 or 0) - 5)
+  if best.x then walk(best.x, best.y) end; S.dirty = true; local moved = best.what == "ore" and 1 or 0      -- ore: infinite and everywhere, so it is at hand
+  if best.what == "ore" then
+    local n = math.min(best.n, math.floor(S.hand)); S.hand = S.hand - n; add(best.i, n); spend(GRAB, "taking")
+  elseif best.what == "take" then
+    local n = best.h.inv.remove{name=best.i, count=1e6}; moved = n; add(best.i, n); spend(GRAB, "taking")
+  elseif best.what == "belt" then
+    local n = 0
+    for _, e in ipairs(s.find_entities_filtered{type="transport-belt", position={S.x, S.y}, radius=REACH}) do
+      if n < best.n then
+        for q = 1, 2 do if n < best.n then n = n + e.get_transport_line(q).remove_item{name=best.i, count=math.ceil(best.n-n)} end end
+      end
+    end
+    S.scan[best.i] = nil; moved = n; add(best.i, n); spend(GRAB + n*0.02, "taking")
+  elseif best.what == "feed" then
+    local e = best.m.e
+    if best.name and best.name ~= "refuel" and best.m.starter then
+      local cr = e.get_recipe()
+      if not cr or cr.name ~= best.name then
+        local o = e.get_output_inventory(); if not o.is_empty() then for _, c in pairs(o.get_contents()) do add(c.name, c.count) end; o.clear() end
+        for _, c in pairs(e.set_recipe(best.name) or {}) do add(c.name, c.count) end
+        best.m.r = best.name; spend(GRAB, "taking")
+      end
+    end
+    for i, n in pairs(best.give) do
+      local put_in = n
+      if i == "coal" and best.m.burner then put_in = e.get_fuel_inventory().insert{name=i, count=n}
+      elseif best.lab then put_in = e.get_inventory(defines.inventory.lab_input).insert{name=i, count=n}
+      else put_in = e.insert{name=i, count=n} end
+      add(i, -put_in); moved = moved + put_in; spend(CLICK, "feeding")
+    end
+    if best.pt then best.m.pt = best.pt end
+  end
+  if moved == 0 then S.bad[best.key] = game.tick + 3600; S.nbad = (S.nbad or 0) + 1 end
+end
+
+local function flow_in()                               -- every 4 ticks: ore, power, oil
+  local rate = 0.5 + 0.2125*S.burners + 0.5*S.drills - 0.45*S.boilers*(S.load or 0)
+  S.rate = rate; local x = math.max(0, rate)*4/60
+  local sh = #S.lines == 0 and 1 or S.share
+  S.hand = math.min(S.hand + x*sh, 400 + rate*60); S.belt = math.min(S.belt + x*(1-sh), 200 + rate*30)
+  local e = #S.lines
+  for n = 1, e do
+    if S.belt < 1 then break end
+    S.ptr = S.ptr % e + 1; local l = S.lines[S.ptr]
+    if l[1].valid and l[1].get_transport_line(l[3]).insert_at_back({name=l[2], count=1}) then S.belt = S.belt - 1; S.mined = S.mined + 1 end
+  end
+end
+
+script.on_init(function()
+  f = game.forces.player; setup(); S = storage.S; S.share = 0.5; S.rate = 0.5; S.ptr = 0; S.mined = 0; S.lines = {}; S.valves = {}; S.ent = {}; S.od = {}; S.by = {}; S.rates = {}; S.bad = {}
+  local a = s.create_entity{name="assembling-machine-1", position=P.SA, force="player"}; S.starter = register(0, a)
+  local b = s.create_entity{name="stone-furnace", position=P.SF, force="player"}; register(0, b).starter = false
+  stock(); S.pipes = {}
+end)
+local function names() local t = {}; for i, n in pairs(S.used) do t[#t+1] = string.format("%s %d", i, n) end; return table.concat(t, ", ") end
+local PACKS = {"automation-science-pack","logistic-science-pack","military-science-pack","chemical-science-pack","production-science-pack","utility-science-pack"}
+script.on_event(defines.events.on_tick, function(ev)
+  if not S then S = storage.S; f = game.forces.player; s = game.surfaces.base; ent = S.ent; for j in pairs(S.od) do O[j].done = true end end
+  local t = ev.tick
+  if t % 4 == 0 then flow_in() end
+  if t % 30 == 0 then
+    for _, v in pairs(S.valves) do
+      local c = v[2] and ent[v[2]+1]; if c and v[1].valid then v[1].disabled_by_script = c.get_inventory(defines.inventory.chest).get_item_count(v[4]) >= v[3] end
+    end
+    if t % 60 == 0 then
+      -- power: a tenth of a second at a time is plenty
+      local kw = 75 + 900*S.engines - 90*S.drills; S.supply = kw
+      S.eei.power_production = math.max(0, kw)*1000/60; S.eei.electric_buffer_size = math.max(1, kw*1000/60*4)
+      S.load = kw > 0 and math.min(1, 1 - S.eei.energy/S.eei.electric_buffer_size + 0.1) or 0
+      for _, x in pairs(P.fluids) do
+        local p = S.pipes[x[1]]
+        if not p then
+          for dx = -1, 1 do for dy = -1, 1 do if not p and math.abs(dx)+math.abs(dy) == 1 and #s.find_entities_filtered{position={x[2]+0.5+dx, x[3]+0.5+dy}, radius=0.4, type={"pipe","pipe-to-ground"}} > 0 then
+            p = s.create_entity{name="storage-tank", position={-100, 0}, force="player"} end end end
+          if p then p.destroy(); p = s.create_entity{name="pipe", position={x[2]+0.5, x[3]+0.5}, force="player"}; S.pipes[x[1]] = p; lg("fluid " .. x[1]) end
+        end
+        if p and p.valid then
+          if x[1] == "water" then p.insert_fluid{name="water", amount=1000}
+          else S.crude = math.min(S.crude + 10*S.jacks, 2000); if S.crude > 0 then S.crude = S.crude - p.insert_fluid{name="crude-oil", amount=S.crude} end end
+        end
+      end
+      -- research
+      for _, n in ipairs(P.techs) do
+        local T, q = P.T[n], f.technologies[n]
+        if not q.researched and T.trig and T.trig.item and f.get_item_production_statistics(s).get_input_count(T.trig.item) >= (T.trig.count or 1) then
+          local ok = true; for _, p in pairs(T.pre) do if not f.technologies[p].researched then ok = false end end
+          if ok then q.researched = true; lg("tech " .. n) end
+        end
+      end
+      if f.technologies["oil-gathering"].researched and not f.technologies["oil-processing"].researched and (S.inv.pumpjack or 0) > 0 then f.technologies["oil-processing"].researched = true; lg("tech oil-processing, first pumpjack set") end
+      if not f.current_research then
+        for _, n in ipairs(P.techs) do
+          local T, q = P.T[n], f.technologies[n]
+          if not q.researched and not T.trig then
+            local ok = true; for _, p in pairs(T.pre) do if not f.technologies[p].researched then ok = false end end
+            for p in pairs(T.packs) do if not f.recipes[p].enabled then ok = false end end
+            if ok and f.add_research(n) then break end
+          end
+        end
+      end
+      if t % 3600 == 0 and (S.idle2 or 0) > 120 then local w = {}; for i, b in pairs(P.carry) do local c = onbelts(i); if c.n > 0 then w[#w+1] = i .. " " .. c.n end end
+        local fc, fi, fo = 0, 0, 0; for _, m in pairs(S.by.smelt) do if m.e.is_crafting() then fc = fc + 1 end; if not m.e.get_inventory(defines.inventory.crafter_input)[1].valid_for_read then fi = fi + 1 end; if m.e.get_fuel_inventory() and m.e.get_fuel_inventory().is_empty() then fo = fo + 1 end end
+        lg("STUCK belts " .. table.concat(w, ", ") .. " furnaces " .. #S.by.smelt .. " crafting " .. fc .. " empty " .. fi .. " nofuel " .. fo .. " hand " .. S.hand) end
+      if #S.lines < #P.belts and t % 300 == 0 then
+        S.lines = {}
+        for _, x in ipairs(P.belts) do
+          local e = s.find_entities_filtered{position={x[2]+0.5, x[3]+0.5}, radius=0.4, type={"transport-belt","underground-belt","splitter"}}[1]
+          if e then S.lines[#S.lines+1] = {e, x[1], x[4]} end
+        end
+      end
+      -- once everything is built, the labs use up one pack of every kind a minute
+      if S.done == #O and f.technologies["rocket-silo"].researched then
+        if not S.drain then S.drain = t; lg("DRAIN starts") end
+        for q, m in ipairs(S.by.LAB) do if (q + t/60) % 60 == 0 then local inv = m.e.get_inventory(defines.inventory.lab_input); for _, p in ipairs(PACKS) do inv.remove{name=p, count=1} end end end
+      end
+    end
+  end
+  for _ = 1, 40 do if S.now == nil and S.k > #O or S.busy > t then break end; act() end
+  if t % 108000 == 0 and t > 0 then
+    local nm = {}; for k, v in pairs(defines.entity_status) do nm[v] = k end
+    for _, key in ipairs{"automation-science-pack","logistic-science-pack","iron-gear-wheel","LAB","smelt","military-science-pack","chemical-science-pack","production-science-pack","utility-science-pack"} do
+      local c = {}; for _, m in pairs(S.by[key] or {}) do local x = (nm[m.e.status] or "?") .. (m.c <= S.conn and "" or "*") .. (key == "smelt" and " " .. (m.s or "") or ""); c[x] = (c[x] or 0) + 1 end
+      local z = {}; for i, n in pairs(c) do z[#z+1] = n .. " " .. i end; lg("DIAG " .. key .. ": " .. table.concat(z, ", "))
+      if key ~= "smelt" then local m = (S.by[key] or {})[key == "LAB" and 12 or 2]; if m then local q = {}; for _, x in pairs(m.e.get_inventory(key == "LAB" and defines.inventory.lab_input or defines.inventory.crafter_input).get_contents()) do q[#q+1] = x.count .. " " .. x.name end; lg("DIAG   one holds " .. table.concat(q, ", ")) end end
+    end
+  end
+  if t % 108000 == 0 and t > 200000 then local ok, er = pcall(function()
+    local function has(b) local c = {}; for q = 1, b.get_max_transport_line_index() do for _, x in pairs(b.get_transport_line(q).get_contents()) do c[#c+1] = (q % 2 == 1 and "L " or "R ") .. x.name end end; table.sort(c); return table.concat(c, "+") end
+    for _, key in ipairs{"automation-science-pack","logistic-science-pack"} do local m = (S.by[key] or {})[1]; if m then
+      for _, i in pairs(s.find_entities_filtered{type="inserter", position=m.e.position, radius=3}) do if i.drop_target == m.e and i.pickup_target and i.pickup_target.type:find("belt") then
+        local b, o, last = i.pickup_target, {}, nil
+        for n = 1, 500 do local h = has(b); if h ~= last then o[#o+1] = string.format("%d,%d %s %s", b.position.x, b.position.y, b.type:sub(1,3), h == "" and "empty" or h); last = h end
+          local nx = b.belt_neighbours.inputs; if b.type == "underground-belt" and b.belt_to_ground_type == "output" then nx = nil
+            local dx, dy = ({[0]=0,[4]=-1,[8]=0,[12]=1})[b.direction], ({[0]=1,[4]=0,[8]=-1,[12]=0})[b.direction]
+            for k = 1, 9 do local z = s.find_entities_filtered{name=b.name, position={b.position.x+dx*k, b.position.y+dy*k}, radius=0.3}[1]; if z and z.belt_to_ground_type == "input" and z.direction == b.direction then nx = {z}; break end end end
+          b = nx and nx[1]; if not b then break end end
+        lg("PATH " .. key .. " " .. (#o > 25 and #o or "") .. " " .. table.concat(o, " < "):sub(1, 1500))
+      end end end end
+  end); if not ok then lg("PATH failed " .. er) end end
+  if t % 18000 == 0 and t > 0 then
+    local st = f.get_item_production_statistics(s); local l = {}
+    for _, p in ipairs(PACKS) do local n = st.get_input_count(p); l[#l+1] = string.format("%.0f", (n - (S.rates[p] or 0))/5); S.rates[p] = n end
+    lg(string.format("RATE %s | nil " .. (S.nbad or 0) .. " | orders %d/%d pieces %d machines %d | ore %d hand %d belt %d | kW %d load %.2f | drills %d+%d | %s | time: %s", table.concat(l, " "), S.done, #O, S.placed, #S.mach, S.mined, S.hand, S.belt, S.supply or 0, S.load or 0, S.drills, S.burners, f.current_research and f.current_research.name or "-", names()))
+    local h = O[S.k]; if h then local z = {}; for i, n in pairs(wants(h)) do if (S.inv[i] or 0) < n then z[#z+1] = i .. " " .. (S.inv[i] or 0) .. "/" .. n end end; local iv = {}; for i, n in pairs(S.inv) do if n > 0 then iv[#iv+1] = n .. " " .. i end end
+      local cr = S.starter.e.get_recipe(); lg("  has " .. table.concat(iv, ", "):sub(1, 900)); lg("  starter " .. (cr and cr.name or "-") .. " status " .. S.starter.e.status .. " wait " .. #S.wait .. " jobs " .. #(jobs or {})); lg("  head order " .. S.k .. " lacks " .. table.concat(z, ", ")) end
+  end
+end)
+script.on_event(defines.events.on_research_finished, function(ev)
+  if not S then return end
+  lg("tech " .. ev.research.name)
+  if ev.research.name == "advanced-oil-processing" then spend(20, "placing") end
+  if ev.research.name == "oil-processing" then for _, m in pairs(S.wait) do if m.r == "advanced-oil-processing" and f.recipes["basic-oil-processing"].enabled then m.e.set_recipe("basic-oil-processing") end end end
+  for j = #S.wait, 1, -1 do local m = S.wait[j]; if f.recipes[m.r].enabled then m.e.set_recipe(m.r); table.remove(S.wait, j) end end
+end)
