@@ -1,0 +1,8 @@
+[
+ {"id":"start","title":"First hours","goal":"Smelting, early science and ammo from belts.","planned":["Smelter columns","Red and green science","Ammo assembler"]},
+ {"id":"robots","title":"Robots","goal":"A compact base that makes 10 robots per minute and defends itself.","planned":["Construction and logistic robot factory","Ammo supply","Turret and wall defence"]},
+ {"id":"space","title":"Rocket and platforms","goal":"Launch rockets and fly the first space platform.","planned":["Rocket silo supply","Starter space platform"]},
+ {"id":"planets","title":"Other planets","goal":"A landing base for each planet.","planned":["Vulcanus base","Fulgora base","Gleba base","Aquilo base"]},
+ {"id":"beacons","title":"Foundries and beacons","goal":"Replace the smelters with foundries, modules and beacons.","planned":["Beaconed foundry block","Electromagnetic plant circuits","Module factory"]},
+ {"id":"legendary","title":"Legendary megabase","goal":"Legendary machines, beacons and modules.","planned":["Quality upcycler","Legendary foundry block","Megabase science block"]}
+]

@@ -1,0 +1,127 @@
+import { decode, flatten, summarise, draw } from './blueprint.js';
+
+const $ = id => document.getElementById(id);
+const main = $('main'), search = $('search');
+const TESTED = { 'in-game': 'Tested in the game', calculated: 'Ratios calculated, not tested in the game', no: 'Not tested yet' };
+const name = s => { const t = s.replaceAll('-', ' '); return t[0].toUpperCase() + t.slice(1); };
+const num = n => n.toLocaleString('en', { maximumFractionDigits: 1 });
+let data;
+
+// Text always goes in as text nodes, so blueprint details can never inject markup.
+function el(tag, props = {}, ...kids) {
+  const e = Object.assign(document.createElement(tag), props);
+  e.append(...kids.filter(k => k != null));
+  return e;
+}
+
+let timer;
+function say(text) {
+  $('status').textContent = text;
+  clearTimeout(timer);
+  timer = setTimeout(() => { $('status').textContent = ''; }, 3000);
+}
+
+function copyButton(bp) {
+  return el('button', { type: 'button', onclick: async () => {
+    try {
+      await navigator.clipboard.writeText(bp.string);
+      say('Copied. In the game, import it with the string button.');
+    } catch {
+      const box = el('textarea', { value: bp.string, readOnly: true });
+      document.body.append(box); box.select();
+      const ok = document.execCommand('copy'); box.remove();
+      say(ok ? 'Copied. In the game, import it with the string button.' : 'Your browser blocked copying.');
+    }
+  } }, 'Copy blueprint');
+}
+
+const parsed = new Map();
+function parts(bp) {
+  if (!parsed.has(bp.id)) parsed.set(bp.id, decode(bp.string).then(flatten));
+  return parsed.get(bp.id);
+}
+
+const pending = new Map();
+const observer = new IntersectionObserver(entries => entries.forEach(e => {
+  if (!e.isIntersecting) return;
+  observer.unobserve(e.target);
+  pending.get(e.target)?.();
+  pending.delete(e.target);
+}));
+function preview(bp) {
+  const c = el('canvas', { role: 'img', ariaLabel: `Layout of ${bp.title}` });
+  pending.set(c, async () => draw(c, (await parts(bp))[0]));
+  observer.observe(c);
+  return c;
+}
+
+function card(bp) {
+  return el('article', { className: 'card' }, preview(bp), el('div', {},
+    el('h3', {}, el('a', { href: `#${bp.id}` }, bp.title)),
+    el('p', { className: 'dim' }, bp.summary),
+    el('div', { className: 'row' }, copyButton(bp), el('a', { href: `#${bp.id}` }, 'Details'))));
+}
+
+const table = (title, rows) => rows.length ? el('section', {}, el('h3', {}, title),
+  el('table', {}, el('tbody', {}, ...rows.map(r => el('tr', {}, ...r.map(c => el('td', {}, c))))))) : null;
+const rates = list => (list ?? []).map(i => [name(i.item), `${num(i.per_min)}/min`]);
+
+async function detail(bp) {
+  const stage = data.stages.find(s => s.id === bp.stage);
+  const all = await parts(bp);
+  const canvas = el('canvas', { role: 'img', ariaLabel: `Layout of ${bp.title}` });
+  const info = el('div');
+  const show = part => {
+    const s = summarise(part);
+    draw(canvas, part);
+    info.replaceChildren(...[
+      table('Size and power', [['Size in tiles', `${s.width} × ${s.height}`], ...(bp.power_kw ? [['Power', `${num(bp.power_kw / 1000)} MW`]] : [])]),
+      table('Buildings', s.counts.map(([n, c]) => [name(n), num(c)]))].filter(Boolean));
+  };
+  const picker = all.length > 1 ? el('select', { ariaLabel: 'Blueprint in this book', onchange: e => show(all[e.target.value]) },
+    ...all.map((p, i) => el('option', { value: i }, p.label || `Blueprint ${i + 1}`))) : null;
+  main.replaceChildren(
+    el('a', { href: `#${stage.id}`, className: 'dim' }, stage.title), el('h2', {}, bp.title), el('p', {}, bp.summary),
+    el('div', { className: 'row' }, copyButton(bp), el('span', { className: 'dim' }, TESTED[bp.tested]), picker),
+    el('div', { className: 'detail' }, canvas, el('div', {},
+      bp.steps?.length ? el('section', {}, el('h3', {}, 'How to use it'), el('ol', {}, ...bp.steps.map(s => el('li', {}, s)))) : null,
+      table('Makes', rates(bp.outputs)), table('Needs', rates(bp.inputs)),
+      table('Research first', (bp.requires ?? []).map(r => [name(r)])),
+      bp.expansion ? el('section', {}, el('h3', {}, 'Room to grow'), el('p', {}, bp.expansion)) : null, info)));
+  if (all.length) show(all[0]);
+}
+
+async function render() {
+  const hash = decodeURIComponent(location.hash.slice(1)), q = search.value.trim().toLowerCase();
+  const bp = !q && data.blueprints.find(b => b.id === hash);
+  const stage = data.stages.find(s => s.id === (bp?.stage ?? hash)) ??
+    data.stages.find(s => data.blueprints.some(b => b.stage === s.id)) ?? data.stages[0];
+  $('stages').replaceChildren(...data.stages.map(s => {
+    const a = el('a', { href: `#${s.id}` }, s.title);
+    if (!q && s === stage) a.setAttribute('aria-current', 'page');
+    return a;
+  }));
+  if (bp) return detail(bp);
+  if (q) {
+    const hits = data.blueprints.filter(({ string, ...b }) => JSON.stringify(b).toLowerCase().replaceAll('-', ' ').includes(q.replaceAll('-', ' ')));
+    main.replaceChildren(el('h2', {}, hits.length ? 'Search results' : 'No blueprint matches'), el('div', { className: 'grid' }, ...hits.map(card)));
+    return;
+  }
+  const list = data.blueprints.filter(b => b.stage === stage.id);
+  main.replaceChildren(el('h2', {}, stage.title), el('p', { className: 'dim' }, stage.goal),
+    ...(list.length ? [el('div', { className: 'grid' }, ...list.map(card))]
+      : [el('h3', {}, 'Planned, not ready yet'), el('ul', {}, ...stage.planned.map(p => el('li', {}, p)))]));
+}
+
+try {
+  const r = await fetch('data.json');
+  if (!r.ok) throw new Error(r.status);
+  data = await r.json();
+  const go = () => render().catch(e => { console.error(e); main.replaceChildren('This blueprint could not be displayed.'); });
+  addEventListener('hashchange', () => { search.value = ''; go(); });
+  search.addEventListener('input', go);
+  go();
+} catch (e) {
+  console.error(e);
+  main.replaceChildren('The blueprints could not be loaded. Reload the page to try again.');
+}
