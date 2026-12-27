@@ -17,6 +17,12 @@ def decode(text):
     return data
 
 
+def entities(data):
+    yield from data.get("blueprint", {}).get("entities", [])
+    for child in data.get("blueprint_book", {}).get("blueprints", []):
+        yield from entities(child)
+
+
 def load(folder, stage_ids):
     items, errors = [], []
     metas, texts = ({p.stem for p in folder.glob(g)} for g in ("*.json", "*.txt"))
@@ -56,6 +62,10 @@ def main(source=ROOT / "blueprints", out=ROOT / "dist"):
     items, errors = load(Path(source), {s["id"] for s in stages})
     if errors:
         sys.exit("\n".join(errors))
+    drawn = {k.split("/")[0] for k in json.loads((ROOT / "site" / "sprites.json").read_text("utf-8"))["sprites"]}
+    plain = {e["name"] for m in items for e in entities(decode(m["string"]))} - drawn
+    if plain:
+        print("::warning::Previews show plain boxes for " + ", ".join(sorted(plain)) + ". Run scripts/make_sprites.py.")
     shutil.rmtree(out, ignore_errors=True)
     shutil.copytree(ROOT / "site", out)
     (Path(out) / "data.json").write_text(json.dumps({"stages": stages, "blueprints": items}), "utf-8")

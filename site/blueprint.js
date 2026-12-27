@@ -35,7 +35,7 @@ function boxes(bp) {
     let [w, h] = SIZE[e.name] ?? [1, 1];
     const dir = quarter(e, bp);
     if (dir % 2) [w, h] = [h, w];
-    return { e, dir, w, h, x: e.position.x - w / 2, y: e.position.y - h / 2 };
+    return { e, dir, mirror: !!e.mirror, w, h, x: e.position.x - w / 2, y: e.position.y - h / 2 };
   });
   for (const t of bp.tiles ?? []) out.unshift({ tile: true, e: t, w: 1, h: 1, x: t.position.x, y: t.position.y });
   return out;
@@ -65,14 +65,159 @@ const COLOURS = [
 ];
 const colour = n => COLOURS.find(([r]) => r.test(n))?.[1] ?? '#85827c';
 
-export function draw(canvas, bp) {
+// Game graphics cut out by scripts/make_sprites.py. Without them the drawing falls back to coloured boxes.
+let atlas;
+const loadAtlas = () => atlas ??= (async () => {
+  const image = new Image();
+  image.src = 'sprites.webp';
+  const [data] = await Promise.all([fetch('sprites.json').then(r => r.ok ? r.json() : Promise.reject(new Error(r.status))), image.decode()]);
+  return { ...data, image };
+})().catch(e => { console.error('Game graphics unavailable', e); return null; });
+
+const LETTER = 'NESW';
+const at = (x, y) => `${Math.floor(x)},${Math.floor(y)}`;
+const turn = ([x, y], dir) => { for (let i = 0; i < dir; i++) [x, y] = [-y, x]; return [x, y]; };
+const isBelt = n => n.endsWith('transport-belt'), isUnder = n => n.endsWith('underground-belt'), isSplitter = n => /(^|-)splitter$/.test(n);
+const isPipe = n => n === 'pipe' || n === 'heat-pipe', isWall = n => n === 'stone-wall';
+
+/** For every tile that something moves items onto, the directions they arrive in. */
+function beltFeeds(list) {
+  const feeds = new Map();
+  const feed = (x, y, dir) => {
+    const k = at(x + DIRS[dir][0], y + DIRS[dir][1]);
+    feeds.set(k, [...(feeds.get(k) ?? []), dir]);
+  };
+  for (const { e, dir } of list) {
+    const { x, y } = e.position, [dx, dy] = DIRS[dir];
+    if (isBelt(e.name) || (isUnder(e.name) && e.type === 'output')) feed(x, y, dir);
+    if (isSplitter(e.name)) { feed(x - dy / 2, y - dx / 2, dir); feed(x + dy / 2, y + dx / 2, dir); }
+  }
+  return feeds;
+}
+
+/** Every pair of tiles joined by a fluid connection, as "from>to". */
+function pipeLinks(list, { ports, fluidOnly, fluidRecipes }) {
+  const links = new Set();
+  for (const { e, dir, mirror } of list) {
+    if (fluidOnly.includes(e.name) && !fluidRecipes.includes(e.recipe)) continue;
+    for (const [px, py] of ports[e.name] ?? []) {
+      const [x, y] = turn([mirror ? -px : px, py], dir), { x: cx, y: cy } = e.position;
+      // the port tile is just outside the building, so step back once to find the tile inside
+      const [ox, oy] = Math.abs(x) > Math.abs(y) ? [Math.sign(x), 0] : [0, Math.sign(y)];
+      links.add(`${at(cx + x - ox, cy + y - oy)}>${at(cx + x, cy + y)}`);
+    }
+  }
+  return links;
+}
+
+function pipeKey([up, right, down, left]) {
+  switch (up + right + down + left) {
+    case 4: return 'cross';
+    case 3: return !up ? 't_down' : !right ? 't_left' : !down ? 't_up' : 't_right';
+    case 2: return up && down ? 'straight_vertical' : left && right ? 'straight_horizontal' : `corner_${up ? 'up' : 'down'}_${right ? 'right' : 'left'}`;
+    case 1: return `ending_${up ? 'up' : right ? 'right' : down ? 'down' : 'left'}`;
+    default: return 'straight_vertical_single';
+  }
+}
+
+function wallKey([, right, down, left]) {
+  if (down) return left && right ? 't_up' : right ? 'corner_right_down' : left ? 'corner_left_down' : 'straight_vertical';
+  return left && right ? 'straight_horizontal' : right ? 'ending_right' : left ? 'ending_left' : 'single';
+}
+
+function drawSprites(g, list, b, s, art) {
+  const k = s / art.tile;
+  const put = (key, x, y) => {
+    const f = art.sprites[key];
+    if (f) g.drawImage(art.image, f[0], f[1], f[2], f[3], (x - b.x) * s + f[4] * k, (y - b.y) * s + f[5] * k, f[2] * k, f[3] * k);
+    return !!f;
+  };
+  const feeds = beltFeeds(list), links = pipeLinks(list, art), walls = new Set(list.filter(i => isWall(i.e.name)).map(i => at(i.e.position.x, i.e.position.y)));
+  const around = (x, y, test) => DIRS.map(([dx, dy]) => test(at(x, y), at(x + dx, y + dy)) ? 1 : 0);
+  const ground = [], standing = [], arms = [], icons = [], shadows = [];
+
+  for (const item of list) {
+    const { e, tile, dir, w, h } = item;
+    if (tile) { ground.push(() => { g.fillStyle = '#6a6760'; g.fillRect((item.x - b.x) * s, (item.y - b.y) * s, s, s); }); continue; }
+    const { x, y } = e.position, n = e.name, [dx, dy] = DIRS[dir];
+    if (isBelt(n)) {
+      const from = feeds.get(at(x, y)) ?? [], side = from.filter(d => (d - dir + 4) % 2);
+      const bend = !from.includes(dir) && side.length === 1 ? LETTER[side[0]] : '';
+      ground.push(() => put(`${n}/${bend}${LETTER[dir]}`, x, y));
+    } else if (isUnder(n)) {
+      const back = e.type === 'input' ? -1 : 1, belt = n.replace('underground-belt', 'transport-belt');
+      ground.push(() => {
+        g.save(); g.beginPath();
+        // only the half outside the tunnel shows the belt
+        g.rect((x - b.x + (dx ? (dx * back > 0 ? 0 : -.5) : -.5)) * s, (y - b.y + (dy ? (dy * back > 0 ? 0 : -.5) : -.5)) * s, (dx ? .5 : 1) * s, (dy ? .5 : 1) * s);
+        g.clip(); put(`${belt}/${LETTER[dir]}`, x, y); g.restore();
+      });
+      standing.push([y, () => put(`${n}/${e.type}${dir}`, x, y)]);
+    } else if (isSplitter(n)) {
+      const belt = n.replace('splitter', 'transport-belt');
+      for (const o of [-.5, .5]) ground.push(() => put(`${belt}/${LETTER[dir]}`, x + (dy ? o : 0), y + (dx ? o : 0)));
+      standing.push([y, () => put(`${n}/${dir}`, x, y)]);
+    } else if (isPipe(n)) {
+      const key = pipeKey(around(x, y, (a, c) => links.has(`${a}>${c}`) && links.has(`${c}>${a}`)));
+      standing.push([y - .5, () => put(`${n}/${key}`, x, y)]);
+    } else if (isWall(n)) {
+      const key = `${n}/${wallKey(around(x, y, (a, c) => walls.has(c)))}`;
+      shadows.push(() => put(`${key}/shadow`, x, y));
+      standing.push([y, () => put(key, x, y)]);
+    } else if (art.reach[n]) {
+      standing.push([y, () => put(`${n}/${dir}`, x, y)]);
+      arms.push(() => {
+        const r = art.reach[n] * s, [arm, hand] = ['arm', 'hand'].map(p => art.sprites[`${n}/${p}`]);
+        g.save(); g.translate((x - b.x) * s, (y - b.y) * s); g.rotate(dir * Math.PI / 2);
+        // the hand rests over the side it picks up from
+        g.drawImage(art.image, ...arm.slice(0, 4), -arm[2] * k / 2, -r * .6, arm[2] * k, r * .6);
+        g.drawImage(art.image, ...hand.slice(0, 4), -hand[2] * k / 2, -r * 1.05, hand[2] * k, r * .55);
+        g.restore();
+      });
+    } else {
+      const key = [dir, dir % 2, 0].map(d => `${n}/${d}`).find(q => art.sprites[q]);
+      if (key) {
+        shadows.push(() => put(`${key}/shadow`, x, y));
+        standing.push([y + h / 2 - .5, () => put(key, x, y)]);
+      } else standing.push([y, () => { g.fillStyle = colour(n); g.fillRect((item.x - b.x) * s + 1, (item.y - b.y) * s + 1, w * s - 2, h * s - 2); }]);
+      const icon = e.recipe && art.sprites[`icon/${e.recipe}`];
+      if (icon) icons.push(() => {
+        const z = Math.min(w, h) * s * .5, X = (x - b.x) * s, Y = (y - b.y) * s;
+        g.fillStyle = 'rgb(20 20 20 / .65)'; g.beginPath(); g.arc(X, Y, z * .62, 0, 7); g.fill();
+        g.drawImage(art.image, ...icon.slice(0, 4), X - z / 2, Y - z / 2 * icon[3] / icon[2], z, z * icon[3] / icon[2]);
+      });
+    }
+  }
+  ground.forEach(f => f());
+  g.globalAlpha = .4; shadows.forEach(f => f()); g.globalAlpha = 1;
+  standing.sort((a, c) => a[0] - c[0]).forEach(f => f[1]());
+  arms.forEach(f => f());
+  icons.forEach(f => f());
+}
+
+const wanted = new WeakMap();
+export async function draw(canvas, bp) {
+  wanted.set(canvas, bp);
+  const art = await loadAtlas();
+  if (wanted.get(canvas) !== bp) return; // another blueprint was picked while loading
   const ratio = devicePixelRatio || 1, W = canvas.clientWidth, H = canvas.clientHeight;
   canvas.width = W * ratio; canvas.height = H * ratio;
   if (!bp) return;
   const g = canvas.getContext('2d'), list = boxes(bp), b = bounds(list);
   if (!list.length) return;
-  const s = Math.min((W - 24) / b.width, (H - 24) / b.height, 32);
   g.scale(ratio, ratio);
+  if (art) {
+    // tall buildings reach above their tiles, so leave a row free at the top
+    const s = Math.min((W - 24) / b.width, (H - 16) / (b.height + 1.5), 48);
+    g.imageSmoothingQuality = 'high';
+    g.translate((W - b.width * s) / 2, (H - (b.height - 1) * s) / 2);
+    return drawSprites(g, list, b, s, art);
+  }
+  drawBoxes(g, list, b, W, H);
+}
+
+function drawBoxes(g, list, b, W, H) {
+  const s = Math.min((W - 24) / b.width, (H - 24) / b.height, 32);
   g.translate((W - b.width * s) / 2, (H - b.height * s) / 2);
   g.textAlign = 'center'; g.textBaseline = 'middle';
   for (const { e, tile, dir, w, h, x, y } of list) {

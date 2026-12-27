@@ -76,6 +76,9 @@ async function detail(bp) {
   const info = el('div');
   const show = part => {
     const s = summarise(part);
+    // wide layouts take the whole row so that single tiles stay readable
+    canvas.style.gridColumn = s.width > 1.8 * s.height ? '1 / -1' : '';
+    canvas.style.height = `${Math.min(560, Math.max(220, canvas.clientWidth * (s.height + 2) / (s.width || 1)))}px`;
     draw(canvas, part);
     info.replaceChildren(...[
       table('Size and power', [['Size in tiles', `${s.width} × ${s.height}`], ...(bp.power_kw ? [['Power', `${num(bp.power_kw / 1000)} MW`]] : [])]),

@@ -6,6 +6,10 @@ Ready-to-paste Factorio: Space Age blueprints for each stage of the game, publis
 
 `python3 scripts/build.py` writes the generated blueprints, and takes about a minute. `python3 scripts/test_ingame.py <factorio dir>` builds them in a headless game and records the ones that pass in `scripts/tested.json`; run `build.py` again afterwards.
 
+## Update the preview graphics
+
+`python3 scripts/make_sprites.py <data-raw.json> <Factorio data folder>` cuts the graphics the blueprints use into `site/sprites.webp`. Run it when a blueprint uses a new building or recipe; until then the preview shows a plain box. Add `--list` to see which game files it needs. The graphics belong to Wube Software and are only used for these previews.
+
 ## Add a blueprint
 
 Add two files to `blueprints/`:
