@@ -16,8 +16,12 @@ science at once. You start with one assembling machine 1 and one stone furnace.
 A stage may repeat the previous one with additions (paste over) or be a separate block. For an optimiser, call
 load() once per blueprint and score() as often as needed.
 
-What it leaves out: belt wiring and belt capacity are not checked (test_ingame.py does that), machines of one recipe
-share their work wherever they stand, furnaces and miners always work on the ore that is needed, power is sized for
+flow.py first follows every item along the real belts, undergrounds, splitters, inserters, pipes and power poles. A
+machine that is not powered, not fed, or cannot get rid of its product counts for nothing, and a belt lane that would
+have to carry more than it can slows down what it feeds. The report names the place of each fault.
+
+What it leaves out: which item enters on which belt is worked out, not known; machines of one recipe share their work
+wherever they stand, furnaces and miners always work on the ore that is needed, power is sized for
 every machine at full load, biters and wood gathering do not exist, modules are ignored. Differences of a few percent
 between two bases are noise: compare them with the same settings.
 
@@ -29,6 +33,8 @@ import base64, heapq, json, math, os, sys, time, zlib
 from collections import Counter, defaultdict
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+from flow import trace
 SCIENCES = ["automation-science-pack", "logistic-science-pack", "military-science-pack", "chemical-science-pack",
             "production-science-pack", "utility-science-pack"]
 PARAMS = dict(
@@ -53,7 +59,6 @@ SOLID = {"iron-ore", "copper-ore", "coal", "stone"}
 FREE = {"water", "wood", "crude-oil", "steam"}
 OIL = ("heavy-oil", "light-oil", "petroleum-gas")
 CLICKED = {"furnace", "assembling-machine", "lab", "rocket-silo", "mining-drill", "boiler", "generator", "roboport", "storage-tank", "offshore-pump"}
-INSERTER = {"burner-inserter": 1, "inserter": 1, "long-handed-inserter": 2, "fast-inserter": 1, "bulk-inserter": 1}
 
 OLD = {"stack-inserter": "bulk-inserter", "filter-inserter": "fast-inserter", "stack-filter-inserter": "bulk-inserter", "logistic-chest-passive-provider": "passive-provider-chest"}
 
@@ -70,6 +75,9 @@ def extract(path):
         recipes[n] = dict(t=r.get("energy_required", .5), cat=r.get("categories") or [r.get("category", "crafting")],
                           on=r.get("enabled", True) is not False, i={x["name"]: x["amount"] for x in ing},
                           o={x["name"]: x["amount"] * x.get("probability", 1) for x in r["results"]})
+        for k, l in (("fi", ing), ("fo", r["results"])):            # fluids and their fixed ports
+            f = {x["name"]: x.get("fluidbox_index", 0) for x in l if x["type"] == "fluid"}
+            if f: recipes[n][k] = f
     for n, t in raw["technology"].items():
         u = t.get("unit") or {}
         if u and "count" not in u: continue
@@ -85,7 +93,17 @@ def extract(path):
     for k in raw:
         for n, m in raw[k].items():
             if isinstance(m, dict) and "collision_box" in m and n in raw["item"]: items[n] = k
-    out = dict(recipes=recipes, techs=techs, machines=machines, entities=items)
+    size, ports = {}, {}
+    for n, k in items.items():
+        m = raw[k][n]; (a, b), (c, d) = m["collision_box"]; size[n] = [max(1, math.ceil(c - a)), max(1, math.ceil(d - b))]
+        boxes = m.get("fluid_boxes") or ([m["fluid_box"]] if k == "storage-tank" else [])
+        ports[n] = [[f.get("production_type", "any"), 0] + [[c["position"][0], c["position"][1], c["direction"]] for c in f["pipe_connections"] if "position" in c] for f in boxes if isinstance(f, dict)]
+    out = dict(recipes=recipes, techs=techs, machines=machines, entities=items, size={n: v for n, v in size.items() if v != [1, 1]}, ports={n: v for n, v in ports.items() if v},
+               pole={n: [m["supply_area_distance"], m["maximum_wire_distance"]] for n, m in raw["electric-pole"].items()},
+               lane={n: round(m["speed"] * 14400) for k in ("transport-belt", "underground-belt", "splitter") for n, m in raw[k].items()},
+               under={n: m["max_distance"] for n, m in raw["underground-belt"].items()},
+               arm={n: round(math.hypot(*m["pickup_position"])) for n, m in raw["inserter"].items() if "pickup_position" in m},
+               fluids=sorted(raw["fluid"]))
     json.dump(out, open(os.path.join(HERE, "score-data.json"), "w"), separators=(",", ":"))
 
 
@@ -93,6 +111,8 @@ class Game:
     def __init__(s):
         d = json.load(open(os.path.join(HERE, "score-data.json")))
         s.R, s.T, s.M, s.E = d["recipes"], d["techs"], d["machines"], d["entities"]
+        s.size, s.ports, s.pole, s.lane, s.under, s.arm, s.fluids = d["size"], d["ports"], d["pole"], d["lane"], d["under"], d["arm"], set(d["fluids"])
+        s.packs = SCIENCES
         s.ins = json.load(open(os.path.join(HERE, "inserters.json")))
         s.by_recipe = defaultdict(list)
         for t, v in s.T.items():
@@ -166,42 +186,22 @@ def load(g, blueprint, label=None):
     ents = blueprint.get("entities", [])
     if blueprint.get("version", 1 << 49) >> 48 < 2:             # Factorio 1.1: 8 directions, other inserter names
         ents = [dict(e, direction=e.get("direction", 0) * 2, name=OLD.get(e["name"], e["name"])) for e in ents]
-    tile, mach, others = {}, [], Counter()
-    for e in ents:
-        n, x, y = e["name"], e["position"]["x"], e["position"]["y"]
-        m = g.M.get(n)
-        if not m:
-            others[n] += 1; continue
-        i = len(mach); s = m["size"]
-        grp = "smelt" if m["kind"] == "furnace" else "lab" if m["kind"] == "lab" else "silo" if m["kind"] == "rocket-silo" \
-            else group_of(g, e["recipe"]) if e.get("recipe") in g.R else None
-        mach.append([n, e.get("recipe"), grp, x, y, 0.0, 0.0])
-        x0, y0 = math.floor(x - s / 2 + .01), math.floor(y - s / 2 + .01)
-        for a in range(s):
-            for b in range(s): tile[x0 + a, y0 + b] = i
-    # what the inserters around each machine can carry
-    for e in ents:
-        r = INSERTER.get(e["name"])
-        if not r: continue
-        x, y, d = math.floor(e["position"]["x"]), math.floor(e["position"]["y"]), e.get("direction", 0) // 4 % 4
-        dx, dy = ((0, -1), (1, 0), (0, 1), (-1, 0))[d]
-        a, b = tile.get((x + dx * r, y + dy * r)), tile.get((x - dx * r, y - dy * r))
-        v = g.ins.get(e["name"], g.ins["fast-inserter"])
-        if a is not None: mach[a][5] += v["chest-belt" if b is None else "chest-chest"]
-        if b is not None: mach[b][6] += v["belt-chest" if a is None else "chest-chest"]
-    groups = {}
-    for n, rec, grp, x, y, out, inn in mach:
+    f = trace(g, ents, blueprint.get("wires"))
+    others = Counter(e["name"] for e in ents if e["name"] not in g.M)
+    mach, groups, dead = [], {}, Counter()
+    for m in f.mach:
+        n, rec, k = m["name"], m["recipe"], m["kind"]
+        grp = "smelt" if k == "furnace" else "lab" if k == "lab" else "silo" if k == "rocket-silo" else group_of(g, rec) if rec else None
+        mach.append((n, rec, grp, m["x"], m["y"]))
         if grp is None: continue
-        m = g.M[n]; f = 1.0
-        if grp not in ("smelt", "lab", "silo", "refinery") and rec:
-            r = g.R[rec]; per_min = 60 / r["t"] * m["speed"]
-            o = per_min * sum(a for i, a in r["o"].items() if i not in OIL and i not in ("lubricant", "sulfuric-acid"))
-            q = per_min * sum(a for i, a in r["i"].items() if i not in OIL and i not in FREE and i not in ("lubricant", "sulfuric-acid"))
-            f = min(1.0, out / o if o else 1.0, inn / q if q else 1.0)
+        works = 0.0
+        if m["ok"]: works = 1.0 if k == "lab" else min(1.0, m.get("speedlimit", 1.0)) * (m["fed"] if m["fed"] < .97 else 1.0)
+        if not works: dead[rec or n] += 1
         c = groups.setdefault((n, grp), [0, 0.0, []])
-        c[0] += 1; c[1] += m["speed"] * f; c[2].append((x, y))
+        c[0] += 1; c[1] += g.M[n]["speed"] * works; c[2].append((m["x"], m["y"]))
     mall = [(x, y) for n, rec, grp, x, y, *_ in mach if rec in g.E and g.E[rec] != "roboport"]
     return dict(label=label or blueprint.get("label", "?"), groups=groups, others=others,
+                issues=[t for _, t in f.issues], shortages=f.shortages, dead=dead, outside=sorted({i for v in f.outer.values() for i in f.names(v)}),
                 basic="basic-oil-processing" in {m[1] for m in mach}, advanced="advanced-oil-processing" in {m[1] for m in mach},
                 no_recipe=sum(1 for m in mach if m[2] is None), modules=sum(1 for e in ents if e.get("items")),
                 mall=(sum(p[0] for p in mall) / len(mall), sum(p[1] for p in mall) / len(mall)) if len(mall) > 5 else None,
@@ -231,8 +231,9 @@ def stages_of(g, loaded):
                 w, h = max(xs) - min(xs), max(ys) - min(ys)     # walk along the site: its long side, more if it is wide too
                 tour = min(max(w, h, w * h / (2 * PARAMS["reach"])), math.sqrt(w * h * len(xy)) + w + h)
                 if new: build.append([n, grp, new, unit, min(dist, 400.0), tour / new])
-                if dn > new: convert.append((grp, (dn - new) * unit))
-            elif dn < 0: convert.append((grp, dn * p[1] / p[0]))
+                gain = c[1] - p[1] - new * unit                  # recipe changes, and machines that are only fed from this stage on
+            else: gain = c[1] - p[1]
+            if abs(gain) > 1e-6: convert.append((grp, gain))
         extra = {i: max(0, c - prevo[i]) for i, c in b["others"].items() if i in g.E}
         out.append(dict(label=b["label"], build=build, convert=convert, extra={i: c for i, c in extra.items() if c}, advanced=b["advanced"]))
         if over: pc, po, pk = b["groups"], b["others"], b["keys"]
@@ -704,9 +705,16 @@ POLICIES = [(.5, b, 1, p) for b, p in ((.1, 3), (.1, 8), (.2, 4), (.2, 6), (.3, 
 
 def score(g, loaded, rate=60, placing=True, fill=False, par=None, policies=POLICIES):
     """Best result over a few ways to order the work (a player would not pick a bad one)."""
-    st = stages_of(g, loaded); p = {**PARAMS, **(par or {})}
+    st = stages_of(g, loaded); trouble = []
+    for k, b in enumerate(loaded):                           # faults that the next stage repairs only wait for it
+        later = loaded[k + 1] if k + 1 < len(loaded) and len(b["keys"] & loaded[k + 1]["keys"]) > .5 * len(b["keys"]) else None
+        dead = {i: n for i, n in b["dead"].items() if not later or later["dead"].get(i, 0) >= n}
+        if later and not dead: continue
+        if b["issues"] or b["shortages"] or dead: trouble.append(dict(label=b["label"], issues=b["issues"], shortages=b["shortages"], dead=dead))
+    p = {**PARAMS, **(par or {})}
     runs = [Sim(g, st, rate, p, placing, x, fill).run() for x in policies]
-    return min(runs, key=lambda r: (r["score"], r["silo"], r["together"][1], -len(r["together"][0])))
+    r = min(runs, key=lambda r: (r["score"], r["silo"], r["together"][1], -len(r["together"][0])))
+    return dict(r, connections=trouble)
 
 
 # ---------------------------------------------------------------- report
@@ -724,6 +732,10 @@ def report(r, rate):
     out.append(f"  rocket silo researched {hm(r['silo'])}   all sciences at {rate:g}/min {hm(r['base'])}")
     if r["score"] == math.inf and r["together"][0]:
         out.append(f"  reached: {', '.join(p.split('-')[0] for p in r['together'][0])} together at {rate:g}/min after {hm(r['together'][1])}")
+    if not r["connections"]: out.append("Connections: every machine is powered, fed and emptied; no belt lane is overloaded")
+    for c in r["connections"]:
+        out.append(f"Broken in {c['label']}: " + (", ".join(f"{n}x {i}" for i, n in c["dead"].items()) + " do nothing" if c["dead"] else "see below"))
+        out += [f"  - {t}" for t in (c["issues"] + c["shortages"])[:8]] + ([f"  - and {len(c['issues'] + c['shortages']) - 8} more"] if len(c["issues"] + c["shortages"]) > 8 else [])
     out.append("Science            ready   most/min  limited by")
     for p, e in r["sciences"].items(): out.append(f"  {p.split('-')[0]:15} {hm(e['ready']):>6} {e['max_rate']:9.0f}  {name(e['limit'])}")
     if r["missing"]: out.append("Short for the target (have/need): " + ", ".join(f"{name(k)} {v:.0%}" for k, v in r["missing"].items()))
