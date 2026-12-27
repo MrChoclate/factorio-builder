@@ -1,0 +1,83 @@
+{
+ "id": "robot-factory",
+ "title": "Robot factory",
+ "stage": "robots",
+ "order": 10,
+ "summary": "One compact block that makes about 5 construction and 5 logistic robots per minute, plus roboports and ammo.",
+ "inputs": [
+  {
+   "item": "steel-plate",
+   "per_min": 40,
+   "where": "west side, 1st belt from the top"
+  },
+  {
+   "item": "iron-plate",
+   "per_min": 300,
+   "where": "west side, 2nd belt"
+  },
+  {
+   "item": "copper-plate",
+   "per_min": 240,
+   "where": "west side, 3rd belt"
+  },
+  {
+   "item": "coal",
+   "per_min": 20,
+   "where": "west side, bottom belt"
+  },
+  {
+   "item": "water",
+   "per_min": 2900,
+   "where": "south-east, left pipe"
+  },
+  {
+   "item": "crude-oil",
+   "per_min": 1200,
+   "where": "south-east, right pipe"
+  }
+ ],
+ "outputs": [
+  {
+   "item": "construction-robot",
+   "per_min": 5.6,
+   "where": "north-west chest, right; stops at 100"
+  },
+  {
+   "item": "logistic-robot",
+   "per_min": 5.6,
+   "where": "north-west chest, left; stops at 100"
+  },
+  {
+   "item": "roboport",
+   "per_min": 0.2,
+   "where": "south-west chest; stops at 2 in stock"
+  },
+  {
+   "item": "firearm-magazine",
+   "per_min": 8.8,
+   "where": "south chest, left of the ammo pair; stops when 3 slots are full"
+  },
+  {
+   "item": "piercing-rounds-magazine",
+   "per_min": 8.8,
+   "where": "south chest, right of the ammo pair; stops when 3 slots are full"
+  }
+ ],
+ "requires": [
+  "construction-robotics",
+  "logistic-robotics",
+  "advanced-oil-processing",
+  "military-2",
+  "automation-2",
+  "fast-inserter",
+  "electric-energy-distribution-1"
+ ],
+ "steps": [
+  "Paste it, then connect the four belts on the west side, top to bottom: steel, iron, copper, coal.",
+  "Connect the south-east pipes: water on the left, crude oil on the right.",
+  "Take robots, roboports and ammo from the red chests."
+ ],
+ "expansion": "Keep 12 tiles free on the north side for beacons; upgrade the assemblers, belts and inserters in place.",
+ "power_kw": 7850,
+ "tested": "in-game"
+}

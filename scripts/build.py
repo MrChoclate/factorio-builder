@@ -1,0 +1,185 @@
+#!/usr/bin/env python3
+"""Generate every blueprint into ../blueprints. Usage: python3 scripts/build.py"""
+import json, os, random, sys
+from bplib import *
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "blueprints")
+TESTED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tested.json")
+A2, CH, LONG, FAST = "assembling-machine-2", "chemical-plant", "long-handed-inserter", "fast-inserter"
+
+
+def robot_factory():
+    b = BP("Robot factory: 10 robots/min", ["construction-robot", "logistic-robot"],
+           "Inputs on the west side, top to bottom: steel, iron, copper, coal. Water and crude oil from the south-east.")
+    asm = lambda x, y, r, **k: b.machine(A2, x, y, r, **k)
+    chest = lambda x, y, bar: b.add("passive-provider-chest", x, y, bar=bar)
+    # spine 1: belt A (iron|copper) y=0, belt B (steel|green circuits) y=1
+    b.belt((-9, -1), (-8, -1), last=S); b.belt((-9, 1), (-8, 1), last=N)
+    b.belt((-8, 0), (-7, 0)); b.ug((-6, 0), (-1, 0), E)
+    b.belt((0, 0), (45, 0), (45, -8))
+    b.belt((-9, -3), (-4, -3), (-4, 0), last=S)
+    b.belt((-5, 1), (-4, 1)); b.ug((-3, 1), (-1, 1), E)
+    b.belt((0, 1), (46, 1), (46, -10), (10, -10))          # B snakes back west as belt C
+    b.belt((53, -11), (18, -11))                             # belt D: batteries | electric engines
+    # row U
+    asm(2, -3, "copper-cable"); asm(6, -3, "electronic-circuit"); asm(10, -3, "copper-cable"); asm(14, -3, "electronic-circuit")
+    b.ins(2, -1, S, FAST); b.ins(10, -1, S, FAST)
+    for y in (-4, -3):
+        b.ins(4, y, W, FAST); b.ins(8, y, E, FAST); b.ins(12, y, W, FAST)
+    for cx in (6, 14):
+        b.ins(cx - 1, -1, N, LONG); b.ins(cx, -1, S, FAST); b.ins(cx + 1, -1, N, LONG)
+    for i, r in enumerate(["pipe", "engine-unit", "iron-gear-wheel", "engine-unit", "pipe", "engine-unit", "iron-gear-wheel"]):
+        cx = 18 + 4 * i
+        asm(cx, -3, r)
+        if r != "engine-unit":
+            b.ins(cx, -1, S)
+            if i > 0: b.ins(cx - 2, -3, E)
+            if i < 6: b.ins(cx + 2, -3, W)
+        else:
+            b.ins(cx, -1, S, LONG); b.ins(cx, -5, S)
+            asm(cx, -7, "electric-engine-unit", d=E, fluids={0: "lubricant"})
+            b.ins(cx + 1, -9, N); b.ins(cx - 1, -9, S, LONG)
+    # frames and robots
+    for cx in (35, 31, 27, 23, 19):
+        asm(cx, -14, "flying-robot-frame")
+        b.ins(cx - 1, -12, S); b.ins(cx + 1, -12, S, LONG); b.ins(cx, -16, S)
+    b.belt((36, -17), (18, -17)); b.splitter(17, -18, W)
+    b.belt((16, -17), (11, -17)); b.belt((16, -18), (3, -18), (3, -17))
+    asm(11, -14, "construction-robot"); b.ins(11, -16, N); b.ins(11, -12, S, LONG); b.ins(9, -14, E); chest(8, -14, 2)
+    asm(3, -14, "logistic-robot"); b.ins(3, -16, N); b.ins(1, -14, W); b.ins(5, -14, W); chest(6, -14, 2)
+    # row D: roboports, red circuits, ammo
+    b.belt((46, 7), (-2, 7), (-2, -14), (0, -14))            # belt H: plastic | red circuits
+    asm(2, 4, "iron-gear-wheel"); b.ins(2, 2, N, LONG); b.ins(4, 4, W)
+    asm(6, 4, "roboport"); b.ins(6, 2, N)
+    # keep 2 roboports in stock, then leave the red circuits to the logistic robots
+    stop = dict(control_behavior={"circuit_enabled": True, "circuit_condition": {
+        "first_signal": {"name": "roboport"}, "constant": 2, "comparator": "<"}})
+    c = chest(9, 4, 1)["entity_number"]
+    for i in (b.ins(8, 4, W, **stop), b.ins(6, 6, S, **stop)):
+        b.wires.append([c, 1, i["entity_number"], 1])
+    asm(22, 4, "copper-cable"); b.ins(22, 2, N, LONG)
+    for cx, s in ((18, E), (26, W)):
+        asm(cx, 4, "advanced-circuit"); b.ins(cx, 2, N); b.ins(cx - 1, 6, S); b.ins(cx + 1, 6, N)
+        b.ins((cx + 22) // 2, 4, s)
+    asm(32, 4, "firearm-magazine"); b.ins(32, 2, N, LONG); b.ins(30, 4, E); chest(29, 4, 3); b.ins(34, 4, W)
+    asm(36, 4, "piercing-rounds-magazine"); b.ins(35, 2, N); b.ins(36, 2, N, LONG); b.ins(38, 4, W); chest(39, 4, 3)
+    # chemistry
+    chem = lambda x, y, r, d, f, **k: b.machine(CH, x, y, r, d=d, fluids=f, **k)
+    chem(49, -3, "battery", N, {0: "acid"}); chem(49, -7, "battery", S, {0: "acid"})
+    for y in (-3, -7):
+        b.ins(47, y, W, LONG); b.ins(51, y, W)
+    b.belt((52, -2), (52, -10))
+    chem(49, 1, "sulfuric-acid", S, {0: "water", 2: "acid"}); b.ins(47, 0, W, LONG); b.ins(51, 1, E)
+    chem(53, 1, "sulfur", S, {0: "water", 1: "petroleum"})
+    b.belt((-9, 10), (42, 10)); chem(45, 10, "plastic-bar", E, {0: "petroleum"}); b.ins(43, 10, W); b.ins(45, 8, S)
+    chem(57, -8, "lubricant", E, {0: "heavy", 2: "lubricant"})
+    hc = chem(61, -2, "heavy-oil-cracking", S, {0: "water", 1: "heavy", 2: "light"}, control_behavior={
+        "circuit_enabled": True, "circuit_condition": {"first_signal": {"type": "fluid", "name": "heavy-oil"},
+                                                       "constant": 5000, "comparator": ">"}})
+    chem(67, -2, "light-oil-cracking", S, {0: "water", 1: "light", 2: "petroleum"})
+    b.machine("oil-refinery", 66, 7, "advanced-oil-processing",
+              fluids={0: "water", 1: "crude", 2: "heavy", 3: "light", 4: "petroleum"})
+    t = b.add("storage-tank", 60, 5)
+    for p, into in (((59, 3), S), ((62, 6), W), ((61, 7), N), ((58, 4), E)):
+        b.port(p, into, "heavy" if into == S else None)
+        if into != S: b.ports[p] = [(into, "heavy")]
+    b.wires.append([t["entity_number"], 1, hc["entity_number"], 1])
+    b.port((65, 13), S, "water"); b.port((67, 13), S, "crude")
+    return b
+
+
+def smelter():
+    b = BP("Smelter: 1 full yellow belt (iron, copper, steel, brick)", ["stone-furnace", "iron-plate"],
+           "Upper input: ore, or iron plates to make steel. Lower input: coal. Output: centre belt, east side.")
+    b.belt((-9, 3), (-8, 3)); b.splitter(-7, 3, E)
+    b.belt((-6, 3), (-6, -1), (-3, -1), last=S); b.belt((-6, 4), (-6, 11), (-3, 11), last=N)
+    b.belt((-9, 6), (-8, 6)); b.ug((-7, 6), (-5, 6), E); b.splitter(-4, 5, E)
+    b.belt((-3, 5), (-3, 1)); b.belt((-3, 6), (-3, 9))
+    b.belt((-3, 0), (47, 0)); b.belt((-3, 10), (47, 10)); b.belt((0, 5), (49, 5))
+    for i in range(24):
+        x = 2 * i
+        b.add("stone-furnace", x, 2); b.add("stone-furnace", x, 7)
+        b.ins(x, 1, N); b.ins(x, 4, N); b.ins(x, 6, S); b.ins(x, 9, S)
+    return b
+
+
+def ammo_starter():
+    b = BP("Starter ammo: 55 magazines/min", ["firearm-magazine"], "Iron plates in from the west, magazines out to the east.")
+    b.belt((0, 0), (6, 0)); b.belt((0, 6), (9, 6))
+    for x in (1, 5):
+        b.machine("assembling-machine-1", x, 3, "firearm-magazine")
+        b.ins(x, 1, N); b.ins(x + 1, 1, N); b.ins(x, 5, N)
+    return b
+
+
+def defence():
+    b = BP("Defence wall: tile sideways", ["gun-turret", "stone-wall"],
+           "Enemies to the north. Paste side by side every 16 tiles; ammo flows east on the belt.")
+    for x in range(16):
+        b.add("stone-wall", x, 0); b.add("stone-wall", x, 1)
+    for x in (1, 5, 9, 13):
+        b.add("gun-turret", x, 4); b.ins(x, 6, S)
+    b.belt((0, 7), (15, 7))
+    return b
+
+
+META = {
+ "smelter-column": dict(title="Smelter column", stage="start", order=10, summary="48 stone furnaces that turn one full yellow belt of ore into plates; the same blueprint makes steel or bricks.",
+   inputs=[{"item": "iron-ore", "per_min": 900, "where": "west side, upper belt"}, {"item": "coal", "per_min": 65, "where": "west side, lower belt"}], outputs=[{"item": "iron-plate", "per_min": 900, "where": "east side, centre belt"}],
+   requires=["logistics", "electronics"], steps=["Paste one for iron and one for copper, with ore on the upper input and coal on the lower input.", "Paste a third one fed with iron plates instead of ore to make 180 steel per minute."],
+   expansion="Upgrade to steel furnaces and red belts in place to double the output."),
+ "ammo-starter": dict(title="Starter ammo", stage="start", order=20, summary="Two assemblers that put 55 magazines per minute on a belt for your turrets.",
+   inputs=[{"item": "iron-plate", "per_min": 220, "where": "west side, north belt"}], outputs=[{"item": "firearm-magazine", "per_min": 55, "where": "east side, south belt"}], requires=["automation", "logistics"],
+   steps=["Feed iron plates from the west and run the output belt along your defence wall."], expansion="Swap to assembler 2 in place."),
+ "defence-wall": dict(title="Defence wall section", stage="start", order=30, summary="A 16-tile wall with four gun turrets fed by an ammo belt, made to repeat side by side.",
+   inputs=[{"item": "firearm-magazine", "per_min": 10, "where": "west end of the belt; only used while turrets fire"}], outputs=[], requires=["gun-turret", "stone-wall", "logistics"],
+   steps=["Paste it with the wall facing the biters, and press R to rotate it.", "Repeat it every 16 tiles and join the ammo belts by hand at corners."],
+   expansion="Two free rows between the wall and the turrets; lasers or flamethrowers fit behind the belt."),
+ "robot-factory": dict(title="Robot factory", stage="robots", order=10, summary="One compact block that makes about 5 construction and 5 logistic robots per minute, plus roboports and ammo.",
+   inputs=[{"item": "steel-plate", "per_min": 40, "where": "west side, 1st belt from the top"}, {"item": "iron-plate", "per_min": 300, "where": "west side, 2nd belt"},
+           {"item": "copper-plate", "per_min": 240, "where": "west side, 3rd belt"}, {"item": "coal", "per_min": 20, "where": "west side, bottom belt"},
+           {"item": "water", "per_min": 2900, "where": "south-east, left pipe"}, {"item": "crude-oil", "per_min": 1200, "where": "south-east, right pipe"}],
+   outputs=[{"item": "construction-robot", "per_min": 5.6, "where": "north-west chest, right; stops at 100"}, {"item": "logistic-robot", "per_min": 5.6, "where": "north-west chest, left; stops at 100"},
+            {"item": "roboport", "per_min": 0.2, "where": "south-west chest; stops at 2 in stock"}, {"item": "firearm-magazine", "per_min": 8.8, "where": "south chest, left of the ammo pair; stops when 3 slots are full"},
+            {"item": "piercing-rounds-magazine", "per_min": 8.8, "where": "south chest, right of the ammo pair; stops when 3 slots are full"}],
+   requires=["construction-robotics", "logistic-robotics", "advanced-oil-processing", "military-2", "automation-2", "fast-inserter", "electric-energy-distribution-1"],
+   steps=["Paste it, then connect the four belts on the west side, top to bottom: steel, iron, copper, coal.", "Connect the south-east pipes: water on the left, crude oil on the right.", "Take robots, roboports and ammo from the red chests."],
+   expansion="Keep 12 tiles free on the north side for beacons; upgrade the assemblers, belts and inserters in place."),
+}
+
+
+def main():
+    os.makedirs(OUT, exist_ok=True)
+    best = None
+    for seed in range(int(os.environ.get("TRIES", 300))):
+        b = robot_factory(); order = list(b.nets); random.Random(seed).shuffle(order)
+        n = b.route(order)
+        if n is None: fails[str(b.fail[0])] = b.fail; continue
+        if best is None or n < best[0]: best = (n, order)
+    if not best: sys.exit(f"no pipe routing: {fails}")
+    b = robot_factory(); b.route(best[1])
+    bps = {"robot-factory": b, "smelter-column": smelter(), "ammo-starter": ammo_starter(), "defence-wall": defence()}
+    tested = json.load(open(TESTED)) if os.path.exists(TESTED) else {}
+    items = []
+    for id, b in bps.items():
+        b.power("medium-electric-pole" if id == "robot-factory" else "small-electric-pole"); b.check()
+        s = encode(b.obj())
+        open(os.path.join(OUT, id + ".txt"), "w").write(s + "\n")
+        m = {"id": id, **META[id], "power_kw": b.kw(), "tested": "in-game" if tested.get(id) == s else "calculated"}
+        json.dump(m, open(os.path.join(OUT, id + ".json"), "w"), indent=1)
+        items.append({**b.obj(), "index": len(items)})
+        print(id, len(b.ents), "entities", b.kw(), "kW", len(s), "chars")
+
+    book = {"blueprint_book": {"item": "blueprint-book", "label": "Robot milestone", "icons": [{"signal": {"name": "construction-robot"}, "index": 1}],
+            "blueprints": items, "active_index": 0, "version": 562954249764864}}
+    json.dump({"id": "robot-milestone-book", "title": "Robot milestone (all four in one book)", "stage": "robots", "order": 5,
+               "summary": "The smelter, starter ammo, defence wall and robot factory in one blueprint book.",
+               # plates of the robot factory as ore: 300 iron + 40 steel x 5, 240 copper; stone furnaces burn 4 MJ coal
+               "inputs": [{"item": "iron-ore", "per_min": 500, "where": "iron smelter; 200 of it becomes steel"}, {"item": "copper-ore", "per_min": 240, "where": "copper smelter"}, {"item": "coal", "per_min": 88, "where": "68 for the smelters, 20 for the robot factory"}] + META["robot-factory"]["inputs"][4:], "outputs": META["robot-factory"]["outputs"],
+               "steps": ["Import the book once, then use the four blueprints from it."],
+               "tested": "in-game" if all(tested.get(k) == encode(v.obj()) for k, v in bps.items()) else "calculated"},
+              open(os.path.join(OUT, "robot-milestone-book.json"), "w"), indent=1)
+    open(os.path.join(OUT, "robot-milestone-book.txt"), "w").write(encode(book) + "\n")
+
+
+fails = {}
+main()

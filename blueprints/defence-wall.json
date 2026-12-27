@@ -1,0 +1,27 @@
+{
+ "id": "defence-wall",
+ "title": "Defence wall section",
+ "stage": "start",
+ "order": 30,
+ "summary": "A 16-tile wall with four gun turrets fed by an ammo belt, made to repeat side by side.",
+ "inputs": [
+  {
+   "item": "firearm-magazine",
+   "per_min": 10,
+   "where": "west end of the belt; only used while turrets fire"
+  }
+ ],
+ "outputs": [],
+ "requires": [
+  "gun-turret",
+  "stone-wall",
+  "logistics"
+ ],
+ "steps": [
+  "Paste it with the wall facing the biters, and press R to rotate it.",
+  "Repeat it every 16 tiles and join the ammo belts by hand at corners."
+ ],
+ "expansion": "Two free rows between the wall and the turrets; lasers or flamethrowers fit behind the belt.",
+ "power_kw": 52,
+ "tested": "in-game"
+}

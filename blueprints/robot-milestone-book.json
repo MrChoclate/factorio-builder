@@ -1,0 +1,65 @@
+{
+ "id": "robot-milestone-book",
+ "title": "Robot milestone (all four in one book)",
+ "stage": "robots",
+ "order": 5,
+ "summary": "The smelter, starter ammo, defence wall and robot factory in one blueprint book.",
+ "inputs": [
+  {
+   "item": "iron-ore",
+   "per_min": 500,
+   "where": "iron smelter; 200 of it becomes steel"
+  },
+  {
+   "item": "copper-ore",
+   "per_min": 240,
+   "where": "copper smelter"
+  },
+  {
+   "item": "coal",
+   "per_min": 88,
+   "where": "68 for the smelters, 20 for the robot factory"
+  },
+  {
+   "item": "water",
+   "per_min": 2900,
+   "where": "south-east, left pipe"
+  },
+  {
+   "item": "crude-oil",
+   "per_min": 1200,
+   "where": "south-east, right pipe"
+  }
+ ],
+ "outputs": [
+  {
+   "item": "construction-robot",
+   "per_min": 5.6,
+   "where": "north-west chest, right; stops at 100"
+  },
+  {
+   "item": "logistic-robot",
+   "per_min": 5.6,
+   "where": "north-west chest, left; stops at 100"
+  },
+  {
+   "item": "roboport",
+   "per_min": 0.2,
+   "where": "south-west chest; stops at 2 in stock"
+  },
+  {
+   "item": "firearm-magazine",
+   "per_min": 8.8,
+   "where": "south chest, left of the ammo pair; stops when 3 slots are full"
+  },
+  {
+   "item": "piercing-rounds-magazine",
+   "per_min": 8.8,
+   "where": "south chest, right of the ammo pair; stops when 3 slots are full"
+  }
+ ],
+ "steps": [
+  "Import the book once, then use the four blueprints from it."
+ ],
+ "tested": "in-game"
+}
