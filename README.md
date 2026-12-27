@@ -2,6 +2,10 @@
 
 Ready-to-paste Factorio: Space Age blueprints for each stage of the game, published with GitHub Pages.
 
+## Generate and test the blueprints
+
+`python3 scripts/build.py` writes the generated blueprints, and takes about a minute. `python3 scripts/test_ingame.py <factorio dir>` builds them in a headless game and records the ones that pass in `scripts/tested.json`; run `build.py` again afterwards.
+
 ## Add a blueprint
 
 Add two files to `blueprints/`:
@@ -12,13 +16,13 @@ Add two files to `blueprints/`:
 ```json
 {"id": "robot-mall", "title": "Robot factory", "stage": "robots", "order": 10,
  "summary": "One sentence.", "tested": "in-game",
- "inputs": [{"item": "iron-plate", "per_min": 120}],
+ "inputs": [{"item": "iron-plate", "per_min": 120, "where": "west side, top belt"}],
  "outputs": [{"item": "construction-robot", "per_min": 5}],
  "power_kw": 1234, "requires": ["construction-robotics"],
  "steps": ["Paste it, then connect the belts."], "expansion": "Where to grow."}
 ```
 
-`id`, `title`, `stage`, `summary` and `tested` (`in-game`, `calculated` or `no`) are required. Stages are in `stages.json`.
+`id`, `title`, `stage`, `summary`, `tested` (`in-game`, `calculated` or `no`), `inputs` and `outputs` are required. Use `[]` when a blueprint has no input or no output. `where` is optional and says where the item connects. Stages are in `stages.json`.
 The site works out the preview, size and building list from the string.
 
 ## Run it locally

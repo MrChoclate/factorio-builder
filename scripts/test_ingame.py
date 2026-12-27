@@ -1,0 +1,157 @@
+#!/usr/bin/env python3
+"""Build every blueprint in a headless Factorio and measure it.
+Usage: python3 scripts/test_ingame.py <factorio dir> [minutes] [id ...]
+DRAIN_FROM=50 leaves the robot chests alone for 50 minutes, to check that a full factory restarts."""
+import json, os, re, shutil, subprocess, sys, tempfile
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+BP = os.path.join(ROOT, "blueprints")
+# belts: item, tile, items per second on each lane (left, right); fluids: name, tile; watch: outputs to count
+CASES = {
+ "robot-factory": dict(belts=[["steel-plate", -9, -3], ["iron-plate", -9, -1], ["copper-plate", -9, 1], ["coal", -9, 10]],
+    fluids=[["water", 65, 14], ["crude-oil", 67, 14]], origin=["electronic-circuit", 6, -3], drain=True, expect={"construction-robot": 5, "logistic-robot": 5},
+    watch=["construction-robot", "logistic-robot", "roboport", "firearm-magazine", "piercing-rounds-magazine", "flying-robot-frame", "electric-engine-unit",
+           "engine-unit", "battery", "electronic-circuit", "advanced-circuit", "plastic-bar", "sulfur", "iron-plate", "copper-plate", "steel-plate"]),
+ "smelter-column": dict(belts=[["iron-ore", -9, 3], ["coal", -9, 6]], fluids=[], origin=["stone-furnace", 0, 2], sink=[49, 5], expect={"iron-plate": 890}, watch=["iron-plate"]),
+ "ammo-starter": dict(belts=[["iron-plate", 0, 0]], fluids=[], origin=["assembling-machine-1", 1, 3], sink=[9, 6], expect={"firearm-magazine": 54}, watch=["firearm-magazine"]),
+ "defence-wall": dict(belts=[["firearm-magazine", 0, 7]], fluids=[], origin=["gun-turret", 1, 4], watch=[]),
+}
+LUA = r'''
+local CASES = helpers.json_to_table([==[@CASES@]==])
+local minutes = @MIN@
+local function name(e) return e.name end
+script.on_init(function()
+  storage.runs = {}
+  game.forces.player.enable_all_recipes()
+  for id, c in pairs(CASES) do
+    local s = game.create_surface("t-" .. id, {width=400, height=400, default_enable_all_autoplace_controls=false,
+      autoplace_settings={entity={treat_missing_as_default=false}, decorative={treat_missing_as_default=false}, tile={treat_missing_as_default=false}}})
+    s.generate_with_lab_tiles = true
+    s.request_to_generate_chunks({0,0}, 5); s.force_generate_chunk_requests(); s.always_day = true
+    local inv = game.create_inventory(1)
+    inv.insert("blueprint")
+    local r = inv[1].import_stack(c.string)
+    log("RESULT " .. id .. " import=" .. r .. " entities=" .. inv[1].get_blueprint_entity_count())
+    local ghosts = inv[1].build_blueprint{surface=s, force="player", position={0,0}, build_mode=defines.build_mode.forced}
+    local fails = 0
+    for pass = 1, 2 do
+      for _, g in pairs(ghosts) do if g.valid then g.silent_revive() end end
+    end
+    for _, g in pairs(s.find_entities_filtered{name="entity-ghost"}) do fails = fails + 1; log("RESULT " .. id .. " GHOST LEFT " .. g.ghost_name) end
+    -- offset between generator tiles and the map
+    local o = c.origin; local best
+    for _, e in pairs(s.find_entities_filtered{name = c.anchor}) do
+      if not best or e.position.y < best.y or (e.position.y == best.y and e.position.x < best.x) then best = e.position end
+    end
+    local dx, dy = best.x - c.ax, best.y - c.ay
+    local run = {id=id, s=s, belts={}, dx=dx, dy=dy, last={}, built=#ghosts}
+    for _, b in pairs(c.belts) do
+      local e = s.find_entities_filtered{type="transport-belt", position={b[2]+.5+dx, b[3]+.5+dy}}[1]
+      if e then table.insert(run.belts, {e, b[1]}) else log("RESULT " .. id .. " no belt for " .. b[1]) end
+    end
+    for _, f in pairs(c.fluids) do
+      local p = s.create_entity{name="infinity-pipe", position={f[2]+.5+dx, f[3]+.5+dy}, force="player"}
+      p.set_infinity_pipe_filter{name=f[1], percentage=1, mode="at-least"}
+    end
+    if c.sink then run.sink = s.find_entities_filtered{type="transport-belt", position={c.sink[1]+.5+dx, c.sink[2]+.5+dy}}[1] end
+    -- free power, joined by one wire
+    local pole = s.find_entities_filtered{type="electric-pole"}[1]
+    if pole then
+      local p2 = s.create_entity{name="electric-energy-interface", position={-100, -100}, force="player"}
+      p2.power_production = 1e7; p2.electric_buffer_size = 1e10; p2.energy = 1e10
+      local sub = s.create_entity{name="substation", position={-97, -100}, force="player"}
+      sub.get_wire_connector(defines.wire_connector_id.pole_copper, true).connect_to(
+        pole.get_wire_connector(defines.wire_connector_id.pole_copper, true), false, defines.wire_origin.script)
+    end
+    storage.runs[id] = run
+  end
+end)
+script.on_event(defines.events.on_tick, function(ev)
+  for id, r in pairs(storage.runs) do
+    for _, b in pairs(r.belts) do
+      for l = 1, 2 do local t = b[1].get_transport_line(l); if t.can_insert_at_back() then t.insert_at_back({name=b[2]}, 1) end end
+    end
+    if r.sink then r.sink.get_transport_line(1).clear(); r.sink.get_transport_line(2).clear() end
+    local c = CASES[id]
+    if c.drain and ev.tick % 60 == 0 then
+      for _, ch in pairs(r.s.find_entities_filtered{name="passive-provider-chest"}) do
+        local inv = ch.get_inventory(defines.inventory.chest)
+        for _, n in pairs{"construction-robot", "logistic-robot"} do
+          local k = inv.get_item_count(n)
+          if @DRAIN@ and k > 0 then inv.remove{name=n, count=k} end
+        end
+      end
+    end
+    if ev.tick > 0 and ev.tick % (3600*10) == 0 then
+      local st = game.forces.player.get_item_production_statistics(r.s)
+      local t = {}
+      for _, w in pairs(c.watch) do
+        local now = {st.get_input_count(w), st.get_output_count(w)}
+        local l = r.last[w] or {0,0}
+        t[#t+1] = string.format("%s +%.1f -%.1f", w, (now[1]-l[1])/10, (now[2]-l[2])/10)
+        r.last[w] = now
+      end
+      log("RESULT " .. id .. " min " .. ev.tick/3600 .. " per_min: " .. table.concat(t, " | "))
+    end
+    if ev.tick == minutes*3600 - 60 then
+      local names = {}
+      for k, v in pairs(defines.entity_status) do names[v] = k end
+      for _, e in pairs(r.s.find_entities_filtered{type={"assembling-machine","furnace","ammo-turret"}}) do
+        local st = names[e.status] or "?"
+        if c.drain then
+          local fl = {}
+          for i = 1, e.fluids_count do local f = e.get_fluid(i); fl[#fl+1] = f and (f.name .. ":" .. math.floor(f.amount)) or "-" end
+          log(string.format("RESULT %s @%d,%d %s %s made=%d %s", id, e.position.x-r.dx, e.position.y-r.dy, e.get_recipe() and e.get_recipe().name or e.name, st, e.products_finished, table.concat(fl, " ")))
+        else r.sum = r.sum or {}; r.sum[e.name .. " " .. st] = (r.sum[e.name .. " " .. st] or 0) + 1 end
+      end
+      if r.sum then log("RESULT " .. id .. " " .. serpent.line(r.sum)) end
+      for _, e in pairs(r.s.find_entities_filtered{type="ammo-turret"}) do log("RESULT " .. id .. " turret ammo " .. e.get_inventory(defines.inventory.turret_ammo).get_item_count()) end
+      for _, e in pairs(r.s.find_entities_filtered{type="inserter"}) do if e.status == defines.entity_status.no_power or not e.is_connected_to_electric_network() then log("RESULT " .. id .. " UNPOWERED") end end
+    end
+  end
+end)
+'''
+
+
+def main():
+    game, minutes = os.path.abspath(sys.argv[1]), int(sys.argv[2]) if len(sys.argv) > 2 else 60
+    ids = sys.argv[3:] or list(CASES)
+    cases = {}
+    for i in ids:
+        c = dict(CASES[i]); c["string"] = open(os.path.join(BP, i + ".txt")).read().strip()
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import base64, zlib
+        ents = json.loads(zlib.decompress(base64.b64decode(c["string"][1:])))["blueprint"]["entities"]
+        c["anchor"] = c["origin"][0] if c["origin"][0] in {e["name"] for e in ents} else "assembling-machine-2"
+        a = min((e["position"]["y"], e["position"]["x"]) for e in ents if e["name"] == c["anchor"])
+        c["ay"], c["ax"] = a
+        cases[i] = c
+    d = tempfile.mkdtemp(prefix="factorio-test-")
+    mod = os.path.join(d, "mods", "bptest"); os.makedirs(mod)
+    json.dump({"name": "bptest", "version": "0.0.1", "title": "t", "author": "t", "factorio_version": "2.1", "dependencies": ["base", "space-age"]}, open(mod + "/info.json", "w"))
+    open(mod + "/control.lua", "w").write(LUA.replace("@CASES@", json.dumps(cases)).replace("@MIN@", str(minutes)).replace("@DRAIN@", "ev.tick > 3600 * " + os.environ.get("DRAIN_FROM", "0")))
+    open(d + "/config.ini", "w").write(f"[path]\nread-data={game}/data\nwrite-data={d}\n")
+    exe = [game + "/bin/x64/factorio", "-c", d + "/config.ini", "--mod-directory", d + "/mods"]
+    out = subprocess.run(exe + ["--create", d + "/t.zip"], capture_output=True, text=True).stdout
+    out += subprocess.run(exe + ["--benchmark", d + "/t.zip", "--benchmark-ticks", str(minutes * 3600 + 1)], capture_output=True, text=True).stdout
+    seen = [re.sub(r".*RESULT ", "", l) for l in out.splitlines() if "RESULT" in l]
+    print("\n".join(seen) if seen else out[-3000:])
+    for l in out.splitlines():
+        if "Error" in l or "error" in l: print(l)
+    shutil.rmtree(d)
+    # a blueprint counts as tested when it is fully built, powered, and its last 10 minutes reach the expected rates
+    path = os.path.join(ROOT, "scripts", "tested.json")
+    done = json.load(open(path)) if os.path.exists(path) else {}
+    for i, c in cases.items():
+        mine = [l for l in seen if l.startswith(i + " ")]
+        ok = any("import=0" in l for l in mine) and not any("GHOST LEFT" in l or "UNPOWERED" in l or "no belt" in l for l in mine)
+        last = ([l for l in mine if "per_min" in l] or [""])[-1]
+        for item, rate in c.get("expect", {}).items():
+            m = re.search(rf"[ :]{item} \+([\d.]+)", last)
+            ok = ok and bool(m) and float(m[1]) >= rate
+        print(i, "PASS" if ok else "FAIL")
+        done.pop(i, None)
+        if ok: done[i] = c["string"]
+    json.dump(done, open(path, "w"), indent=1)
+
+
+main()

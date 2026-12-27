@@ -58,13 +58,14 @@ function preview(bp) {
 function card(bp) {
   return el('article', { className: 'card' }, preview(bp), el('div', {},
     el('h3', {}, el('a', { href: `#${bp.id}` }, bp.title)),
-    el('p', { className: 'dim' }, bp.summary),
+    el('p', { className: 'dim' }, bp.summary), ...flows(bp),
     el('div', { className: 'row' }, copyButton(bp), el('a', { href: `#${bp.id}` }, 'Details'))));
 }
 
 const table = (title, rows) => rows.length ? el('section', {}, el('h3', {}, title),
   el('table', {}, el('tbody', {}, ...rows.map(r => el('tr', {}, ...r.map(c => el('td', {}, c))))))) : null;
-const rates = list => (list ?? []).map(i => [name(i.item), `${num(i.per_min)}/min`]);
+const rates = list => list.length ? list.map(i => [name(i.item) + (i.where ? ` (${i.where})` : ''), `${num(i.per_min)}/min`]) : [['Nothing']];
+const flows = bp => [table('Input', rates(bp.inputs)), table('Output', rates(bp.outputs))];
 
 async function detail(bp) {
   const stage = data.stages.find(s => s.id === bp.stage);
@@ -85,7 +86,7 @@ async function detail(bp) {
     el('div', { className: 'row' }, copyButton(bp), el('span', { className: 'dim' }, TESTED[bp.tested]), picker),
     el('div', { className: 'detail' }, canvas, el('div', {},
       bp.steps?.length ? el('section', {}, el('h3', {}, 'How to use it'), el('ol', {}, ...bp.steps.map(s => el('li', {}, s)))) : null,
-      table('Makes', rates(bp.outputs)), table('Needs', rates(bp.inputs)),
+      ...flows(bp),
       table('Research first', (bp.requires ?? []).map(r => [name(r)])),
       bp.expansion ? el('section', {}, el('h3', {}, 'Room to grow'), el('p', {}, bp.expansion)) : null, info)));
   if (all.length) show(all[0]);

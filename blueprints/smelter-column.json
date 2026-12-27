@@ -1,0 +1,37 @@
+{
+ "id": "smelter-column",
+ "title": "Smelter column",
+ "stage": "start",
+ "order": 10,
+ "summary": "48 stone furnaces that turn one full yellow belt of ore into plates; the same blueprint makes steel or bricks.",
+ "inputs": [
+  {
+   "item": "iron-ore",
+   "per_min": 900,
+   "where": "west side, upper belt"
+  },
+  {
+   "item": "coal",
+   "per_min": 65,
+   "where": "west side, lower belt"
+  }
+ ],
+ "outputs": [
+  {
+   "item": "iron-plate",
+   "per_min": 900,
+   "where": "east side, centre belt"
+  }
+ ],
+ "requires": [
+  "logistics",
+  "electronics"
+ ],
+ "steps": [
+  "Paste one for iron and one for copper, with ore on the upper input and coal on the lower input.",
+  "Paste a third one fed with iron plates instead of ore to make 180 steel per minute."
+ ],
+ "expansion": "Upgrade to steel furnaces and red belts in place to double the output.",
+ "power_kw": 1248,
+ "tested": "in-game"
+}

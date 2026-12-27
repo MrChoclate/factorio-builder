@@ -1,0 +1,31 @@
+{
+ "id": "ammo-starter",
+ "title": "Starter ammo",
+ "stage": "start",
+ "order": 20,
+ "summary": "Two assemblers that put 55 magazines per minute on a belt for your turrets.",
+ "inputs": [
+  {
+   "item": "iron-plate",
+   "per_min": 220,
+   "where": "west side, north belt"
+  }
+ ],
+ "outputs": [
+  {
+   "item": "firearm-magazine",
+   "per_min": 55,
+   "where": "east side, south belt"
+  }
+ ],
+ "requires": [
+  "automation",
+  "logistics"
+ ],
+ "steps": [
+  "Feed iron plates from the west and run the output belt along your defence wall."
+ ],
+ "expansion": "Swap to assembler 2 in place.",
+ "power_kw": 228,
+ "tested": "in-game"
+}

@@ -28,6 +28,15 @@ def load(folder, stage_ids):
             missing = [k for k in REQUIRED if not meta.get(k)]
             if missing:
                 raise ValueError("missing " + ", ".join(missing))
+            for key in ("inputs", "outputs"):
+                rows = meta.get(key)
+                if not isinstance(rows, list) or not all(
+                    isinstance(r, dict) and isinstance(r.get("item"), str) and r["item"]
+                    and isinstance(r.get("per_min"), (int, float)) for r in rows
+                ):
+                    raise ValueError(f"{key} must list every item with its per_min, or be [] if there are none")
+            if not meta["inputs"] and not meta["outputs"]:
+                raise ValueError("inputs and outputs cannot both be empty")
             if meta["id"] != name or not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", name):
                 raise ValueError("id must be kebab-case and match the file name")
             if meta["stage"] not in stage_ids:
