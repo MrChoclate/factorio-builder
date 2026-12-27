@@ -433,7 +433,7 @@ end
 local function flow_in()                               -- every 4 ticks: ore, power, oil
   local rate = 0.5 + 0.2125*S.burners + 0.5*S.drills - 0.45*S.boilers*(S.load or 0)
   S.rate = rate; local x = math.max(0, rate)*4/60
-  local sh = #S.lines == 0 and 1 or S.share
+  local sh = #S.lines == 0 and 1 or S.hand > 500 and 0 or S.share      -- half for hand feeding until a small stock is there, the rest for the belts
   S.hand = math.min(S.hand + x*sh, 400 + rate*60); S.belt = math.min(S.belt + x*(1-sh), 200 + rate*30)
   for _, x in pairs(S.dr) do
     x[5] = math.min(x[5] + x[1]*4/60, 3)
@@ -535,10 +535,10 @@ script.on_event(defines.events.on_tick, function(ev)
   end
   if t % 108000 == 0 and t > 200000 then local ok, er = pcall(function()
     local function has(b) local c = {}; for q = 1, b.get_max_transport_line_index() do for _, x in pairs(b.get_transport_line(q).get_contents()) do c[#c+1] = (q % 2 == 1 and "L " or "R ") .. x.name end end; table.sort(c); return table.concat(c, "+") end
-    for _, key in ipairs{"automation-science-pack","logistic-science-pack"} do local m = (S.by[key] or {})[1]; if m then
+    for _, key in ipairs{"automation-science-pack","logistic-science-pack","iron-stick","medium-electric-pole"} do local m = (S.by[key] or {})[1]; if m then
       for _, i in pairs(s.find_entities_filtered{type="inserter", position=m.e.position, radius=3}) do if i.drop_target == m.e and i.pickup_target and i.pickup_target.type:find("belt") then
         local b, o, last = i.pickup_target, {}, nil
-        for n = 1, 500 do local h = has(b); if h ~= last then o[#o+1] = string.format("%d,%d %s %s", b.position.x, b.position.y, b.type:sub(1,3), h == "" and "empty" or h); last = h end
+        for n = 1, 900 do local h = has(b); if h ~= last then o[#o+1] = string.format("%d,%d %s %s", b.position.x, b.position.y, b.type:sub(1,3), h == "" and "empty" or h); last = h end
           local nx = b.belt_neighbours.inputs; if b.type == "underground-belt" and b.belt_to_ground_type == "output" then nx = nil
             local dx, dy = ({[0]=0,[4]=-1,[8]=0,[12]=1})[b.direction], ({[0]=1,[4]=0,[8]=-1,[12]=0})[b.direction]
             for k = 1, 9 do local z = s.find_entities_filtered{name=b.name, position={b.position.x+dx*k, b.position.y+dy*k}, radius=0.3}[1]; if z and z.belt_to_ground_type == "input" and z.direction == b.direction then nx = {z}; break end end end
@@ -552,6 +552,12 @@ script.on_event(defines.events.on_tick, function(ev)
     lg(string.format("RATE %s | nil " .. (S.nbad or 0) .. " | orders %d/%d pieces %d machines %d | ore %d hand %d belt %d | kW %d load %.2f | drills %d+%d | %s | time: %s", table.concat(l, " "), S.done, #O, S.placed, #S.mach, S.mined, S.hand, S.belt, S.supply or 0, S.load or 0, S.drills, S.burners, f.current_research and f.current_research.name or "-", names()))
     if S.done < 14 then local z = {}; for _, m in pairs(S.by.smelt or {}) do if m.dr then local o = m.e.get_output_inventory()[1]; local i = m.e.get_inventory(defines.inventory.crafter_input)[1]; local u = m.e.get_fuel_inventory()[1]
       z[#z+1] = string.format("%s %d>%s%d f%d s%d", m.dr:sub(1, 2), i.valid_for_read and i.count or 0, o.valid_for_read and o.name:sub(1, 2) or "", o.valid_for_read and o.count or 0, u.valid_for_read and u.count or 0, m.e.status) end end; lg("  furnaces " .. table.concat(z, ", ")) end
+    if O[S.k] and S.done > 10 then
+      local z = {}; for i, n in pairs(wants(O[S.k])) do if (S.inv[i] or 0) + (S.stock[i] and S.stock[i].n or 0) < n then for _, m in pairs(S.by[RI[i] or ""] or {}) do local q = {}
+        for _, c in pairs(m.e.get_inventory(defines.inventory.crafter_input).get_contents()) do q[#q+1] = c.count .. " " .. c.name end
+        z[#z+1] = i .. " s" .. m.e.status .. " (" .. m.x .. "," .. m.y .. ") [" .. table.concat(q, " ") .. "] stock " .. (S.stock[i] and S.stock[i].n or 0) end end end
+      if #z > 0 then lg("  short: " .. table.concat(z, "; "):sub(1, 900)) end
+    end
     if (S.idle2 or 0) > 60 then
       local z = {}; for _, m in pairs(S.mach) do if m.t == "assembling-machine" and #z < 14 then local r = m.e.get_recipe(); local q = {}
         for _, v in pairs{defines.inventory.crafter_input, defines.inventory.crafter_output} do for _, c in pairs(m.e.get_inventory(v).get_contents()) do q[#q+1] = c.count .. " " .. c.name end; q[#q+1] = ">" end
