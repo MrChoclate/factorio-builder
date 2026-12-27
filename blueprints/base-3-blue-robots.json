@@ -42,8 +42,8 @@
   "logistic-robotics"
  ],
  "steps": [
-  "Paste each step on the same spot, in the order of the book. They line up by themselves, and nothing has to be removed.",
-  "The refineries start on basic oil. As soon as advanced oil processing is researched, set them to that recipe: the robots need its heavy oil.",
+  "Every step also holds all steps before it, so paste it over what already stands, in the order of the book. Only the new pieces are added, and nothing has to be removed.",
+  "The refineries start on basic oil. Step 17 switches them to advanced oil, which the robots need, so research advanced oil processing before you paste it.",
   "The base places no roboports: put them where you want robots to work, then drop robots in.",
   "Power: about 72 steam engines in total at the end of this book."
  ],

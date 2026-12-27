@@ -40,7 +40,7 @@
   "robotics"
  ],
  "steps": [
-  "Paste each step on the same spot, in the order of the book. They line up by themselves, and nothing has to be removed.",
+  "Every step also holds all steps before it, so paste it over what already stands, in the order of the book. Only the new pieces are added, and nothing has to be removed.",
   "The silo comes last because its concrete and processing units take longest. Place it earlier if you have them.",
   "New belts take 20 to 40 minutes to fill, and the older sciences run slower meanwhile.",
   "Power: about 206 steam engines in total at the end of this book."

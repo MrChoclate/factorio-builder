@@ -76,6 +76,43 @@ def ores(b, s):
     return out
 
 
+def wire(b, cuts, silo):
+    """Bring poles forward so that every step is connected to the power net as soon as it stands."""
+    near = defaultdict(set); poles = {e["entity_number"]: e for e in b.ents if "pole" in e["name"]}
+    for x, _, z, _ in b.wires:
+        if x in poles and z in poles: near[x].add(z); near[z].add(x)
+    done = set(); root = None
+    for s, _, l, _ in place_silo(cuts, silo, lambda c: c[1]):
+        new = {e["entity_number"] for e in l} & set(poles); done |= new
+        if not done: continue
+        root = root or min(done); fits = {n for n, e in poles.items() if e["_s"] <= s}
+        def reach(start, ok):
+            back = {start: None}; todo = [start]
+            for n in todo:
+                for z in sorted(near[n]):
+                    if z in ok and z not in back: back[z] = n; todo.append(z)
+            return back
+        live = set(reach(root, done))
+        while done - live:
+            back = reach(min(done - live), fits); n = next((n for n in back if n in live), None)
+            assert n is not None, ("no wire to", poles[min(done - live)]["position"])
+            while n is not None:
+                if n not in done:
+                    done.add(n)
+                    for c in cuts:
+                        if poles[n] in c[2]: c[2].remove(poles[n])
+                    l.append(poles[n])
+                n = back[n]
+            live = set(reach(root, done))
+
+
+def place_silo(l, silo, name):
+    """The steps with the silo later, because its materials take long to make."""
+    l = list(l); i = next((i for i, x in enumerate(l) if "silo" in (name(x).split(", ") if isinstance(name(x), str) else name(x))), None)
+    if i is not None: l.insert(min(len(l) - 1, i + silo), l.pop(i))
+    return l
+
+
 def document(b, cap=2500, silo=12):
     """silo: steps that the silo waits, because its processing units take long to make."""
     G.finish(b); last = max(e["_s"] for e in b.ents if e["_s"] < G.RING); at = {}; done = Counter(); steps = []; kw = 0; engines = 0; tier = 0
@@ -84,7 +121,8 @@ def document(b, cap=2500, silo=12):
         for ore, t in getattr(bl.bp, "drills", []): where[k].append((ore, x + t[0], y + t[1]))
     need = {s: ores(b, s) for s in range(1, last + 1)}
     pulled = Counter()
-    for n, (s, names, l, hand) in enumerate(cut(b, cap)):
+    cuts = cut(b, cap); wire(b, cuts, silo)
+    for n, (s, names, l, hand) in enumerate(cuts):
         p = BP("Step", ["transport-belt"], ""); p.powered = True; p.grid, p.origin, p.absolute = (32, 32), b.origin, True
         drills = [e for e in l if e["name"] == "burner-mining-drill"]; keep = [e for e in l if e["name"] != "burner-mining-drill"]
         p.ents = [{**{a: v for a, v in e.items() if a != "_s"}, "entity_number": i + 1} for i, e in enumerate(keep)]
@@ -115,8 +153,7 @@ def document(b, cap=2500, silo=12):
         st["materials"] = dict(m); st["stacks"] = stacks(m)
         if any(e.get("recipe") in BASIC for e in l): st["recipe_first"] = BASIC
         steps.append(st)
-    i = next((i for i, x in enumerate(steps) if "silo" in x["name"].split(", ")), None)
-    if i is not None: steps.insert(min(len(steps) - 1, i + silo), steps.pop(i))
+    steps = place_silo(steps, silo, lambda x: x["name"])
     for i, x in enumerate(steps): x["id"] = f"{i + 1:02}"
     supply = [[j, x - ox, y - oy] for (x, y, lane), j in G.supplied(b).items() if lane]
     for k, (bl, x, y, _) in b.site.items():
