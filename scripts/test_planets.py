@@ -19,7 +19,7 @@ CASES = {
         belts=[["yumako", -9, -3, 1], ["jellynut", -9, -3, 2]], fluids=[["water", -3, 7, 12]],
         start=[["biochamber", "nutrients", 10], ["biochamber", "pentapod-egg", 2, "pentapod-egg"], ["heating-tower", "rocket-fuel", 20]],
         watch=["agricultural-science-pack", "yumako", "jellynut", "yumako-mash", "jelly", "bioflux", "nutrients", "pentapod-egg", "spoilage", "yumako-seed"]),
-    "aquilo-base": dict(planet="aquilo", nets=2, bots=150, anchor="roboport", expect={"cryogenic-science-pack": 58},
+    "aquilo-base": dict(planet="aquilo", nets=2, bots=250, anchor="roboport", expect={"cryogenic-science-pack": 50},
         fluids=[["ammoniacal-solution", 30, -3, 0], ["crude-oil", 64, 27, 8], ["lithium-brine", 0, 27, 12], ["fluorine", 25, 27, 8]],
         start=[["heating-tower", "rocket-fuel", 60, 1], ["heating-tower", "rocket-fuel", 140, 2], ["chemical-plant", "ice", 50, "ice-melting"], ["requester-chest", "ice", 350, [71, 19]]], supply=["holmium-plate"], research=["worker-robots-speed-3", "worker-robots-speed-4", "worker-robots-storage-2"],
         watch=["cryogenic-science-pack", "ice", "lithium", "lithium-plate", "holmium-plate", "solid-fuel", "ammonia", "fluoroketone-hot", "fluoroketone-cold", "water", "crude-oil"]),

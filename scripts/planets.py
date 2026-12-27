@@ -10,7 +10,7 @@ RING_FILL = 320     # Fulgora: scrap stops while the sorting ring holds more ite
 EGGS = 4            # Gleba: egg biochambers
 TOWER_HEAT = 600    # Gleba: jellynuts are burned below this temperature
 COLS = 0, 16, 38    # Aquilo: left edge of the three pairs of cryogenic plants in a row
-SUBS = (5, 7), (21, 7), (35, 7), (51, 7), (5, 17), (21, 17), (35, 17), (51, 17), (59, 12), (61, 7), (57, 18)
+SUBS = (5, 7), (21, 7), (35, 7), (51, 7), (5, 17), (21, 17), (35, 17), (51, 17), (59, 12), (61, 7), (57, 18), (68, 29)
 SPARE_ICE = 150     # Aquilo: more ice than this in its chest is recycled
 SPARE_AMMONIA = 2000  # Aquilo: ammonia kept for the lithium before solid fuel is made
 SPARE_WATER = 2000  # Fulgora: water kept for the sorting before the science gets any power
@@ -101,7 +101,7 @@ class Base(BP):
     def heat(self, root, apart=(), avoid=()):
         """Aquilo: grow a heat pipe tree from the tower until everything that freezes has a heat pipe next to it.
         apart: heat pipes of another tower, which the tree must not touch."""
-        warm = {"requester-chest", "passive-provider-chest", "substation", "heat-pipe", "heating-tower", "heat-exchanger"}
+        warm = {"requester-chest", "passive-provider-chest", "substation", "heat-pipe", "heating-tower", "heat-exchanger", "solar-panel"}
         around = lambda t: [(t[0] + i, t[1] + j) for i in (-1, 0, 1) for j in (-1, 0, 1)]
         left = {e["entity_number"] for e in self.ents if e["name"] not in warm}
         near = lambda t: {self.tile[u]["entity_number"] for u in around(t) if u in self.tile}
@@ -333,7 +333,7 @@ def gleba():
 
 
 def aquilo():
-    b = Base("Aquilo base", ["cryogenic-science-pack"], "60 cryogenic science per minute, heated and powered by its own solid fuel.")
+    b = Base("Aquilo base", ["cryogenic-science-pack"], "About 53 cryogenic science per minute, heated and powered by its own solid fuel.")
     f, eff = "fast-inserter", modules("efficiency-module", 3)
     cold, hot, nh3, gas = "cold fluoroketone", "hot fluoroketone", "ammonia", "spare ammonia"
     free = []  # ways for the heat pipes to the chests between the plants
@@ -346,20 +346,20 @@ def aquilo():
             b.box(f, x + 5, y + row, d=E if items else W); b.box(f, x + 7, y + row, d=W if items else E)
             if items: b.box("requester-chest", x + 6, y + row, request_filters=wants(items))
             else: b.box("passive-provider-chest", x + 6, y + row, bar=BUFFER)
-    sci = dict(want={"ice": 60, "lithium-plate": 20}, fin=[cold], fout=[hot])
+    sci = dict(want={"ice": 100, "lithium-plate": 25}, fin=[cold], fout=[hot])
     for x in COLS: pair(x, 0, "cryogenic-science-pack", **sci)
     for x in COLS[:2]: pair(x, 10, "cryogenic-science-pack", d=S, **sci)
     pair(COLS[2], 10, "fluoroketone-cooling", out=False, fin=[hot], fout=[cold])
-    lith = dict(want={"holmium-plate": 10}, fin=["lithium-brine", nh3])
+    lith = dict(want={"holmium-plate": 20}, fin=["lithium-brine", nh3])
     pair(COLS[0], 20, "lithium", **lith)
     x = COLS[1]
     b.make("cryogenic-plant", x, 20, "lithium", fin=["lithium-brine", nh3]).update(eff)
-    b.chest(x + 5, 21, E, {"holmium-plate": 10}); b.chest(x + 5, 23, E)
+    b.chest(x + 5, 21, E, {"holmium-plate": 20}); b.chest(x + 5, 23, E)
     b.make("cryogenic-plant", x + 9, 20, "fluoroketone", fin=["fluorine", nh3], fout=[hot]).update(eff)
     b.chest(x + 14, 21, E, {"solid-fuel": 5, "lithium": 5})
     for i in range(4):
         x = COLS[2] + 4 * i
-        b.box("electric-furnace", x, 20); b.chest(x, 23, S, {"lithium": 10}); b.chest(x + 2, 23, S)
+        b.box("electric-furnace", x, 20); b.chest(x, 23, S, {"lithium": 40}); b.chest(x + 2, 23, S)
     # ammonia and ice; what the lithium leaves becomes solid fuel, and all of it is burned
     X = COLS[2] + 17
     C = COLS[2] - 8  # in the middle, because robots carry the ice
@@ -381,6 +381,8 @@ def aquilo():
     b.chest(X + 7, 17, S, bar=1)
     b.box("heat-exchanger", T, 11, 3, 2); b.box("steam-turbine", T, 6, 3, 5); b.box("steam-turbine", T, 1, 3, 5)
     b.box("heat-exchanger", T + 4, 14, 2, 3, E); b.box("steam-turbine", T + 6, 14, 5, 3, E)
+    # steam that the ice melter's turbine leaves goes on to a third turbine for the base
+    b.box("steam-turbine", T + 11, 22, 3, 5); b.port((T + 11, 15), W, "steam"); b.port((T + 12, 21), S, "steam")
     # the ice melter sits right at the second heat exchanger and is warmed by the steam tower, so these two start first
     b.make("chemical-plant", T + 2, 18, "ice-melting", S, fout=["water"]); b.chest(T + 5, 19, E, {"ice": 100})
     b.port((T - 1, 12), E, "water through"); b.port((T + 4, 13), S, "water through"); b.port((T + 4, 17), N, "water")
@@ -395,7 +397,7 @@ def aquilo():
     b.sub(*SUBS); b.subs += own
     b.end("ammoniacal-solution", C, -3, N); b.end("crude-oil", X + 9, 27, S)
     b.end("lithium-brine", 0, 27, W); b.end("fluorine", COLS[1] + 9, 27, S)
-    b.finish([hot, cold, "fluorine", nh3, "lithium-brine", gas, "crude-oil", "water", "water through", "ammoniacal-solution"], margin=3, reserve=free + [(C + k, y) for k in (5, 6) for y in (-1, 0)] + [(C + 3, y) for y in (3, 4, 5)] + [(c + 13, y) for c in COLS[:2] for y in range(-1, 20)] + [(28, 5), (28, 6)])
+    b.finish([hot, cold, "fluorine", nh3, "lithium-brine", gas, "crude-oil", "water", "water through", "steam", "ammoniacal-solution"], margin=3, reserve=free + [(C + k, y) for k in (5, 6) for y in (-1, 0)] + [(C + 3, y) for y in (3, 4, 5)] + [(c + 13, y) for c in COLS[:2] for y in range(-1, 20)] + [(28, 5), (28, 6)])
     return b.heat((T + 1, 21), steam)
 
 
@@ -436,13 +438,13 @@ META = {
                   "Eggs that are not used are burned. If the fruit stops for long, eggs can hatch inside the machines, so keep a few turrets nearby."],
         "expansion": "Bioflux, nutrients and eggs pass along belts with room on the south side for more biochambers. The turbine has 5 MW to spare."},
     "aquilo-base": {"title": "Aquilo base", "stage": "planets", "order": 40,
-        "summary": "60 cryogenic science per minute, heated and powered by its own solid fuel.",
+        "summary": "About 53 cryogenic science per minute, heated and powered by its own solid fuel.",
         "inputs": [{"item": "ammoniacal-solution", "per_min": 2800, "where": "north pipe"}, {"item": "crude-oil", "per_min": 980, "where": "south pipe, right"},
                    {"item": "lithium-brine", "per_min": 650, "where": "south-west pipe"}, {"item": "fluorine", "per_min": 180, "where": "south pipe, middle"},
                    {"item": "holmium-plate", "per_min": 13, "where": "by robot, from the landing pad or a provider chest"}],
-        "outputs": [{"item": "cryogenic-science-pack", "per_min": 60, "where": "five chests between the plants of the two upper rows"}],
+        "outputs": [{"item": "cryogenic-science-pack", "per_min": 53, "where": "five chests between the plants of the two upper rows"}],
         "requires": ["cryogenic-science-pack", "logistic-system", "efficiency-module", "worker-robots-speed-4", "worker-robots-storage-2", "inserter-capacity-bonus-2"],
-        "steps": ["Bring 200 rocket fuel and 400 ice for the start, 48 efficiency modules, about 150 logistic robots and holmium plates.",
+        "steps": ["Bring 200 rocket fuel and 400 ice for the start, 48 efficiency modules, about 250 logistic robots and holmium plates.",
                   "Put 60 rocket fuel in the upper heating tower (keep it topped up, it holds 40) and the ice in the chemical plant below it and its chest: the power starts after about 5 minutes.",
                   "Put 140 rocket fuel in the lower heating tower. It warms the whole base, which takes about 45 minutes; then both towers live on the solid fuel made here.",
                   "Keep the heat pipes of the two towers apart, or the power has to wait for the warm-up."],

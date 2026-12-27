@@ -3,7 +3,7 @@
  "title": "Aquilo base",
  "stage": "planets",
  "order": 40,
- "summary": "60 cryogenic science per minute, heated and powered by its own solid fuel.",
+ "summary": "About 53 cryogenic science per minute, heated and powered by its own solid fuel.",
  "inputs": [
   {
    "item": "ammoniacal-solution",
@@ -34,7 +34,7 @@
  "outputs": [
   {
    "item": "cryogenic-science-pack",
-   "per_min": 60,
+   "per_min": 53,
    "where": "five chests between the plants of the two upper rows"
   }
  ],
@@ -47,7 +47,7 @@
   "inserter-capacity-bonus-2"
  ],
  "steps": [
-  "Bring 200 rocket fuel and 400 ice for the start, 48 efficiency modules, about 150 logistic robots and holmium plates.",
+  "Bring 200 rocket fuel and 400 ice for the start, 48 efficiency modules, about 250 logistic robots and holmium plates.",
   "Put 60 rocket fuel in the upper heating tower (keep it topped up, it holds 40) and the ice in the chemical plant below it and its chest: the power starts after about 5 minutes.",
   "Put 140 rocket fuel in the lower heating tower. It warms the whole base, which takes about 45 minutes; then both towers live on the solid fuel made here.",
   "Keep the heat pipes of the two towers apart, or the power has to wait for the warm-up."
