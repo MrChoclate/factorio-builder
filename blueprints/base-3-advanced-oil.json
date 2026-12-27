@@ -1,0 +1,76 @@
+{
+ "id": "base-3-advanced-oil",
+ "title": "Whole base 3: advanced oil",
+ "stage": "robots",
+ "order": 2,
+ "summary": "Paste it over base 2. Only recipes change: the same oil site gives twice as much, blue science reaches 60 a minute and the robots start.",
+ "inputs": [
+  {
+   "item": "iron-ore",
+   "per_min": 2600,
+   "where": "west side, three belts"
+  },
+  {
+   "item": "copper-ore",
+   "per_min": 890,
+   "where": "west side"
+  },
+  {
+   "item": "coal",
+   "per_min": 780,
+   "where": "west side"
+  },
+  {
+   "item": "stone",
+   "per_min": 700,
+   "where": "west side, bottom belt"
+  },
+  {
+   "item": "crude-oil",
+   "per_min": 3600,
+   "where": "north side, left pipe"
+  },
+  {
+   "item": "water",
+   "per_min": 6800,
+   "where": "north side, right pipe"
+  }
+ ],
+ "outputs": [
+  {
+   "item": "chemical-science-pack",
+   "per_min": 60,
+   "where": "straight into the labs"
+  },
+  {
+   "item": "military-science-pack",
+   "per_min": 60,
+   "where": "straight into the labs"
+  },
+  {
+   "item": "construction-robot",
+   "per_min": 5.5,
+   "where": "red chest in the robots block"
+  },
+  {
+   "item": "logistic-robot",
+   "per_min": 5.5,
+   "where": "red chest in the robots block"
+  },
+  {
+   "item": "piercing-rounds-magazine",
+   "per_min": 15,
+   "where": "onto the ammo ring"
+  }
+ ],
+ "requires": [
+  "advanced-oil-processing",
+  "lubricant"
+ ],
+ "steps": [
+  "Paste it on the same spot as base 2."
+ ],
+ "expansion": "Purple and yellow science connect on the east side.",
+ "power_kw": 40335,
+ "tested": "in-game"
+}

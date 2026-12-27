@@ -1,0 +1,61 @@
+{
+ "id": "base-1-first-hours",
+ "title": "Whole base 1: first hours",
+ "stage": "start",
+ "order": 1,
+ "summary": "Smelters, the mall, red and green science at 60 a minute, 30 labs and starter ammo in one blueprint, all connected.",
+ "inputs": [
+  {
+   "item": "iron-ore",
+   "per_min": 900,
+   "where": "west side"
+  },
+  {
+   "item": "copper-ore",
+   "per_min": 230,
+   "where": "west side, below the iron; 900 while everything fills up"
+  },
+  {
+   "item": "coal",
+   "per_min": 125,
+   "where": "west side, below the copper"
+  },
+  {
+   "item": "stone",
+   "per_min": 130,
+   "where": "west side, bottom belt; only while the mall fills up"
+  }
+ ],
+ "outputs": [
+  {
+   "item": "automation-science-pack",
+   "per_min": 60,
+   "where": "straight into the labs"
+  },
+  {
+   "item": "logistic-science-pack",
+   "per_min": 60,
+   "where": "straight into the labs"
+  },
+  {
+   "item": "firearm-magazine",
+   "per_min": 55,
+   "where": "south side, where the defence ring starts"
+  }
+ ],
+ "requires": [
+  "automation",
+  "logistics",
+  "electronics",
+  "logistic-science-pack"
+ ],
+ "steps": [
+  "Pick a flat place of about 200 by 160 tiles. The blueprint moves in steps of 32 tiles, so all base blueprints line up by themselves.",
+  "Connect the four belts on the west side and the power.",
+  "Put wood in the chest beside the small pole assembler.",
+  "You can place it piece by piece: smelters first, then the mall, then science."
+ ],
+ "expansion": "Paste base 2 over it: nothing has to be removed.",
+ "power_kw": 13865,
+ "tested": "in-game"
+}

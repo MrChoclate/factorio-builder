@@ -231,7 +231,7 @@ def groups(stage, part=8):
         solid = {j: a for j, a in rec["in"].items() if j not in FLUIDS}
         fluid = len(solid) < len(rec["in"]) or i in FLUIDS
         if i == "electronic-circuit":
-            cell = 3 if n == 1 else CELL[kind]; g = cell // 2
+            cell = 3 if rate <= .9 * each else CELL[kind]; g = cell // 2
             for k in range(math.ceil(n / g)):
                 f = min(1, rate / (math.ceil(n / g) * g * each) * 1.02)
                 out.append(Group(f"circuits {k + 1}", i, kind, cell, {"iron-plate": g * each * f, "copper-plate": 1.5 * g * each * f}, i, 4 * cell - 1, g * each))

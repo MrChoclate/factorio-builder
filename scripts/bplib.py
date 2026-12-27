@@ -27,8 +27,10 @@ class BP:
         self.label, self.icons, self.description = label, icons, description
         self.ents, self.tile, self.wires = [], {}, []
         self.powered = False
+        self.tag = None       # stage written on every piece added from now on
         self.keepout = set()  # tiles belts must leave free
         self.bsegs = []  # underground belt spans
+        self.absolute = False  # True: the grid is fixed to the map, so two blueprints of one base always line up
         self.grid = self.origin = self.poles = None
         self.nets, self.ports, self.pipes, self.segs = {}, {}, {}, []
 
@@ -46,6 +48,7 @@ class BP:
         if d:
             e["direction"] = d
         e.update(kw)
+        if self.tag is not None: e["_s"] = self.tag
         self.ents.append(e)
         for t in tiles:
             self.tile[t] = e
@@ -204,6 +207,7 @@ class BP:
         for e in sub.ents:
             p = e["position"]
             e2 = {**e, "entity_number": e["entity_number"] + n, "position": {"x": p["x"] + dx, "y": p["y"] + dy}}
+            if self.tag is not None: e2["_s"] = self.tag
             self.ents.append(e2)
         for (x, y), e in sub.tile.items():
             assert (x + dx, y + dy) not in self.tile, (tag, "overlaps at", (x + dx, y + dy), self.tile[x + dx, y + dy]["name"])
@@ -259,7 +263,8 @@ class BP:
         return False
 
     def _run1(self, net, box, fronts, ends):
-        s, din, g, dout = net
+        s, din, g, dout = net[:4]
+        if len(net) > 4: self.tag = net[4]
         x0, y0, x1, y1 = box
         free = lambda t: x0 <= t[0] <= x1 and y0 <= t[1] <= y1 and t not in self.tile and (t in (s, g) or (t not in fronts and t not in ends and t not in self.keepout))
         assert free(s) and free(g), ("blocked end", net, self.tile.get(s), self.tile.get(g))
@@ -305,16 +310,16 @@ class BP:
         k = 1 if ax else 0
         return not any(sax == ax and p[k] == a[k] and not (hi[1 - k] < p[1 - k] or lo[1 - k] > q[1 - k]) for sax, p, q in self.bsegs)
 
-    def link(self, kind="medium-electric-pole"):
-        """Join all power networks, adding poles where the gap is too wide."""
-        poles = {(round(e["position"]["x"] - .5), round(e["position"]["y"] - .5)): e for e in self.ents if e["name"] in POLES}
+    def link(self, kind="medium-electric-pole", only=lambda e: True):
+        """Join all power networks (of the poles picked by `only`), adding poles where the gap is too wide."""
+        poles = {(round(e["position"]["x"] - .5), round(e["position"]["y"] - .5)): e for e in self.ents if e["name"] in POLES and only(e)}
         root = {p: p for p in poles}
         def find(p):
             while root[p] != p: p = root[p]
             return p
         num = {e["entity_number"]: p for p, e in poles.items()}
         for a, ca, b, cb in self.wires:
-            if ca == 5: root[find(num[a])] = find(num[b])
+            if ca == 5 and a in num and b in num: root[find(num[a])] = find(num[b])
         dist = lambda a, b: ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** .5
         reach = lambda a, b: min(POLES[poles[a]["name"]][1], POLES[poles[b]["name"]][1] if b in poles else POLES[kind][1])
         added = 0
@@ -330,6 +335,19 @@ class BP:
             poles[t] = self.add(kind, *t); root[t] = t; added += 1
             self.wires.append([poles[a]["entity_number"], 5, poles[t]["entity_number"], 5]); root[t] = find(a)
         return added
+
+    def stage(self, k, label=None, description=None, only=False):
+        """The part of the blueprint tagged with stage k or earlier, or with stage k only."""
+        out = BP(label or self.label, self.icons, description or self.description)
+        num = {}
+        for e in self.ents:
+            if e["_s"] == k or (e["_s"] < k and not only):
+                num[e["entity_number"]] = len(num) + 1
+                out.ents.append({**{a: v for a, v in e.items() if a != "_s"}, "entity_number": len(num)})
+        out.tile = {t: out.ents[num[e["entity_number"]] - 1] for t, e in self.tile.items() if e["entity_number"] in num}
+        out.wires = [[num[a], c, num[b], d] for a, c, b, d in self.wires if a in num and b in num]
+        out.powered = True
+        return out
 
     # --- power -------------------------------------------------------------
     def power(self, kind="medium-electric-pole", avoid=()):
@@ -398,6 +416,7 @@ class BP:
             ox, oy = self.origin
             b["entities"] = [{**e, "position": {"x": e["position"]["x"] - ox, "y": e["position"]["y"] - oy}} for e in self.ents]
             b["snap-to-grid"] = {"x": self.grid[0], "y": self.grid[1]}
+            if self.absolute: b["absolute-snapping"] = True
         if self.wires:
             b["wires"] = self.wires
         return {"blueprint": b}
