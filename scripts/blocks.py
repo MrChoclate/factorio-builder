@@ -128,10 +128,18 @@ def labs(cols=5, head=True):
     return Block("labs", b, ins)
 
 
+def shut(b):
+    """Keep pipes away from fluid ports that a recipe does not use: in the game lubricant came out of one into the acid pipe."""
+    for t, l in b.ports.items(): b.ports[t] = [(into, n or "unused") for into, n in l]
+
+
 def oil_main(advanced=True):
     """The published oil site with its two solids separated and an acid pipe to the outside."""
-    b = oil_site(advanced); b.port((23, 9), E, "acid")
-    assert b.route(build.OIL_ORDER) or None, b.fail
+    import itertools
+    for order in [build.OIL_ORDER, *itertools.permutations(build.OIL_ORDER)]:
+        b = oil_site(advanced); b.port((23, 9), E, "acid"); shut(b)
+        if b.route(list(order)): break
+    else: raise AssertionError(b.fail)
     b.belt((-4, 1), (-4, 1), last=W); b.splitter(-5, 1, W); b.ents[-1].update(filter={"name": "sulfur", "quality": "normal", "comparator": "="}, output_priority="left")
     b.belt((27, 0), (22, 0)); b.power("medium-electric-pole")
     return Block("oil", b, {"coal": ((-4, 0), E, 106), "iron-plate": ((26, 1), N, 15), "copper-plate": ((26, -1), S, 15)},
@@ -150,7 +158,7 @@ def oil_plastic(advanced=True, n=3, light=3):
         b.machine(CH, h, y, "heavy-oil-cracking", S, {0: "water", 1: "heavy", 2: "light"})
         for x in xs: b.machine(CH, x, y, "light-oil-cracking", S, {0: "water", 1: "light", 2: "petroleum"})
         for x in (2, 9, 16): b.machine(REF, x, yr, "advanced-oil-processing" if advanced else "basic-oil-processing", fluids={0: "water", 1: "crude", 2: "heavy", 3: "light", 4: "petroleum"})
-        b.port((22, yr + 3), E, "crude"); b.port((22, yr + 5), E, "water"); return b, yr
+        b.port((22, yr + 3), E, "crude"); b.port((22, yr + 5), E, "water"); shut(b); return b, yr
     b, yr = make(2, 6, 2); assert b.route(["crude", "water", "heavy", "light", "petroleum"], pad=(3, 3, 3, 0)), b.fail   # shortest of 250 random tries
     b.power("medium-electric-pole")
     return Block("plastic", b, {"coal": ((-4, 0), E, 175)}, {"plastic": ((-4, 1), W, {"plastic-bar": 351})}, {"crude": [((23, yr + 3), W)], "water": [((23, yr + 5), W)]})

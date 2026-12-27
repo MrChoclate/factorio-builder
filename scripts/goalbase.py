@@ -6,6 +6,7 @@ from collections import defaultdict
 from blocks import *
 from compose import *
 from layout import *
+import layout
 
 MADE = {"iron-plate": 1, "copper-plate": 1, "stone-brick": .5}     # smelted next to the west edge: plates per ore
 # key: (library block, stage). Everything the target needs apart from smelters, which plan() sizes to fit.
@@ -34,7 +35,7 @@ def pack(want, bins, new=None, tries=3000, seed=0, full=900):
     return best[1]
 
 
-def plan(lib, blocks=BLOCKS, late=4):
+def plan(lib, blocks=BLOCKS, late=4, start=None):
     """Goal down: from the science blocks to plastic, steel, plates and ore. Returns (blocks with stage, links, smelters).
     late: from this stage on, plates and steel use steel furnaces, so half as many."""
     furnace = lambda item, st: "steel-furnace" if st >= late and item != "stone-brick" else "stone-furnace"      # one inserter is too slow for bricks in a steel furnace
@@ -79,7 +80,7 @@ def plan(lib, blocks=BLOCKS, late=4):
     return B, links, wall, steel
 
 
-def build_base(lib, seed=0, steps=3000, cols=3, gap=7, corr=18, log=print, blocks=BLOCKS, late=4):
+def build_base(lib, seed=0, steps=3000, cols=3, gap=7, corr=18, log=print, blocks=BLOCKS, late=4, start=None):
     t = time.time(); B, links, wall, steel = plan(lib, blocks, late); wall.sort(key=lambda w: w[2])
     one = lambda k: Item([(k, B[k][0], 0, 0, B[k][1])])
     S = stack(steel); head = S.parts[-1]; B[head[0]] = (head[1], head[4])
@@ -96,11 +97,11 @@ def build_base(lib, seed=0, steps=3000, cols=3, gap=7, corr=18, log=print, block
         return s
     log(f"{len(wall)} plate columns with {sum(round(48 * w[1].bp_size) for w in wall)} furnaces, {len(steel)} of steel with {sum(round(48 * w[1].bp_size) for w in steel)}")
     fixed = [stack(wall[0::2], True), stack(wall[1::2], True)]
-    c, columns, gaps, corrs = place(fixed, items, cols, seed, steps, gap, corr, raw, links); site = raw(put(columns, gaps, corrs))
+    c, columns, gaps, corrs = place(fixed, items, cols, seed, steps, gap, corr, raw, links, start); site = raw(put(columns, gaps, corrs))
     log(f"placed, cost {c:.0f}, {time.time() - t:.1f} s:", [[i.parts[0][0] for i in col] for col in columns])
     top = min(y + b.box[1] for b, x, y, _ in site.values()); ox = site["oil1"][1] + 34
     b = compose(site, links, wells=[("crude", (ox, top), N), ("water", (ox + 3, top), N)], log=log)
-    b.site, b.links, b.cost = site, links, c; log(f"composed {time.time() - t:.1f} s, {len(b.ents)} pieces, box {getattr(b, 'box', None)}", "FAILED " + str(b.bad)[:300] if b.bad else "all connected")
+    b.site, b.links, b.cost, b.columns = site, links, c, [[i.parts[0][0] for i in col] for col in columns]; log(f"composed {time.time() - t:.1f} s, {len(b.ents)} pieces, box {getattr(b, 'box', None)}", "FAILED " + str(b.bad)[:300] if b.bad else "all connected")
     return b
 
 
