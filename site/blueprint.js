@@ -137,12 +137,13 @@ function wallKey([, right, down, left]) {
   return left && right ? 'straight_horizontal' : right ? 'ending_right' : left ? 'ending_left' : 'single';
 }
 
-function drawSprites(g, list, b, s, art) {
+function drawSprites(g, list, b, s, art, seen) {
   const k = s / art.tile;
   const put = (key, x, y) => {
     const f = art.sprites[key];
-    if (f) g.drawImage(art.image, f[0], f[1], f[2], f[3], (x - b.x) * s + f[4] * k, (y - b.y) * s + f[5] * k, f[2] * k, f[3] * k);
-    return !!f;
+    if (!f) return;
+    const X = (x - b.x) * s + f[4] * k, Y = (y - b.y) * s + f[5] * k, W = f[2] * k, H = f[3] * k;
+    if (X < seen.right && Y < seen.bottom && X + W > seen.left && Y + H > seen.top) g.drawImage(art.image, f[0], f[1], f[2], f[3], X, Y, W, H);
   };
   const feeds = beltFeeds(list), links = pipeLinks(list, art), walls = new Set(list.filter(i => isWall(i.e.name)).map(i => at(i.e.position.x, i.e.position.y)));
   const heat = new Set(list.filter(i => isHeat(i.e.name)).map(i => at(i.e.position.x, i.e.position.y)));
@@ -214,7 +215,8 @@ function drawSprites(g, list, b, s, art) {
 }
 
 const wanted = new WeakMap();
-export async function draw(canvas, bp) {
+/** Draw the whole blueprint, or the part that view shows: {zoom, x, y} with x and y in pixels from the canvas corner. */
+export async function draw(canvas, bp, view = { zoom: 1, x: 0, y: 0 }) {
   wanted.set(canvas, bp);
   const art = await loadAtlas();
   if (wanted.get(canvas) !== bp || !canvas.clientWidth) return; // replaced or left the page while loading
@@ -224,14 +226,18 @@ export async function draw(canvas, bp) {
   const g = canvas.getContext('2d'), list = boxes(bp), b = bounds(list);
   if (!list.length) return;
   g.scale(ratio, ratio);
+  g.translate(view.x, view.y);
   if (art) {
     // tall buildings such as poles reach above their tiles, so make room for them
     const above = Math.max(.3, ...list.filter(i => !i.tile).map(({ e }) => b.y - e.position.y - (art.sprites[`${e.name}/0`]?.[5] ?? 0) / art.tile));
     const s = Math.min((W - 24) / b.width, (H - 16) / (b.height + above + .5), 48);
     g.imageSmoothingQuality = 'high';
-    g.translate((W - b.width * s) / 2, (H - (b.height - above + .5) * s) / 2);
-    return drawSprites(g, list, b, s, art);
+    const left = (W - b.width * s) / 2 * view.zoom, top = (H - (b.height - above + .5) * s) / 2 * view.zoom;
+    g.translate(left, top);
+    const seen = { left: -view.x - left, top: -view.y - top };
+    return drawSprites(g, list, b, s * view.zoom, art, { ...seen, right: seen.left + W, bottom: seen.top + H });
   }
+  g.scale(view.zoom, view.zoom);
   drawBoxes(g, list, b, W, H);
 }
 
