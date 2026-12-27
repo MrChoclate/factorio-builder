@@ -19,7 +19,7 @@ def ports(b, stages):
         s = stages[{G.RING: last, G.WALL: last + 1}.get(k, k - 1)]
         n = min(k, last); have = {(t, e["_s"]) for t, e in b.tile.items() if t in starts}
         belts = [[j, *(outer[t] if k >= G.RING else t)] for t, j in starts.items() if any(u == t and st <= n for u, st in have)]
-        out.append(dict(id=str(k), string=encode(s.obj()), belts=belts, sinks=[], fluids=[[f, *t] for f, t in b.outer_pipes.items()] if n > 3 else [], packs=T.PACKS[:PACKS[n]]))
+        out.append(dict(id=str(k), string=encode(s.obj()), belts=belts, sinks=[], fluids=[[f, *t] for f, t in (b.outer_pipes if k >= G.RING else b.wells).items()] if n > 3 else [], packs=T.PACKS[:PACKS[n]]))
     return out
 
 

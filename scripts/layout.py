@@ -37,6 +37,7 @@ def put(cols, gaps, corr):
     return site
 
 
+PIPE_SPAN = 320     # the game lets a fluid flow only inside an area of this width and height
 WALK = 1.5          # belt tiles that cost as much time as one tile further from the mall, per trip
 
 EARLY = 5           # belts of the first stage cost this much more, because little makes them yet
@@ -56,6 +57,11 @@ def kinds(b):
 def trips(n): return n if n < 4 else 4 + math.log(n / 4) / math.log(1.3)
 
 
+def south(ys, wet):
+    """Whether oil and water should come from the south side."""
+    return max(ys) + 16 - min(wet) <= max(wet) - min(ys) + 28
+
+
 def cost(site, links):
     """Belt tiles plus walking to the mall, in tiles."""
     L = 0.0; load = defaultdict(int)
@@ -72,6 +78,10 @@ def cost(site, links):
     for b, x, y, _ in site.values():
         for f, ts in b.pipes.items(): P[f].append((x + ts[0][0][0], y + ts[0][0][1]))
     pipe = sum(2 * (max(t[0] for t in ts) - min(t[0] for t in ts) + max(t[1] for t in ts) - min(t[1] for t in ts)) for ts in P.values())
+    wet = [t[1] for f in ("crude", "water") for t in P.get(f, ())]; edge = [max(ys) + 16] if wet and south(ys, wet) else [min(ys) - 28]      # crude and water come from the nearer side
+    for f, ts in P.items():                                     # pipes wider than PIPE_SPAN stand still in the game
+        u = [t[0] for t in ts]; v = [t[1] for t in ts] + edge * (f in ("crude", "water")); over = max(max(u) - min(u), max(v) - min(v)) - PIPE_SPAN + 12
+        if over > 0: pipe += 300 + 20 * over
     return L + WALK * far + pipe + .02 * (max(xs) - min(xs)) * (max(ys) - min(ys)) + 2 * (max(ys) - min(ys))
 
 

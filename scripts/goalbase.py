@@ -178,9 +178,11 @@ def build_base(lib, seed=0, steps=3000, cols=3, gap=7, corr=18, log=print, block
     log(f"placed, cost {c:.0f}, {time.time() - t:.1f} s:", [[i.parts[0][0] for i in col] for col in columns])
     ends = lambda n: [(x if n % 2 == 0 else y) + b.box[n] for b, x, y, _ in site.values()]
     rx, ry = site["ring"][1:3]; ring = (min(ends(0)) - 3, min(ends(1)) - 3, max(ends(2)) + 12, ry + 3)       # the ammo belt around everything
-    ox = site["fuel"][1] + 45; ox += 6 * (abs(ox - rx) < 6); south = ring[3] - 2
-    b = compose(site, links, wells=[("crude", (ox, south), 8), ("water", (ox + 3, south), 8)], box=(ring[0] + 3, ring[1] + 3, ring[2] - 3, south), log=log)
-    b.ring, b.entry, b.wells = ring, rx, {"crude-oil": (ox, south + 1), "water": (ox + 3, south + 1)}
+    ox = site["fuel"][1] + 45; ox += 6 * (abs(ox - rx) < 6); low = ring[3] - 2
+    ys = [v for b, x, y, _ in site.values() for v in (y + b.box[1], y + b.box[3])]; down = layout.south(ys, [y + t[1] for b, x, y, _ in site.values() for f in ("crude", "water") for t, _ in b.pipes.get(f, [])])
+    wy, out, d = (low, 1, 8) if down else (ring[1] + 2, -1, 0)
+    b = compose(site, links, wells=[("crude", (ox, wy), d), ("water", (ox + 3, wy), d)], box=(ring[0] + 3, ring[1] + 2, ring[2] - 3, low), log=log)
+    b.ring, b.entry, b.wells = ring, rx, {"crude-oil": (ox, wy + out), "water": (ox + 3, wy + out)}
     b.site, b.links, b.cost, b.columns = site, links, c, [[i.parts[0][0] for i in col] for col in columns]; log(f"composed {time.time() - t:.1f} s, {len(b.ents)} pieces, box {getattr(b, 'box', None)}", "FAILED " + str(b.bad)[:300] if b.bad else "all connected")
     return b
 
@@ -199,6 +201,16 @@ def missing(b):
     return sorted(({e["name"] for e in b.ents} | set(base.OUTSIDE)) - made - {"burner-mining-drill"})      # the first drills are made by hand
 
 
+def wide(b):
+    """Pipe networks that are too wide for the game: nothing flows in them."""
+    d = defaultdict(list); out = {}
+    for t, (n, _) in b.pipes.items(): d[n].append(t)
+    for n, l in d.items():
+        l = l + [b.outer_pipes[q] for q in b.outer_pipes if q.startswith(str(n))]; w = max(max(t[i] for t in l) - min(t[i] for t in l) + 1 for i in (0, 1))
+        if w > layout.PIPE_SPAN - 2: out[n] = w
+    return out
+
+
 def finish(b, n=len(STEPS)):
     """Power, the mall's stock, then one blueprint per stage; each contains the stages before it. The ring and the wall come last."""
     from collections import Counter
@@ -209,6 +221,7 @@ def finish(b, n=len(STEPS)):
         b.link("small-electric-pole", only=lambda e: e["_s"] in (1, RING)); b.tag = None
         assert not missing(b), ("the mall does not make", missing(b))
         pad = b.site["pad"]; b.origin = tuple(v - 20 - (v - 20 - p) % 2 for v, p in ((x0, pad[1] + 34), (y0, pad[2] - 3)))      # the game only places the landing pad on even tiles of its grid
+    assert not wide(b), ("pipes too wide", wide(b))
     out = []
     for e in b.ents:
         if e["name"] == "stone-wall": e["_s"] = WALL
