@@ -2,6 +2,10 @@
 
 Ready-to-paste Factorio: Space Age blueprints for each stage of the game, published with GitHub Pages.
 
+## Generate and test the blueprints
+
+`python3 scripts/build.py` writes the generated blueprints, and takes about a minute. `python3 scripts/test_ingame.py <factorio dir>` builds them in a headless game and records the ones that pass in `scripts/tested.json`; run `build.py` again afterwards.
+
 ## Add a blueprint
 
 Add two files to `blueprints/`:
@@ -20,10 +24,6 @@ Add two files to `blueprints/`:
 
 `id`, `title`, `stage`, `summary`, `tested` (`in-game`, `calculated` or `no`), `inputs` and `outputs` are required. Use `[]` when a blueprint has no input or no output. `where` is optional and says where the item connects. Stages are in `stages.json`.
 The site works out the preview, size and building list from the string.
-
-## Generate and test the blueprints
-
-`python3 scripts/build.py` writes the generated blueprints, and takes about a minute. `python3 scripts/test_ingame.py <factorio dir>` builds them in a headless game and records the ones that pass in `scripts/tested.json`; run `build.py` again afterwards.
 
 ## Run it locally
 
