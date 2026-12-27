@@ -20,7 +20,7 @@ BOOKS = {
  (1,): dict(id="base-1-bootstrap", title="Whole base 1: bootstrap and mall", stage="start", order=1,
    summary="Starts with one assembler and one furnace: ten tiny steps with burner drills, then the mall. You make nothing by hand. The whole base takes an estimated @T@ to build.",
    outputs=[row("automation-science-pack", 15, "straight into three labs")], requires=[],
-   steps=["Pick a flat place of about 410 by 340 tiles for the whole base with its ring. The blueprints move in steps of 32 tiles, so they all line up by themselves.",
+   steps=["Pick a flat place of about @S@ tiles for the whole base with its ring. The blueprints move in steps of 32 tiles, so they all line up by themselves.",
           "Each step lists its materials in its description. Start a step only when you have all of them.",
           "The burner drills need ore under them. The ones on coal, and the first two on stone, are not in the blueprint, because they can stand on any patch. Put the bootstrap on ore if you can; otherwise mine the ore elsewhere and carry it to the furnaces.",
           "Put the parts into the five assemblers of the bootstrap by hand until their belts arrive, and wood in the chest beside the small pole assembler."],
@@ -105,13 +105,14 @@ def main():
         out = os.path.join(ROOT, "blueprints", m["id"]); open(out + ".txt", "w").write(text + "\n")
         json.dump({**m, "power_kw": kw, "tested": "in-game" if ok else "calculated"}, open(out + ".json", "w"), indent=1); print(m["id"], len(text), kw, "tested" if ok else "calculated")
 
+    size = " by ".join(str(-10 * int(-(max(e["position"][a] for e in b.ents) - min(e["position"][a] for e in b.ents) + 2) // 10)) for a in "xy")
     count = Counter(); drills = Counter(); engines = pumps = 0
     for stages, m in BOOKS.items():
         m = dict(m); steps = [s for s in doc["steps"] if s["stage"] in stages]; pages = [page(b, s) for s in steps]; last = stages[-1]
         for s in steps:
             o = s.get("outside", {}); drills.update(o.get("electric-mining-drill", {})); engines += o.get("steam-engine", 0); pumps += o.get("pumpjack", 0)
         for d in pages: count.update((e["name"], e["position"]["x"], e["position"]["y"]) for e in d["blueprint"]["entities"])
-        m["summary"] = m["summary"].replace("@T@", sys.argv[3])
+        m["summary"] = m["summary"].replace("@T@", sys.argv[3]); m["steps"] = [t.replace("@S@", size) for t in m["steps"]]
         m["inputs"] = [row(j, n * goalsteps.PER_DRILL, where(b, j, last)) for j, n in drills.items()]
         if pumps: m["inputs"] += [row(j, 100 * round(made[j] / 100 * pumps / sum(s.get("outside", {}).get("pumpjack", 0) for s in doc["steps"])), f"{'north' if b.wells[j][1] < b.ring[1] + 40 else 'south'} side, pipe") for j in made]
         m["steps"] = ([SAME] if stages != (1,) else []) + m["steps"] + [f"Power: about {engines} steam engines in total at the end of this book."]
