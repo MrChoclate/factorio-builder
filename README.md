@@ -26,7 +26,7 @@ Add two files to `blueprints/`:
  "steps": ["Paste it, then connect the belts."], "expansion": "Where to grow."}
 ```
 
-`id`, `title`, `stage`, `summary`, `tested` (`in-game`, `calculated` or `no`), `inputs` and `outputs` are required. Use `[]` when a blueprint has no input or no output. `where` is optional and says where the item connects. Stages are in `stages.json`.
+`id`, `title`, `stage`, `summary`, `tested` (`in-game`, `calculated` or `no`), `inputs` and `outputs` are required. Use `[]` when a blueprint has no input or no output. `where` is optional and says where the item connects. Stages are in `stages.json`. A planned entry with an `id` disappears from the site once a blueprint with that id exists.
 The site works out the preview, size and building list from the string.
 
 ## Calculator

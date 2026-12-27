@@ -116,9 +116,10 @@ async function render() {
     return;
   }
   const list = data.blueprints.filter(b => b.stage === stage.id);
+  const todo = stage.planned.filter(p => !data.blueprints.some(b => b.id === p.id));
   main.replaceChildren(el('h2', {}, stage.title), el('p', { className: 'dim' }, stage.goal),
-    ...(list.length ? [el('div', { className: 'grid' }, ...list.map(card))]
-      : [el('h3', {}, 'Planned, not ready yet'), el('ul', {}, ...stage.planned.map(p => el('li', {}, p)))]));
+    ...(list.length ? [el('div', { className: 'grid' }, ...list.map(card))] : []),
+    ...(todo.length ? [el('h3', {}, 'Still to come'), el('ul', {}, ...todo.map(p => el('li', {}, p.title)))] : []));
 }
 
 try {
