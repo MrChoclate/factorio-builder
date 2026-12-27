@@ -32,6 +32,13 @@ local function setup()
   S.eei.electric_buffer_size = 1e9; S.eei.power_usage = 0
 end
 
+-- an assembler without a fluid recipe forgets the direction it was placed in, so give it again with the recipe
+local function recipe(e, r, q)
+  e.set_recipe(r)
+  if q and q.d and e.direction ~= q.d then e.direction = q.d end
+  if q and q.mirror and not e.mirroring then e.mirroring = true end
+end
+
 local function register(k, e)
   local q = E[k]; local t = e.type
   if q and q.c and q.c < 1e6 and false then end
@@ -41,8 +48,8 @@ local function register(k, e)
     local key = t == "furnace" and "smelt" or t == "lab" and "LAB" or m.r or "?"
     S.by = S.by or {}; S.by[key] = S.by[key] or {}; table.insert(S.by[key], m)
     if t == "assembling-machine" and m.r then
-      if f.recipes[m.r] and f.recipes[m.r].enabled then e.set_recipe(m.r) else S.wait[#S.wait+1] = m
-        if q.r0 and f.recipes[q.r0].enabled then e.set_recipe(q.r0) end end
+      if f.recipes[m.r] and f.recipes[m.r].enabled then recipe(e, m.r, q) else S.wait[#S.wait+1] = m
+        if q.r0 and f.recipes[q.r0].enabled then recipe(e, q.r0, q) end end
     end
     return m
   end
@@ -543,6 +550,13 @@ script.on_event(defines.events.on_tick, function(ev)
       if key ~= "smelt" then local m = (S.by[key] or {})[key == "LAB" and 12 or 2]; if m then local q = {}; for _, x in pairs(m.e.get_inventory(key == "LAB" and defines.inventory.lab_input or defines.inventory.crafter_input).get_contents()) do q[#q+1] = x.count .. " " .. x.name end; lg("DIAG   one holds " .. table.concat(q, ", ")) end end
     end
   end
+  -- the machines that use or make a fluid and stand still, with the fluids that they hold
+  if t % 108000 == 0 and t > 200000 then
+    local nm = {}; for k, v in pairs(defines.entity_status) do nm[v] = k end
+    for _, key in ipairs{"sulfuric-acid","sulfur","plastic-bar","lubricant","processing-unit","advanced-oil-processing","heavy-oil-cracking","light-oil-cracking","concrete"} do for n, m in pairs(S.by[key] or {}) do if n <= 6 then
+      local q = {}; for i, x in pairs(m.e.get_fluid_contents()) do q[#q+1] = string.format("%.0f %s", x, i) end
+      lg(string.format("FLUID %s (%.1f,%.1f) %s: %s", key, m.e.position.x, m.e.position.y, nm[m.e.status] or "?", table.concat(q, ", "))) end end end
+  end
   if t % 108000 == 0 and t > 200000 then local ok, er = pcall(function()
     local function has(b) local c = {}; for q = 1, b.get_max_transport_line_index() do for _, x in pairs(b.get_transport_line(q).get_contents()) do c[#c+1] = (q % 2 == 1 and "L " or "R ") .. x.name end end; table.sort(c); return table.concat(c, "+") end
     for _, key in ipairs{"automation-science-pack","logistic-science-pack","iron-stick","assembling-machine-1"} do local m = (S.by[key] or {})[#(S.by[key] or {1})]; if m then
@@ -584,6 +598,6 @@ script.on_event(defines.events.on_research_finished, function(ev)
   if not S then return end
   lg("tech " .. ev.research.name)
   if ev.research.name == "advanced-oil-processing" then spend(20, "placing") end
-  if ev.research.name == "oil-processing" then for _, m in pairs(S.wait) do local q = E[m.k]; if q and q.r0 and f.recipes[q.r0].enabled then m.e.set_recipe(q.r0) end end end
-  for j = #S.wait, 1, -1 do local m = S.wait[j]; if f.recipes[m.r].enabled then m.e.set_recipe(m.r); table.remove(S.wait, j) end end
+  if ev.research.name == "oil-processing" then for _, m in pairs(S.wait) do local q = E[m.k]; if q and q.r0 and f.recipes[q.r0].enabled then recipe(m.e, q.r0, q) end end end
+  for j = #S.wait, 1, -1 do local m = S.wait[j]; if f.recipes[m.r].enabled then recipe(m.e, m.r, E[m.k]); table.remove(S.wait, j) end end
 end)
