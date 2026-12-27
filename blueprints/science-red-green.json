@@ -3,28 +3,28 @@
  "title": "Red and green science",
  "stage": "start",
  "order": 40,
- "summary": "One block that makes 30 red and 30 green science packs per minute with basic assemblers.",
+ "summary": "Two joined blocks that make 60 red and 60 green science packs per minute with basic assemblers.",
  "inputs": [
   {
    "item": "iron-plate",
-   "per_min": 225,
+   "per_min": 450,
    "where": "west side, upper belt"
   },
   {
    "item": "copper-plate",
-   "per_min": 75,
+   "per_min": 150,
    "where": "west side, lower belt"
   }
  ],
  "outputs": [
   {
    "item": "automation-science-pack",
-   "per_min": 30,
+   "per_min": 60,
    "where": "east side, left lane"
   },
   {
    "item": "logistic-science-pack",
-   "per_min": 30,
+   "per_min": 60,
    "where": "east side, right lane"
   }
  ],
@@ -37,7 +37,7 @@
   "Connect iron and copper on the west side.",
   "Run the east belt into the upper belt of the lab block."
  ],
- "expansion": "Upgrade to assembler 2 in place for 45 of each per minute.",
- "power_kw": 2010,
+ "expansion": "Upgrade to assembler 2 in place for 90 of each per minute.",
+ "power_kw": 4020,
  "tested": "in-game"
 }

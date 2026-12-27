@@ -1,51 +1,56 @@
 {
  "id": "robot-milestone-book",
- "title": "Robot milestone (all eight in one book)",
+ "title": "Robot milestone (all nine in one book)",
  "stage": "robots",
  "order": 5,
- "summary": "Smelter, starter ammo, defence wall, red, green and blue science, labs and the robot factory in one blueprint book.",
+ "summary": "Smelter, starter ammo, defence wall, mall, red, green and blue science, labs and the robot factory in one blueprint book.",
  "inputs": [
   {
    "item": "iron-ore",
-   "per_min": 1085,
-   "where": "iron smelters; 350 of it becomes steel"
+   "per_min": 1670,
+   "where": "iron smelters; 500 of it becomes steel"
   },
   {
    "item": "copper-ore",
-   "per_min": 540,
+   "per_min": 840,
    "where": "copper smelter"
   },
   {
    "item": "coal",
-   "per_min": 207,
-   "where": "142 for the smelters, 45 for blue science, 20 for the robot factory"
+   "per_min": 327,
+   "where": "217 for the smelters, 90 for blue science, 20 for the robot factory"
   },
   {
    "item": "water",
-   "per_min": 3125,
+   "per_min": 3350,
    "where": "robot factory and blue science"
   },
   {
+   "item": "stone",
+   "per_min": 100,
+   "where": "mall, only while it fills up"
+  },
+  {
    "item": "crude-oil",
-   "per_min": 3600,
-   "where": "2,400 for blue science, 1,200 for the robot factory"
+   "per_min": 6200,
+   "where": "5,000 for blue science, 1,200 for the robot factory"
   }
  ],
  "outputs": [
   {
    "item": "automation-science-pack",
-   "per_min": 30,
+   "per_min": 60,
    "where": "east side, left lane"
   },
   {
    "item": "logistic-science-pack",
-   "per_min": 30,
+   "per_min": 60,
    "where": "east side, right lane"
   },
   {
    "item": "chemical-science-pack",
-   "per_min": 28,
-   "where": "east side"
+   "per_min": 60,
+   "where": "west side, 3rd belt, flowing out"
   },
   {
    "item": "construction-robot",
@@ -74,7 +79,7 @@
   }
  ],
  "steps": [
-  "Import the book once, then use the eight blueprints from it."
+  "Import the book once, then use the nine blueprints from it."
  ],
  "tested": "in-game"
 }

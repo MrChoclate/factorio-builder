@@ -11,16 +11,23 @@ CASES = {
     fluids=[["water", 65, 14], ["crude-oil", 67, 14]], origin=["electronic-circuit", 6, -3], drain=True, expect={"construction-robot": 5, "logistic-robot": 5},
     watch=["construction-robot", "logistic-robot", "roboport", "firearm-magazine", "piercing-rounds-magazine", "flying-robot-frame", "electric-engine-unit",
            "engine-unit", "battery", "electronic-circuit", "advanced-circuit", "plastic-bar", "sulfur", "iron-plate", "copper-plate", "steel-plate"]),
- "smelter-column": dict(stack=2, belts=[["iron-ore", -7, 4], ["coal", -7, 6], ["iron-ore", -7, 15], ["coal", -7, 17]], fluids=[], origin=["stone-furnace", 0, 2], sinks=[[59, 5], [59, 16]], expect={"iron-plate": 1780}, watch=["iron-plate"]),
+ "smelter-column": dict(stack=2, belts=[["iron-ore", -7, 9], ["coal", -7, 11], ["iron-ore", -7, 30], ["coal", -7, 32]], fluids=[], origin=["stone-furnace", 0, 2], sinks=[[25, 10], [25, 31]], expect={"iron-plate": 1780}, watch=["iron-plate"]),
  "smelter-tile": dict(belts=[["iron-ore", 0, 0, 1], ["coal", 0, 0, 2], ["iron-ore", 0, 10, 1], ["coal", 0, 10, 2],
       ["iron-ore", 0, 11, 1], ["coal", 0, 11, 2], ["iron-ore", 0, 21, 1], ["coal", 0, 21, 2]], fluids=[], origin=["stone-furnace", 0, 2],
-    copies=6, stack=2, sinks=[[59, 5], [59, 16]], expect={"iron-plate": 1780}, watch=["iron-plate"]),
+    copies=6, stack=2, sinks=[[47, 5], [47, 16]], expect={"iron-plate": 1780}, watch=["iron-plate"]),
  "ammo-starter": dict(belts=[["iron-plate", 0, 0]], fluids=[], origin=["assembling-machine-1", 1, 3], sink=[9, 6], expect={"firearm-magazine": 54}, watch=["firearm-magazine"]),
- "science-red-green": dict(belts=[["iron-plate", -4, -1], ["copper-plate", -4, 1]], fluids=[], origin=["assembling-machine-1", 2, -3], sink=[38, 1], detail=True,
-    expect={"automation-science-pack": 29, "logistic-science-pack": 29}, watch=["automation-science-pack", "logistic-science-pack", "iron-gear-wheel", "electronic-circuit", "inserter", "transport-belt", "iron-plate", "copper-plate"]),
- "labs": dict(copies=2, belts=[["automation-science-pack", 0, 0, 1], ["logistic-science-pack", 0, 0, 2], ["chemical-science-pack", 0, 1]], fluids=[], origin=["lab", 1, -3], watch=[]),
- "science-blue": dict(belts=[["iron-plate", -16, -31], ["copper-plate", -16, -29], ["coal", -16, -20], ["steel-plate", -16, -8]], fluids=[["water", -10, -3], ["crude-oil", -8, -3]],
-    origin=["assembling-machine-2", 2, -27], sink=[33, -17], detail=True, expect={"chemical-science-pack": 27},
+ "complete-base": dict(belts=[["iron-ore", -17, 4], ["iron-ore", -17, 15], ["copper-ore", -17, 26], ["coal", -14, -3], ["stone", 90, 112]],
+    fluids=[["water", 100, 115], ["crude-oil", 102, 115]], origin=["stone-furnace", 0, 2], drain=True, wood=True, stock=29, research=30,
+    expect={"automation-science-pack": 58, "logistic-science-pack": 58, "chemical-science-pack": 58, "construction-robot": 5, "logistic-robot": 5},
+    watch=["automation-science-pack", "logistic-science-pack", "chemical-science-pack", "construction-robot", "logistic-robot", "roboport", "piercing-rounds-magazine",
+           "iron-plate", "copper-plate", "steel-plate", "iron-ore", "copper-ore", "coal", "stone", "water", "crude-oil"]),
+ "mall": dict(belts=[["iron-plate", -22, -1], ["copper-plate", -22, 6], ["steel-plate", -22, 8], ["stone", -22, 10], ["coal", -22, 14]], fluids=[], origin=["assembling-machine-1", 1, -3],
+    detail=True, wood=True, watch=[], stock=26),
+ "science-red-green": dict(belts=[["iron-plate", -13, 7], ["copper-plate", -13, 10]], fluids=[], origin=["assembling-machine-1", 2, -3], sink=[44, 8],
+    expect={"automation-science-pack": 59, "logistic-science-pack": 59}, watch=["automation-science-pack", "logistic-science-pack", "iron-gear-wheel", "electronic-circuit", "inserter", "transport-belt", "iron-plate", "copper-plate"]),
+ "labs": dict(copies=2, belts=[["automation-science-pack", 0, 0, 1], ["logistic-science-pack", 0, 0, 2], ["chemical-science-pack", 0, 1]], fluids=[], origin=["lab", 1, -11], research=30, watch=[]),
+ "science-blue": dict(belts=[["iron-plate", -37, -18], ["copper-plate", -37, -13], ["coal", -37, 0], ["steel-plate", -37, 6]], fluids=[["water", -38, 18], ["crude-oil", -38, 21]],
+    origin=["assembling-machine-2", 2, -27], sink=[-37, -7], expect={"chemical-science-pack": 58},
     watch=["chemical-science-pack", "engine-unit", "advanced-circuit", "sulfur", "plastic-bar", "electronic-circuit", "copper-cable", "iron-plate", "copper-plate", "steel-plate", "coal", "water", "crude-oil"]),
  "defence-wall": dict(copies=3, belts=[["firearm-magazine", 0, 7]], fluids=[], origin=["gun-turret", 1, 4], watch=[]),
 }
@@ -36,7 +43,7 @@ script.on_init(function()
     local s = game.create_surface("t-" .. id, {width=400, height=400, default_enable_all_autoplace_controls=false,
       autoplace_settings={entity={treat_missing_as_default=false}, decorative={treat_missing_as_default=false}, tile={treat_missing_as_default=false}}})
     s.generate_with_lab_tiles = true
-    s.request_to_generate_chunks({0,0}, 5); s.force_generate_chunk_requests(); s.always_day = true
+    s.request_to_generate_chunks({0,0}, 6); s.force_generate_chunk_requests(); s.always_day = true
     local inv = game.create_inventory(1)
     inv.insert("blueprint")
     local r = inv[1].import_stack(c.string)
@@ -83,6 +90,15 @@ script.on_init(function()
       if not nets[e.electric_network_id] then nets[e.electric_network_id] = true; n = n + 1 end
     end
     if n > 1 then log("RESULT " .. id .. " POWER SPLIT into " .. n .. " networks") end
+    if c.wood then  -- the small pole assembler takes wood from the chest west of it
+      for _, m in pairs(s.find_entities_filtered{type="assembling-machine"}) do
+        if m.get_recipe() and m.get_recipe().name == "small-electric-pole" then
+          local w = s.find_entities_filtered{type="container", area={{m.position.x - 4, m.position.y - 1.5}, {m.position.x - 3, m.position.y - .5}}}[1]
+          if not w then w = s.find_entities_filtered{type="container", area={{m.position.x + 3, m.position.y - 1.5}, {m.position.x + 4, m.position.y - .5}}}[1] end
+          w.insert{name="wood", count=200}
+        end
+      end
+    end
     -- free power, joined by one wire
     local pole = s.find_entities_filtered{type="electric-pole"}[1]
     if pole then
@@ -102,6 +118,16 @@ script.on_event(defines.events.on_tick, function(ev)
     end
     for _, k in pairs(r.sinks) do k.get_transport_line(1).clear(); k.get_transport_line(2).clear() end
     local c = CASES[id]
+    if c.research and ev.tick % (60 * c.research) == 0 then  -- every lab uses one pack of each colour, as real research would
+      for _, e in pairs(r.s.find_entities_filtered{type="lab"}) do
+        local inv, ok = e.get_inventory(defines.inventory.lab_input), true
+        for _, n in pairs{"automation-science-pack", "logistic-science-pack", "chemical-science-pack"} do ok = ok and inv.get_item_count(n) > 0 end
+        if ok then
+          for _, n in pairs{"automation-science-pack", "logistic-science-pack", "chemical-science-pack"} do inv.remove{name=n, count=1} end
+          r.used = (r.used or 0) + 1
+        end
+      end
+    end
     if c.drain and ev.tick % 60 == 0 then
       for _, ch in pairs(r.s.find_entities_filtered{name="passive-provider-chest"}) do
         local inv = ch.get_inventory(defines.inventory.chest)
@@ -122,6 +148,7 @@ script.on_event(defines.events.on_tick, function(ev)
         t[#t+1] = string.format("%s +%.1f -%.1f", w, (now[1]-l[1])/10, (now[2]-l[2])/10)
         r.last[w] = now
       end
+      if c.research then log("RESULT " .. id .. " researched in total " .. (r.used or 0)) end
       log("RESULT " .. id .. " min " .. ev.tick/3600 .. " per_min: " .. table.concat(t, " | "))
     end
     if ev.tick == minutes*3600 - 60 then
@@ -137,6 +164,19 @@ script.on_event(defines.events.on_tick, function(ev)
       end
       if r.sum then log("RESULT " .. id .. " " .. serpent.line(r.sum)) end
       for _, e in pairs(r.s.find_entities_filtered{type="ammo-turret"}) do log("RESULT " .. id .. " turret ammo " .. e.get_inventory(defines.inventory.turret_ammo).get_item_count()) end
+      if c.stock then
+        local have, kinds = {}, 0
+        for _, ch in pairs(r.s.find_entities_filtered{type={"container", "logistic-container"}}) do
+          for _, it in pairs(ch.get_inventory(defines.inventory.chest).get_contents()) do
+            if it.name ~= "wood" then
+              if not have[it.name] then kinds = kinds + 1 end
+              have[it.name] = (have[it.name] or 0) + it.count
+            end
+          end
+        end
+        log("RESULT " .. id .. " STOCK " .. kinds .. " kinds " .. serpent.line(have))
+        if kinds < c.stock then log("RESULT " .. id .. " STOCK MISSING") end
+      end
       for _, e in pairs(r.s.find_entities_filtered{type="lab"}) do
         local inv = e.get_inventory(defines.inventory.lab_input)
         for _, n in pairs{"automation-science-pack", "logistic-science-pack", "chemical-science-pack"} do
@@ -186,7 +226,7 @@ def main():
     done = json.load(open(path)) if os.path.exists(path) else {}
     for i, c in cases.items():
         mine = [l for l in seen if l.startswith(i + " ")]
-        ok = any("import=0" in l for l in mine) and not any("GHOST LEFT" in l or "UNPOWERED" in l or "POWER SPLIT" in l or "no belt" in l or "LAB MISSING" in l for l in mine)
+        ok = any("import=0" in l for l in mine) and not any("GHOST LEFT" in l or "UNPOWERED" in l or "POWER SPLIT" in l or "no belt" in l or "LAB MISSING" in l or "STOCK MISSING" in l for l in mine)
         last = ([l for l in mine if "per_min" in l] or [""])[-1]
         for item, rate in c.get("expect", {}).items():
             m = re.search(rf"[ :]{item} \+([\d.]+)", last)

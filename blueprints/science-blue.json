@@ -1,46 +1,46 @@
 {
  "id": "science-blue",
  "title": "Blue science",
- "stage": "start",
- "order": 60,
- "summary": "One block that makes 28 blue science packs per minute from plates, coal and crude oil.",
+ "stage": "robots",
+ "order": 8,
+ "summary": "Two joined blocks that make 60 blue science packs per minute from plates, coal and crude oil.",
  "inputs": [
   {
    "item": "iron-plate",
-   "per_min": 210,
+   "per_min": 420,
    "where": "west side, 1st belt from the top"
   },
   {
    "item": "copper-plate",
-   "per_min": 225,
+   "per_min": 450,
    "where": "west side, 2nd belt"
   },
   {
    "item": "coal",
-   "per_min": 45,
-   "where": "west side, 3rd belt"
+   "per_min": 90,
+   "where": "west side, 4th belt"
   },
   {
    "item": "steel-plate",
-   "per_min": 30,
+   "per_min": 60,
    "where": "west side, bottom belt"
   },
   {
    "item": "water",
-   "per_min": 225,
-   "where": "south-west, left pipe"
+   "per_min": 450,
+   "where": "west side, upper pipe"
   },
   {
    "item": "crude-oil",
-   "per_min": 2400,
-   "where": "south-west, right pipe"
+   "per_min": 5000,
+   "where": "west side, lower pipe"
   }
  ],
  "outputs": [
   {
    "item": "chemical-science-pack",
-   "per_min": 28,
-   "where": "east side"
+   "per_min": 60,
+   "where": "west side, 3rd belt, flowing out"
   }
  ],
  "requires": [
@@ -55,11 +55,11 @@
   "electric-energy-distribution-1"
  ],
  "steps": [
-  "Connect the four belts on the west side, top to bottom: iron, copper, coal, steel.",
-  "Connect the south-west pipes: water on the left, crude oil on the right.",
-  "Run the east belt into the lower belt of the lab block."
+  "On the west side, top to bottom: iron in, copper in, science out, coal in, steel in.",
+  "Connect the two pipes below them: water above, crude oil below.",
+  "Run the science belt to the lower belt of the lab block."
  ],
  "expansion": "Switch the refineries to advanced oil processing later; upgrade assemblers in place.",
- "power_kw": 8167,
+ "power_kw": 17174,
  "tested": "in-game"
 }

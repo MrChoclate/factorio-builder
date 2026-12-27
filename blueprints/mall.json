@@ -1,0 +1,52 @@
+{
+ "id": "mall",
+ "title": "Mall",
+ "stage": "start",
+ "order": 35,
+ "summary": "Makes all 25 buildings the other blueprints use, so nothing has to be crafted by hand. Every chest stops at the amount the base needs.",
+ "inputs": [
+  {
+   "item": "iron-plate",
+   "per_min": 300,
+   "where": "west side, 1st belt from the top"
+  },
+  {
+   "item": "copper-plate",
+   "per_min": 120,
+   "where": "west side, 2nd belt"
+  },
+  {
+   "item": "steel-plate",
+   "per_min": 60,
+   "where": "west side, 3rd belt; can come later"
+  },
+  {
+   "item": "stone",
+   "per_min": 100,
+   "where": "west side, 4th belt"
+  },
+  {
+   "item": "coal",
+   "per_min": 5,
+   "where": "west side, bottom belt"
+  },
+  {
+   "item": "wood",
+   "per_min": 0,
+   "where": "by hand, in the chest beside the small pole assembler"
+  }
+ ],
+ "outputs": [],
+ "requires": [
+  "automation",
+  "logistics"
+ ],
+ "steps": [
+  "Connect the five belts on the west side. Steel can wait until you have it.",
+  "Put wood in the chest west of the small pole assembler.",
+  "To change how much is kept, click the inserter that fills a chest and edit its number."
+ ],
+ "expansion": "Upgrade to assembler 2 in place.",
+ "power_kw": 4171,
+ "tested": "in-game"
+}

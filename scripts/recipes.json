@@ -1,0 +1,485 @@
+{
+"version": "2.1.28",
+"recipes": {
+"transport-belt": {
+"in": {
+"iron-plate": 1,
+"iron-gear-wheel": 1
+},
+"out": 2,
+"time": 0.5
+},
+"iron-gear-wheel": {
+"in": {
+"iron-plate": 2
+},
+"out": 1,
+"time": 0.5
+},
+"underground-belt": {
+"in": {
+"iron-plate": 10,
+"transport-belt": 5
+},
+"out": 2,
+"time": 1
+},
+"splitter": {
+"in": {
+"electronic-circuit": 5,
+"iron-plate": 5,
+"transport-belt": 4
+},
+"out": 1,
+"time": 1
+},
+"electronic-circuit": {
+"in": {
+"iron-plate": 1,
+"copper-cable": 3
+},
+"out": 1,
+"time": 0.5
+},
+"copper-cable": {
+"in": {
+"copper-plate": 1
+},
+"out": 2,
+"time": 0.5
+},
+"inserter": {
+"in": {
+"electronic-circuit": 1,
+"iron-gear-wheel": 1,
+"iron-plate": 1
+},
+"out": 1,
+"time": 0.5
+},
+"long-handed-inserter": {
+"in": {
+"iron-gear-wheel": 1,
+"iron-plate": 1,
+"inserter": 1
+},
+"out": 1,
+"time": 0.5
+},
+"fast-inserter": {
+"in": {
+"electronic-circuit": 2,
+"iron-plate": 2,
+"inserter": 1
+},
+"out": 1,
+"time": 0.5
+},
+"assembling-machine-1": {
+"in": {
+"electronic-circuit": 3,
+"iron-gear-wheel": 5,
+"iron-plate": 9
+},
+"out": 1,
+"time": 0.5
+},
+"assembling-machine-2": {
+"in": {
+"steel-plate": 2,
+"electronic-circuit": 3,
+"iron-gear-wheel": 5,
+"assembling-machine-1": 1
+},
+"out": 1,
+"time": 0.5
+},
+"steel-plate": {
+"in": {
+"iron-plate": 5
+},
+"out": 1,
+"time": 16
+},
+"chemical-plant": {
+"in": {
+"steel-plate": 5,
+"iron-gear-wheel": 5,
+"electronic-circuit": 5,
+"pipe": 5
+},
+"out": 1,
+"time": 5
+},
+"pipe": {
+"in": {
+"iron-plate": 1
+},
+"out": 1,
+"time": 0.5
+},
+"oil-refinery": {
+"in": {
+"steel-plate": 15,
+"iron-gear-wheel": 10,
+"stone-brick": 10,
+"electronic-circuit": 10,
+"pipe": 10
+},
+"out": 1,
+"time": 8
+},
+"storage-tank": {
+"in": {
+"iron-plate": 20,
+"steel-plate": 5
+},
+"out": 1,
+"time": 3
+},
+"stone-furnace": {
+"in": {
+"stone": 5
+},
+"out": 1,
+"time": 0.5
+},
+"lab": {
+"in": {
+"electronic-circuit": 10,
+"iron-gear-wheel": 10,
+"transport-belt": 4
+},
+"out": 1,
+"time": 2
+},
+"pipe-to-ground": {
+"in": {
+"pipe": 10,
+"iron-plate": 5
+},
+"out": 2,
+"time": 0.5
+},
+"small-electric-pole": {
+"in": {
+"wood": 1,
+"copper-cable": 2
+},
+"out": 2,
+"time": 0.5
+},
+"medium-electric-pole": {
+"in": {
+"iron-stick": 4,
+"steel-plate": 2,
+"copper-cable": 2
+},
+"out": 1,
+"time": 0.5
+},
+"iron-stick": {
+"in": {
+"iron-plate": 1
+},
+"out": 2,
+"time": 0.5
+},
+"iron-chest": {
+"in": {
+"iron-plate": 8
+},
+"out": 1,
+"time": 0.5
+},
+"steel-chest": {
+"in": {
+"steel-plate": 8
+},
+"out": 1,
+"time": 0.5
+},
+"passive-provider-chest": {
+"in": {
+"steel-chest": 1,
+"electronic-circuit": 3,
+"advanced-circuit": 1
+},
+"out": 1,
+"time": 0.5
+},
+"advanced-circuit": {
+"in": {
+"electronic-circuit": 2,
+"plastic-bar": 2,
+"copper-cable": 4
+},
+"out": 1,
+"time": 6
+},
+"plastic-bar": {
+"in": {
+"petroleum-gas": 20,
+"coal": 1
+},
+"out": 2,
+"time": 1
+},
+"automation-science-pack": {
+"in": {
+"copper-plate": 1,
+"iron-gear-wheel": 1
+},
+"out": 1,
+"time": 5
+},
+"logistic-science-pack": {
+"in": {
+"inserter": 1,
+"transport-belt": 1
+},
+"out": 1,
+"time": 6
+},
+"chemical-science-pack": {
+"in": {
+"engine-unit": 2,
+"advanced-circuit": 3,
+"sulfur": 1
+},
+"out": 2,
+"time": 24
+},
+"engine-unit": {
+"in": {
+"steel-plate": 1,
+"iron-gear-wheel": 1,
+"pipe": 2
+},
+"out": 1,
+"time": 10
+},
+"sulfur": {
+"in": {
+"water": 30,
+"petroleum-gas": 30
+},
+"out": 2,
+"time": 1
+},
+"construction-robot": {
+"in": {
+"flying-robot-frame": 1,
+"electronic-circuit": 2
+},
+"out": 1,
+"time": 0.5
+},
+"flying-robot-frame": {
+"in": {
+"electric-engine-unit": 1,
+"battery": 2,
+"steel-plate": 1,
+"electronic-circuit": 3
+},
+"out": 1,
+"time": 20
+},
+"electric-engine-unit": {
+"in": {
+"engine-unit": 1,
+"lubricant": 15,
+"electronic-circuit": 2
+},
+"out": 1,
+"time": 10
+},
+"lubricant": {
+"in": {
+"heavy-oil": 10
+},
+"out": 10,
+"time": 1
+},
+"battery": {
+"in": {
+"sulfuric-acid": 20,
+"iron-plate": 1,
+"copper-plate": 1
+},
+"out": 1,
+"time": 4
+},
+"sulfuric-acid": {
+"in": {
+"sulfur": 5,
+"iron-plate": 1,
+"water": 100
+},
+"out": 50,
+"time": 1
+},
+"logistic-robot": {
+"in": {
+"flying-robot-frame": 1,
+"advanced-circuit": 2
+},
+"out": 1,
+"time": 0.5
+},
+"roboport": {
+"in": {
+"steel-plate": 45,
+"iron-gear-wheel": 45,
+"advanced-circuit": 45
+},
+"out": 1,
+"time": 5
+},
+"piercing-rounds-magazine": {
+"in": {
+"firearm-magazine": 2,
+"steel-plate": 1,
+"copper-plate": 2
+},
+"out": 2,
+"time": 6
+},
+"firearm-magazine": {
+"in": {
+"iron-plate": 4
+},
+"out": 1,
+"time": 1
+},
+"gun-turret": {
+"in": {
+"iron-gear-wheel": 10,
+"copper-plate": 10,
+"iron-plate": 20
+},
+"out": 1,
+"time": 8
+},
+"stone-wall": {
+"in": {
+"stone-brick": 5
+},
+"out": 1,
+"time": 0.5
+}
+},
+"raw": {
+"transport-belt": {
+"iron-plate": 1.5
+},
+"underground-belt": {
+"iron-plate": 8.75
+},
+"splitter": {
+"iron-plate": 16.0,
+"copper-plate": 7.5
+},
+"inserter": {
+"iron-plate": 4.0,
+"copper-plate": 1.5
+},
+"long-handed-inserter": {
+"iron-plate": 7.0,
+"copper-plate": 1.5
+},
+"fast-inserter": {
+"iron-plate": 8.0,
+"copper-plate": 4.5
+},
+"assembling-machine-1": {
+"iron-plate": 22.0,
+"copper-plate": 4.5
+},
+"assembling-machine-2": {
+"iron-plate": 45.0,
+"copper-plate": 9.0
+},
+"chemical-plant": {
+"iron-plate": 45.0,
+"copper-plate": 7.5
+},
+"oil-refinery": {
+"iron-plate": 115.0,
+"stone": 20.0,
+"copper-plate": 15.0
+},
+"storage-tank": {
+"iron-plate": 45.0
+},
+"stone-furnace": {
+"stone": 5.0
+},
+"lab": {
+"iron-plate": 36.0,
+"copper-plate": 15.0
+},
+"pipe": {
+"iron-plate": 1.0
+},
+"pipe-to-ground": {
+"iron-plate": 7.5
+},
+"small-electric-pole": {
+"wood": 0.5,
+"copper-plate": 0.5
+},
+"medium-electric-pole": {
+"iron-plate": 12.0,
+"copper-plate": 1.0
+},
+"iron-chest": {
+"iron-plate": 8.0
+},
+"steel-chest": {
+"iron-plate": 40.0
+},
+"passive-provider-chest": {
+"iron-plate": 45.0,
+"copper-plate": 9.5
+},
+"automation-science-pack": {
+"copper-plate": 1.0,
+"iron-plate": 2.0
+},
+"logistic-science-pack": {
+"iron-plate": 5.5,
+"copper-plate": 1.5
+},
+"chemical-science-pack": {
+"iron-plate": 12.0,
+"copper-plate": 7.5
+},
+"construction-robot": {
+"iron-plate": 23.0,
+"copper-plate": 12.5
+},
+"logistic-robot": {
+"iron-plate": 25.0,
+"copper-plate": 19.5
+},
+"roboport": {
+"iron-plate": 405.0,
+"copper-plate": 225.0
+},
+"piercing-rounds-magazine": {
+"iron-plate": 6.5,
+"copper-plate": 1.0
+},
+"firearm-magazine": {
+"iron-plate": 4.0
+},
+"gun-turret": {
+"iron-plate": 40.0,
+"copper-plate": 10.0
+},
+"stone-wall": {
+"stone": 10.0
+}
+}
+}

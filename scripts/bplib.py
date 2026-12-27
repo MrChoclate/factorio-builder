@@ -26,6 +26,9 @@ class BP:
     def __init__(self, label, icons, description=""):
         self.label, self.icons, self.description = label, icons, description
         self.ents, self.tile, self.wires = [], {}, []
+        self.powered = False
+        self.keepout = set()  # tiles belts must leave free
+        self.bsegs = []  # underground belt spans
         self.grid = self.origin = self.poles = None
         self.nets, self.ports, self.pipes, self.segs = {}, {}, {}, []
 
@@ -84,6 +87,7 @@ class BP:
         assert abs(a[0] - b[0]) + abs(a[1] - b[1]) <= 5
         self.add("underground-belt", *a, d, type="input")
         self.add("underground-belt", *b, d, type="output")
+        self.bsegs.append((d in (E, W), min(a, b), max(a, b)))
 
     def splitter(self, x, y, d):
         """x, y = top-left tile"""
@@ -113,9 +117,9 @@ class BP:
                 return False
         return True
 
-    def route(self, order, reach=10):
+    def route(self, order, reach=10, pad=(3, 3)):
         xs, ys = [t[0] for t in self.tile], [t[1] for t in self.tile]
-        x0, x1, y0, y1 = min(xs), max(xs) + 3, min(ys), max(ys) + 3
+        x0, x1, y0, y1 = min(xs), max(xs) + pad[0], min(ys), max(ys) + pad[1]
         keep = {}
         for n, ts in self.nets.items():
             for t, into in ts:
@@ -129,10 +133,11 @@ class BP:
             t0, _ = terms.pop(0)
             if not self._put(net, t0, set(VEC), keep):
                 return None
+            joined = {t0}  # tiles already connected in this call
             while terms:
                 pq, seen, c = [], {}, 0
                 for t, (n, o) in self.pipes.items():
-                    if n == net and len(o) == 4:
+                    if t in joined and len(o) == 4:
                         heapq.heappush(pq, (0, c, ("P", t), None)); c += 1
                 goal, own = None, dict(terms)
                 while pq:
@@ -155,7 +160,7 @@ class BP:
                             continue
                         if not (x0 <= a[0] <= x1 and y0 <= a[1] <= y1):
                             continue
-                        same = self.pipes.get(a, (None,))[0] == net and len(self.pipes[a][1]) == 4
+                        same = a in joined and len(self.pipes[a][1]) == 4
                         if same or self._ok(a, set(VEC), net, keep):
                             c += 1; heapq.heappush(pq, (g + 1, c, ("P", a), (s, None)))
                         if a in own or not self._ok(a, {OPP[d]}, net, keep):
@@ -171,6 +176,7 @@ class BP:
                 terms.pop(goal[1])
                 while s:
                     par = seen[s]
+                    joined.add(s[1])
                     if s[0] == "P":
                         if s[1] not in self.pipes and not self._put(net, s[1], set(VEC), keep):
                             return None
@@ -189,6 +195,140 @@ class BP:
         self.pipes[t] = (net, opens)
         self.add("pipe" if len(opens) == 4 else "pipe-to-ground", *t, 0 if len(opens) == 4 else next(iter(opens)))
         return True
+
+    # --- composition and belt routing --------------------------------------
+    def paste(self, sub, dx, dy, tag=""):
+        """Copy a finished blueprint into this one. Water and crude keep their net names so they can be joined."""
+        n = len(self.ents)
+        for e in sub.ents:
+            p = e["position"]
+            e2 = {**e, "entity_number": e["entity_number"] + n, "position": {"x": p["x"] + dx, "y": p["y"] + dy}}
+            self.ents.append(e2)
+        for (x, y), e in sub.tile.items():
+            assert (x + dx, y + dy) not in self.tile, (tag, "overlaps at", (x + dx, y + dy), self.tile[x + dx, y + dy]["name"])
+            self.tile[x + dx, y + dy] = self.ents[n + e["entity_number"] - 1]
+        self.wires += [[a + n, c, b + n, d] for a, c, b, d in sub.wires]
+        mv = lambda t: (t[0] + dx, t[1] + dy)
+        name = lambda k: k if k in ("water", "crude", None) else f"{tag}:{k}"
+        self.pipes.update({mv(t): (name(k), o) for t, (k, o) in sub.pipes.items()})
+        self.segs += [(a, mv(p), mv(q)) for a, p, q in sub.segs]
+        for t, l in sub.ports.items():
+            self.ports.setdefault(mv(t), []).extend((i, name(k)) for i, k in l)
+        self.bsegs += [(a, mv(p), mv(q)) for a, p, q in sub.bsegs]
+
+    def mirror(self):
+        """Mirror left to right (belts, inserters and machines without fluids)."""
+        flip = {E: W, W: E}
+        for e in self.ents:
+            e["position"]["x"] = -e["position"]["x"]
+            if e.get("direction", 0) in flip:
+                e["direction"] = flip[e["direction"]]
+        self.tile = {(-x - 1, y): e for (x, y), e in self.tile.items()}
+        self.bsegs = [(a, *sorted(((-p[0] - 1, p[1]), (-q[0] - 1, q[1])))) for a, p, q in self.bsegs]
+        return self
+
+    def _fronts(self):
+        """Tiles that a dead-end belt points at: another belt there would be fed by it."""
+        out = {}
+        for (x, y), e in self.tile.items():
+            if e["name"].endswith(("transport-belt", "splitter")) or (e["name"] == "underground-belt" and e["type"] == "output"):
+                v = VEC[e.get("direction", 0)]
+                t = (x + v[0], y + v[1])
+                if t not in self.tile:
+                    out[t] = e["entity_number"]
+        return out
+
+    def run(self, nets, box, tries=1, seed=0):
+        """Route belts. nets: [(first tile, heading into it, last tile, heading out of it)]. Shortest first, then shuffled."""
+        import random
+        rnd, order, state = random.Random(seed), sorted(range(len(nets)), key=lambda i: abs(nets[i][0][0] - nets[i][2][0]) + abs(nets[i][0][1] - nets[i][2][1])), None
+        for k in range(tries):
+            save = (len(self.ents), dict(self.tile), list(self.bsegs))
+            fronts = self._fronts()
+            ends = {t for n in nets for t in (n[0], n[2])}
+            for pos, i in enumerate(order):
+                if not self._run1(nets[i], box, fronts, ends):
+                    break
+            else:
+                return True
+            self.fail = nets[i]
+            del self.ents[save[0]:]
+            self.tile, self.bsegs = save[1], save[2]
+            order.insert(max(0, rnd.randrange(pos + 1) // 2), order.pop(pos))  # give the blocked net an earlier turn
+        return False
+
+    def _run1(self, net, box, fronts, ends):
+        s, din, g, dout = net
+        x0, y0, x1, y1 = box
+        free = lambda t: x0 <= t[0] <= x1 and y0 <= t[1] <= y1 and t not in self.tile and (t in (s, g) or (t not in fronts and t not in ends and t not in self.keepout))
+        assert free(s) and free(g), ("blocked end", net, self.tile.get(s), self.tile.get(g))
+        h = lambda t: abs(t[0] - g[0]) + abs(t[1] - g[1])
+        pq, seen, c = [(h(s), 0, 0, s, din, None, None)], {}, 0
+        while pq:
+            _, _, cost, t, d, par, how = heapq.heappop(pq)
+            if (t, d) in seen:
+                continue
+            seen[t, d] = (par, how)
+            if t == g and d != OPP[dout]:
+                path, k = [(t, dout, None)], (t, d)
+                while seen[k][0]:
+                    k, how = seen[k]
+                    path.append((k[0],) + how)
+                used = [p[0] for p in path] + [p[2] for p in path if p[2]]
+                if len(set(used)) != len(used):
+                    return False
+                for a, dd, b in reversed(path):
+                    if b:
+                        self.add("underground-belt", *a, dd, type="input"); self.add("underground-belt", *b, dd, type="output")
+                        self.bsegs.append((dd in (E, W), min(a, b), max(a, b)))
+                    else:
+                        self.add("transport-belt", *a, dd)
+                return True
+            for o in VEC:
+                if o == OPP[d]:
+                    continue
+                n = (t[0] + VEC[o][0], t[1] + VEC[o][1])
+                if t != g and free(n):
+                    c += 1; k = cost + 1 + .3 * (o != d)
+                    heapq.heappush(pq, (k + h(n), c, k, n, o, (t, d), (o, None)))
+            for j in range(2, 6):
+                b = (t[0] + VEC[d][0] * j, t[1] + VEC[d][1] * j)
+                n = (b[0] + VEC[d][0], b[1] + VEC[d][1])
+                if t != g and b != g and free(b) and free(n) and self._bseg_ok(t, b, d):
+                    c += 1; k = cost + j + 4
+                    heapq.heappush(pq, (k + h(n), c, k, n, d, (t, d), (d, b)))
+        return False
+
+    def _bseg_ok(self, a, b, d):
+        ax, lo, hi = d in (E, W), min(a, b), max(a, b)
+        k = 1 if ax else 0
+        return not any(sax == ax and p[k] == a[k] and not (hi[1 - k] < p[1 - k] or lo[1 - k] > q[1 - k]) for sax, p, q in self.bsegs)
+
+    def link(self, kind="medium-electric-pole"):
+        """Join all power networks, adding poles where the gap is too wide."""
+        poles = {(round(e["position"]["x"] - .5), round(e["position"]["y"] - .5)): e for e in self.ents if e["name"] in POLES}
+        root = {p: p for p in poles}
+        def find(p):
+            while root[p] != p: p = root[p]
+            return p
+        num = {e["entity_number"]: p for p, e in poles.items()}
+        for a, ca, b, cb in self.wires:
+            if ca == 5: root[find(num[a])] = find(num[b])
+        dist = lambda a, b: ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** .5
+        reach = lambda a, b: min(POLES[poles[a]["name"]][1], POLES[poles[b]["name"]][1] if b in poles else POLES[kind][1])
+        added = 0
+        while len({find(p) for p in poles}) > 1:
+            d, a, b = min((dist(a, b), a, b) for a in poles for b in poles if a < b and find(a) != find(b))
+            if d <= reach(a, b):
+                self.wires.append([poles[a]["entity_number"], 5, poles[b]["entity_number"], 5]); root[find(a)] = find(b)
+                continue
+            R = reach(a, (None,)); r = int(R)
+            t = min((dist((a[0] + i, a[1] + j), b), (a[0] + i, a[1] + j)) for i in range(-r, r + 1) for j in range(-r, r + 1)
+                    if i * i + j * j <= R * R and (a[0] + i, a[1] + j) not in self.tile)[1]
+            assert dist(t, b) < d, ("no room for a pole near", a, b)
+            poles[t] = self.add(kind, *t); root[t] = t; added += 1
+            self.wires.append([poles[a]["entity_number"], 5, poles[t]["entity_number"], 5]); root[t] = find(a)
+        return added
 
     # --- power -------------------------------------------------------------
     def power(self, kind="medium-electric-pole", avoid=()):
