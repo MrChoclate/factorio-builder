@@ -14,7 +14,7 @@ BLOCKS = {"mall": ("mall", 1), "rg": ("red-green", 1), "labs": ("labs", 1), "blu
           "rails1": ("rails", 3), "rails2": ("rails", 3), "purple1": ("purple", 3), "purple2": ("purple", 3)}
 
 
-def pack(want, bins, new=None, tries=3000, seed=0):
+def pack(want, bins, new=None, tries=3000, seed=0, full=900):
     """Give every consumer one source. want: [(stage, rate, key)]; bins: [[stage, capacity, name]] that exist.
     new(stage, rate): cost of a source made to measure, for smelters. Returns [(bin, [consumers])] with the least cost."""
     rnd = random.Random(seed); best = None; want = sorted(want, key=lambda w: (w[0], -w[1]))
@@ -24,7 +24,7 @@ def pack(want, bins, new=None, tries=3000, seed=0):
         for st, r, k in W:
             fit = [b for b in B if b[0] <= st and b[1] - sum(x[1] for x in b[3]) >= r - .5]
             if fit and (not new or rnd.random() < .97): min(fit, key=lambda b: b[1] - sum(x[1] for x in b[3]) + (rnd.random() * 300 if t else 0))[3].append((st, r, k))
-            elif new: B.append([st, 900, None, [(st, r, k)]])
+            elif new: B.append([st, max(full, r), None, [(st, r, k)]])
             else: ok = False; break
         if not ok: continue
         c = sum(new(sum(x[1] for x in b[3])) for b in B) if new else 0
@@ -34,8 +34,10 @@ def pack(want, bins, new=None, tries=3000, seed=0):
     return best[1]
 
 
-def plan(lib, blocks=BLOCKS, furnace=lambda item, st: "stone-furnace"):
-    """Goal down: from the science blocks to plastic, steel, plates and ore. Returns (blocks with stage, links, smelters)."""
+def plan(lib, blocks=BLOCKS, late=4):
+    """Goal down: from the science blocks to plastic, steel, plates and ore. Returns (blocks with stage, links, smelters).
+    late: from this stage on, plates and steel use steel furnaces, so half as many."""
+    furnace = lambda item, st: "steel-furnace" if st >= late and item != "stone-brick" else "stone-furnace"      # one inserter is too slow for bricks in a steel furnace
     B = {k: (lib[n], st) for k, (n, st) in blocks.items()}; links, wall = [], []
     def wants(item): return [(max(st, 3 if b.name == "labs" and j in ("production-science-pack", "utility-science-pack") else 2 if b.name == "labs" and j != "red+green" else st), r, (k, j)) for k, (b, st) in B.items() for j, (t, d, r) in b.ins.items() if j.split("#")[0] == item]
     def serve(item, bins, new=None):
@@ -55,30 +57,30 @@ def plan(lib, blocks=BLOCKS, furnace=lambda item, st: "stone-furnace"):
         else: w = wants(j)
         for st, cap, name, us in pack(w, bins): links += [(j, *name, k, r, jj) for _, r, (k, jj) in us]
     # steel: one stack of columns; two of them are joined for a group of users that needs more than one column makes
-    size = lambda rate: 6 * math.ceil(rate / 45 - .01); steel = []
-    half = lambda rate: [rate] if rate <= 180.5 else [rate / 2] * 2
-    for i, (st, _, _, us) in enumerate(pack(wants("steel-plate"), [], lambda rate: sum(size(r) + 1 for r in half(rate)) + 4 * (rate > 180.5) if rate <= 360.5 else 1e6)):
+    size = lambda rate, st=0: 6 * math.ceil(1.05 * rate / (90 if st >= late else 45) - .01); steel = []
+    half = lambda rate: [rate] if rate <= 171.5 else [rate / 2] * 2
+    for i, (st, _, _, us) in enumerate(pack(wants("steel-plate"), [], lambda rate: sum(size(r) + 1 for r in half(rate)) + 4 * (rate > 171.5), full=343)):
         rate = sum(u[1] for u in us); src = []
         for r in half(rate):
-            k = f"steel{len(steel)}"; steel.append((k, smelter_block("steel-plate", size(r), furnace("steel-plate", st)), st)); B[k] = (steel[-1][1], st); src.append((k, steel[-1][1].outs["out"][2]["steel-plate"]))
+            k = f"steel{len(steel)}"; steel.append((k, smelter_block("steel-plate", size(r, st), furnace("steel-plate", st)), st)); B[k] = (steel[-1][1], st); src.append((k, steel[-1][1].outs["out"][2]["steel-plate"]))
         out = src[0][0]
         if len(src) > 1:
             out = f"hub steel{i}"; B[out] = (hub("steel-plate", 2, [r for _, r in src]), st); links += [("steel-plate", k, "out", out, r, f"steel-plate#{n}") for n, (k, r) in enumerate(src)]
         links += [("steel-plate", out, "out", c, r, j) for _, r, (c, j) in us]
     steel.sort(key=lambda q: (q[2], q[0]))
-    # plates and bricks: columns made to measure
+    # plates and bricks: columns made to measure; a full belt keeps 5 % free, because machines at full speed ask for a bit more than the plan
     for item, y in MADE.items():
-        size = lambda rate: 6 * math.ceil(rate / (37.5 * 6 * y) - .01)
-        for i, (st, _, _, us) in enumerate(pack([w for w in wants(item) if not w[2][1].startswith("#")], [], lambda rate: (size(rate) if rate <= 900 * y + .5 else 1e6) + 2)):
-            k = f"{item}{i}"; b = smelter_block(item, size(sum(u[1] for u in us)), furnace(item, st), True); wall.append((k, b, st)); B[k] = (b, st)
+        size = lambda rate, st=0: 6 * math.ceil(min(900 * y, 1.05 * rate) / (37.5 * 6 * y * (2 if "steel" in furnace(item, st) else 1)) - .01)
+        for i, (st, _, _, us) in enumerate(pack([w for w in wants(item) if not w[2][1].startswith("#")], [], lambda rate: size(rate) + 2, full=850 * y)):
+            k = f"{item}{i}"; b = smelter_block(item, size(sum(u[1] for u in us), st), furnace(item, st), True); wall.append((k, b, st)); B[k] = (b, st)
             links += [(item, k, "out", c, r, j) for _, r, (c, j) in us]
     # coal and stone that do not go to the west wall come from the north
     coal = Item([]) if 0 else None
     return B, links, wall, steel
 
 
-def build_base(lib, seed=0, steps=3000, cols=3, gap=7, corr=18, log=print, blocks=BLOCKS):
-    t = time.time(); B, links, wall, steel = plan(lib, blocks); wall.sort(key=lambda w: w[2])
+def build_base(lib, seed=0, steps=3000, cols=3, gap=7, corr=18, log=print, blocks=BLOCKS, late=4):
+    t = time.time(); B, links, wall, steel = plan(lib, blocks, late); wall.sort(key=lambda w: w[2])
     one = lambda k: Item([(k, B[k][0], 0, 0, B[k][1])])
     S = stack(steel); head = S.parts[-1]; B[head[0]] = (head[1], head[4])
     done = {w[0] for w in wall} | {s[0] for s in steel} | {"labs", head[0]}
@@ -130,7 +132,7 @@ def rate_base(g, b, stages, rate=60, policies=None):
 
 if __name__ == "__main__":
     a = sys.argv; opt = lambda n, d: type(d)(a[a.index(n) + 1]) if n in a else d
-    b = build_base(library(), opt("--seed", 0), opt("--steps", 3000), opt("--cols", 3), opt("--gap", 7), opt("--corr", 18))
+    b = build_base(library(), opt("--seed", 0), opt("--steps", 3000), opt("--cols", 3), opt("--gap", 7), opt("--corr", 18), late=opt("--late", 4))
     out = opt("--out", "")
     if out: os.makedirs(out, exist_ok=True); pickle.dump(b, open(os.path.join(out, "base.pkl"), "wb"))
     if not b.bad:

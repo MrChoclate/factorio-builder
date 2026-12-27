@@ -74,18 +74,21 @@ def route_pipes(b, net, box, weight=1.6):
         while pq:
             _, _, g, s = heapq.heappop(pq)
             if s in done: continue
-            done.add(s); t = s[1]
+            done.add(s); t = s[1]; mine = set(); p = (s, None)
+            for _ in range(8):                                    # a path must not use its own last tiles again
+                if not p: break
+                mine.add(p[0][1]); mine |= set(p[1][:2]) if p[1] else set(); p = par[p[0]]
             if t == goal and (s[0] == "P" or s[2] == into): end = s; break
             for d in (VEC if s[0] == "P" else (s[2],)):
                 v = VEC[d]; a = (t[0] + v[0], t[1] + v[1])
-                if not (x0 <= a[0] <= x1 and y0 <= a[1] <= y1) or a in others: continue
+                if not (x0 <= a[0] <= x1 and y0 <= a[1] <= y1) or a in others or a in mine: continue
                 q = ("P", a, 0)
                 if q not in done and g + 1 < G.get(q, 1e9) and b._ok(a, set(VEC), net, keep):
                     G[q] = g + 1; par[q] = (s, None); c += 1; heapq.heappush(pq, (g + 1 + h(a), c, g + 1, q))
                 if a == goal or not b._ok(a, {OPP[d]}, net, keep): continue
                 for j in range(10, 1, -1):
                     u = (a[0] + v[0] * j, a[1] + v[1] * j); q = ("U", u, d); g2 = g + 3 + j * .05
-                    if q in done or g2 >= G.get(q, 1e9) or u in others or (u == goal and d != into) or not (x0 <= u[0] <= x1 and y0 <= u[1] <= y1): continue
+                    if q in done or g2 >= G.get(q, 1e9) or u in others or u in mine or (u == goal and d != into) or not (x0 <= u[0] <= x1 and y0 <= u[1] <= y1): continue
                     if b._ok(u, {d}, net, keep) and b._ug_ok(a, u, d):
                         G[q] = g2; par[q] = (s, (a, u, d)); c += 1; heapq.heappush(pq, (g2 + h(u), c, g2, q))
         if end is None: b.fail = (net, goal); return False

@@ -19,7 +19,7 @@ SMALL = {
     "processing": (A2, {"processing-unit": 20}, (), (2, 3, 4, 5), [({"N": "processing-unit"}, 8)], ["acid"]),
     "frames": (A2, {"flying-robot-frame": 20}, (), (2, 3, 4), [({"N": "flying-robot-frame"}, 8)], ["lubricant"]),
     "yellow": (A2, {"utility-science-pack": 60}, ("low-density-structure", "processing-unit", "flying-robot-frame"), (1, 2), [({"N": "utility-science-pack"}, 4)], []),
-    "modules": (A2, {"productivity-module": 20}, (), (3, 4, 5), [({"N": "productivity-module"}, 8)], []),
+    "modules": (A2, {"productivity-module": 22}, (), (3, 4, 5), [({"N": "productivity-module"}, 4)], []),
     "furnaces": (A2, {"electric-furnace": 20}, (), (2, 3), [({"N": "electric-furnace"}, 4)], []),
     "rails": (A1, {"rail": 300}, (), (1, 2, 3), [({"N": "rail"}, 4)], []),
     "purple": (A2, {"production-science-pack": 30}, ("rail", "productivity-module", "electric-furnace"), (1, 2), [({"N": "production-science-pack"}, 4)], []),
@@ -172,6 +172,7 @@ def library(log=print, fresh=False):
     rg, bl = build.science_red_green(), build.science_blue()
     A, L = "automation-science-pack", "logistic-science-pack"
     lib["red-green"] = real("red-green", rg, P.groups("start")[2], {"red+green": 120}); lib["blue"] = real("blue", bl, P.groups("blue")[2], {"chemical-science-pack": 60})
+    m = lib["modules"]; m.ins = {j: (t, d, r * 20 / 22) for j, (t, d, r) in m.ins.items()}      # built for 22 because its lanes are uneven, used for 20
     lib["oil"], lib["plastic"], lib["mall"] = oil_main(), oil_plastic(), mall()
     lib["labs"], lib["labs+"] = labs(), labs(head=False)
     for j in ("coal", "stone"): lib["raw:" + j] = raw(j)
