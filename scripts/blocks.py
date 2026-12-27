@@ -3,7 +3,7 @@
 Published blocks come from build.py; the small blocks for military, purple and yellow science are laid out by planner.py
 and realize.py. The library takes about two minutes to build and is kept in goal-blocks.pkl next to the temporary files.
 """
-import copy, os, pickle, sys, tempfile
+import copy, functools, os, zlib, pickle, sys, tempfile
 import base, build, planner as P, realize as Z
 from bplib import *
 from compose import Block
@@ -21,12 +21,22 @@ SMALL = {
     "yellow": (A2, {"utility-science-pack": 60}, ("low-density-structure", "processing-unit", "flying-robot-frame"), (1, 2), [({"N": "utility-science-pack"}, 4)], []),
     "modules": (A2, {"productivity-module": 20}, (), (3, 4, 5), [({"N": "productivity-module"}, 8)], []),
     "furnaces": (A2, {"electric-furnace": 20}, (), (2, 3), [({"N": "electric-furnace"}, 4)], []),
-    "rails": (A1, {"rail": 600}, (), (1, 2, 3), [({"N": "rail"}, 4)], []),
-    "purple": (A2, {"production-science-pack": 60}, ("rail", "productivity-module", "electric-furnace"), (1, 2), [({"N": "production-science-pack"}, 4)], []),
+    "rails": (A1, {"rail": 300}, (), (1, 2, 3), [({"N": "rail"}, 4)], []),
+    "purple": (A2, {"production-science-pack": 30}, ("rail", "productivity-module", "electric-furnace"), (1, 2), [({"N": "production-science-pack"}, 4)], []),
 }
 
 
-def small(name, evals=400, seeds=3):
+def small(name):
+    """Cached _small(): a block is laid out again only when its definition changes."""
+    f = os.path.join(tempfile.gettempdir(), "goal-small-%s-%08x.pkl" % (name, zlib.crc32(repr(SMALL[name]).encode())))
+    if not os.path.exists(f):
+        try: r = _small(name)
+        except AssertionError as e: r = str(e)[:300]
+        pickle.dump(r, open(f, "wb"))
+    return pickle.load(open(f, "rb"))
+
+
+def _small(name, evals=400, seeds=3):
     """Lay out one small block. Bounded by a number of trials, so it always gives the same block."""
     asm, targets, extra, rows, goals, fluids = SMALL[name]
     P.STAGES[name] = (asm, targets, tuple(targets)); P.EXTRA[name] = set(extra); ext = P.EXTERNAL | set(extra)
@@ -43,9 +53,9 @@ def small(name, evals=400, seeds=3):
                 if c < best[0]: best = (c, s.copy())
             s.restore(best[1]); f = s.score(True); st = s.copy()
             if not f["why"]: found.append((f["total"], dict(R=R, rows=st[0], side=[[i, j, v] for (i, j), v in st[1].items()], oside=list(st[2].items()), dir=st[3])))
-    found.sort(key=lambda r: r[0]); keep = Z.load; Z.load = lambda stage, k=0: found[k][1]
+    found.sort(key=lambda r: r[0]); keep = Z.load, Z.count_plans; Z.load = lambda stage, k=0: found[k][1]; Z.count_plans = lambda stage: len(found)
     try: r = Z.block(name, name, [next(iter(targets))], "", goals, fluids=fluids, tries=15, plans=min(len(found), 6))
-    finally: Z.load = keep
+    finally: Z.load, Z.count_plans = keep
     return real(name, r, need, targets)
 
 
@@ -68,6 +78,7 @@ def smelter(n=24, furnace="stone-furnace", first=True):
     return b
 
 
+@functools.lru_cache(None)
 def smelter_block(item, n=24, furnace="stone-furnace", west=False):
     """west: ore comes straight from the edge of the map, so it is not an input for the router."""
     full = n / 24 * (2 if furnace == "steel-furnace" else 1)
@@ -77,6 +88,15 @@ def smelter_block(item, n=24, furnace="stone-furnace", west=False):
     bl = Block("smelter " + item, b, {} if west else {ore: ((x, 4), E, 900 * full)}, {"out": ((0, 5), E, {item: rate})}); bl.bp_size = n / 24
     bl.west = [(ore, (x - 2, 4))] if west else []
     return bl
+
+
+def hub(item, k, rate):
+    """Joins k belts of one item into one, for products that no single source makes fast enough."""
+    b = BP("hub", [item]); ins = {}
+    for i in range(k - 1): b.splitter(4 * i + 1, 0, E); b.add("transport-belt", 4 * i, 1, E); [b.add("transport-belt", 4 * i + x, 0, E) for x in (2, 3, 4)]
+    b.add("transport-belt", 0, 0, E)
+    for i in range(k): ins[f"{item}#{i}"] = ((-1, 0), E, rate[i]) if not i else ((4 * i - 4, 2), N, rate[i])
+    return Block("hub", b, ins, {"out": ((4 * k - 3, 0), E, {item: sum(rate)})})
 
 
 def raw(item):
@@ -146,20 +166,14 @@ def library(log=print, fresh=False):
     f = os.path.join(tempfile.gettempdir(), "goal-blocks.pkl")
     if os.path.exists(f) and not fresh: return pickle.load(open(f, "rb"))
     import multiprocessing as mp
-    g = f + ".small"
-    if os.path.exists(g) and not fresh: made = pickle.load(open(g, "rb"))
-    else:
-        with mp.get_context("fork").Pool(4) as p: made = p.map(small, SMALL, chunksize=1)
-        pickle.dump(made, open(g, "wb"))
+    with mp.get_context("fork").Pool(4) as p: made = p.map(small, SMALL, chunksize=1)
+    bad = [(k, m) for k, m in zip(SMALL, made) if isinstance(m, str)]; assert not bad, bad
     lib = dict(zip(SMALL, made))
     rg, bl = build.science_red_green(), build.science_blue()
     A, L = "automation-science-pack", "logistic-science-pack"
     lib["red-green"] = real("red-green", rg, P.groups("start")[2], {"red+green": 120}); lib["blue"] = real("blue", bl, P.groups("blue")[2], {"chemical-science-pack": 60})
     lib["oil"], lib["plastic"], lib["mall"] = oil_main(), oil_plastic(), mall()
     lib["labs"], lib["labs+"] = labs(), labs(head=False)
-    for j in ("iron-plate", "copper-plate", "steel-plate", "stone-brick"):
-        lib["s:" + j] = smelter_block(j); lib["f:" + j] = smelter_block(j, 12, "steel-furnace"); lib["h:" + j] = smelter_block(j, 12)
-        for q, n, f_ in (("s", 24, "stone-furnace"), ("f", 12, "steel-furnace"), ("h", 12, "stone-furnace")): lib[f"{q}w:{j}"] = smelter_block(j, n, f_, True)
     for j in ("coal", "stone"): lib["raw:" + j] = raw(j)
     pickle.dump(lib, open(f, "wb"))
     return lib

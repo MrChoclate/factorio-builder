@@ -13,14 +13,14 @@ class Item:
         s.y0 = min(dy + b.box[1] for _, b, dx, dy, _ in parts); s.y1 = max(dy + b.box[3] for _, b, dx, dy, _ in parts)
 
 
-def stack(items, lib, west=False):
+def stack(items, west=False):
     """Smelters on top of each other. The coal line enters at the top: from the west edge, or as a normal input.
-    items: [(key, library name, stage)]; coal runs from top to bottom, so stages must not go down."""
-    parts = [(k, lib[n], 0, 11 * i, st) for i, (k, n, st) in enumerate(items)]
+    items: [(key, block, stage)]; coal runs from top to bottom, so stages must not go down."""
+    parts = [(k, bl, 0, 11 * i, st) for i, (k, bl, st) in enumerate(items)]
     left = min(p[1].box[0] for p in parts); parts = [(k, b, left - b.box[0], y, st) for k, b, _, y, st in parts]
-    cx = left + 4; b = BP("coal line", []); b.add("underground-belt", cx, -2, S, type="input"); rate = sum(65 * p[1].bp_size for p in parts)
-    if west: b.belt((left - 3, -3), (cx, -3), last=S)
-    head = Block("coal line", b, {} if west else {"coal": ((cx, -3), S, rate)}); head.west = [("coal", (left - 3, -3))] if west else []
+    cx = left + (7 if west else 4); b = BP("coal line", []); b.add("underground-belt", cx, -2, S, type="input"); rate = sum(65 * p[1].bp_size for p in parts)
+    if west: b.belt((left, -3), (cx, -3), last=S)
+    head = Block("coal line", b, {} if west else {"coal": ((cx, -3), S, rate)}); head.west = [("coal", (left, -3))] if west else []
     return Item(parts + [(items[0][0] + " coal", head, 0, 0, items[0][2])])
 
 
@@ -37,30 +37,29 @@ def put(cols, gaps, corr):
     return site
 
 
-def cost(site, raws=("coal", "stone"), weight=None):
+def cost(site, links):
     """Belt tiles plus walking to the mall, in tiles."""
-    try: links = assign(site)
-    except ValueError: return 1e9, None
     L = 0.0; load = defaultdict(int)
-    for j, p, o, c, r in links:
+    for _, p, o, c, r, j in links:
         (pb, px, py, _), (cb, cx, cy, _) = site[p], site[c]; a, z = pb.outs[o][0], cb.ins[j][0]
         dx, dy = cx + z[0] - px - a[0], abs(cy + z[1] - py - a[1]); L += dy + (dx if dx >= 0 else -dx + 30)      # going back west means a loop around both blocks
     mx, my = next(((x + 40, y + 5) for k, (b, x, y, _) in site.items() if k == "mall"), (0, 0))
-    far = sum(math.dist((x + (b.box[0] + b.box[2]) / 2, y + (b.box[1] + b.box[3]) / 2), (mx, my)) for b, x, y, _ in site.values())
+    mach = lambda b: b.__dict__.setdefault("machines", sum(1 for e in b.bp.ents if e.get("recipe") or "furnace" in e["name"] or e["name"] == "lab"))
+    far = sum((1 + mach(b) / 12) * math.dist((x + (b.box[0] + b.box[2]) / 2, y + (b.box[1] + b.box[3]) / 2), (mx, my)) for b, x, y, _ in site.values())
     xs = [x + b.box[0] for b, x, y, _ in site.values()] + [x + b.box[2] for b, x, y, _ in site.values()]; ys = [y + b.box[1] for b, x, y, _ in site.values()] + [y + b.box[3] for b, x, y, _ in site.values()]
     P = defaultdict(list)
     for b, x, y, _ in site.values():
         for f, ts in b.pipes.items(): P[f].append((x + ts[0][0][0], y + ts[0][0][1]))
     pipe = sum(2 * (max(t[0] for t in ts) - min(t[0] for t in ts) + max(t[1] for t in ts) - min(t[1] for t in ts)) for ts in P.values())
-    return L + .5 * far + pipe + .02 * (max(xs) - min(xs)) * (max(ys) - min(ys)) + 2 * (max(ys) - min(ys)), links
+    return L + .5 * far + pipe + .02 * (max(xs) - min(xs)) * (max(ys) - min(ys)) + 2 * (max(ys) - min(ys))
 
 
-def place(fixed, items, ncols, seed=0, steps=6000, gap=6, corr=16, raw=None):
+def place(fixed, items, ncols, seed=0, steps=6000, gap=6, corr=16, raw=None, links=()):
     """fixed: items of the first column. items: the rest. raw: function that adds the outside sources to a site."""
     rnd = random.Random(seed); cols = [list(fixed)] + [[] for _ in range(ncols)]
     for i in items: min(cols[1:], key=lambda c: sum(j.y1 - j.y0 for j in c)).append(i)
     gaps, corrs = [gap if c else 0 for c in range(ncols + 1)], [corr] * (ncols + 1); corrs[0] = corr + 6
-    f = lambda c: cost(raw(put(c, gaps, corrs)) if raw else put(c, gaps, corrs))[0]
+    f = lambda c: cost(raw(put(c, gaps, corrs)) if raw else put(c, gaps, corrs), links)
     cur = f(cols); best = (cur, [list(c) for c in cols])
     for k in range(steps):
         T = 150 * (1 - k / steps) ** 2 + 1; q = [list(c) for c in cols]; u = rnd.random()

@@ -1,7 +1,6 @@
 """Goal-down optimiser, step 4: put finished blocks on the map and join them with belts and pipes.
 
-A site is a list of blocks with a position and a stage. Producers are assigned to consumers (at most one belt each, a
-consumer may draw on two), splitters hand out the branches, and beltroute.c draws all belts at once.
+A site is a list of blocks with a position and a stage. Every input has one producer (see plan() in goalbase.py), splitters hand out the branches, and beltroute.c draws all belts at once.
 """
 import ctypes, math, os, subprocess, tempfile
 from collections import defaultdict
@@ -52,6 +51,55 @@ def route_belts(b, nets, box, iters=60):
     return None
 
 
+def route_pipes(b, net, box, weight=1.6):
+    """Join all ports of one fluid. Like bplib.route, but aims at the next port, which matters on a map-sized area."""
+    x0, y0, x1, y1 = box; keep = {}
+    for n, ts in b.nets.items():
+        for t, into in ts:
+            keep.setdefault(t, set()).add(n); out = (t[0] + VEC[into][0], t[1] + VEC[into][1])
+            if out not in b.tile: keep.setdefault(out, set()).add(n + " outside")
+            for k in range(1, 4):                                 # the way to a port stays free for its own fluid
+                q = (t[0] - k * VEC[into][0], t[1] - k * VEC[into][1])
+                if q not in b.tile and q not in b.pipes: keep.setdefault(q, set()).add(n)
+    terms = list(b.nets[net]); t0, _ = terms.pop(0)
+    if not b._put(net, t0, set(VEC), keep): return False
+    joined = {t0}; H = .34 * weight
+    while terms:
+        k = min(range(len(terms)), key=lambda i: min(abs(terms[i][0][0] - q[0]) + abs(terms[i][0][1] - q[1]) for q in joined)); goal, into = terms.pop(k)
+        h = lambda t: H * (abs(t[0] - goal[0]) + abs(t[1] - goal[1])); others = {t for t, _ in terms}
+        pq, G, par, c, end = [], {}, {}, 0, None
+        for t in joined:
+            if len(b.pipes[t][1]) == 4: G["P", t, 0] = 0; par["P", t, 0] = None; heapq.heappush(pq, (h(t), c, 0, ("P", t, 0))); c += 1
+        done = set()
+        while pq:
+            _, _, g, s = heapq.heappop(pq)
+            if s in done: continue
+            done.add(s); t = s[1]
+            if t == goal and (s[0] == "P" or s[2] == into): end = s; break
+            for d in (VEC if s[0] == "P" else (s[2],)):
+                v = VEC[d]; a = (t[0] + v[0], t[1] + v[1])
+                if not (x0 <= a[0] <= x1 and y0 <= a[1] <= y1) or a in others: continue
+                q = ("P", a, 0)
+                if q not in done and g + 1 < G.get(q, 1e9) and b._ok(a, set(VEC), net, keep):
+                    G[q] = g + 1; par[q] = (s, None); c += 1; heapq.heappush(pq, (g + 1 + h(a), c, g + 1, q))
+                if a == goal or not b._ok(a, {OPP[d]}, net, keep): continue
+                for j in range(10, 1, -1):
+                    u = (a[0] + v[0] * j, a[1] + v[1] * j); q = ("U", u, d); g2 = g + 3 + j * .05
+                    if q in done or g2 >= G.get(q, 1e9) or u in others or (u == goal and d != into) or not (x0 <= u[0] <= x1 and y0 <= u[1] <= y1): continue
+                    if b._ok(u, {d}, net, keep) and b._ug_ok(a, u, d):
+                        G[q] = g2; par[q] = (s, (a, u, d)); c += 1; heapq.heappush(pq, (g2 + h(u), c, g2, q))
+        if end is None: b.fail = (net, goal); return False
+        while end:
+            p = par[end]; joined.add(end[1])
+            if p and p[1]:
+                a, u, d = p[1]
+                if not (b._put(net, a, {OPP[d]}, keep) and b._put(net, u, {d}, keep)): return False
+                b.segs.append((d in (E, W), min(a, u), max(a, u)))
+            elif end[1] not in b.pipes and not b._put(net, end[1], set(VEC), keep): return False
+            end = p[0] if p else None
+    return True
+
+
 class Block:
     """bp with its connections. ins: {item: (tile where the net ends, heading, items a minute)}.
     outs: {name: (first tile of the net, heading, {item: items a minute})}. pipes: {fluid: [(tile, side it opens to)]}."""
@@ -64,35 +112,17 @@ class Block:
     h = property(lambda s: s.box[3] - s.box[1] + 1)
 
 
-def assign(site, cap=BELT):
-    """[(item, producer, output, consumer, rate)]: every consumer gets its rate, from the nearest producers that have some left.
-    Big consumers choose first; a consumer is split over two producers only when no single one can serve it."""
-    made = defaultdict(dict); links = []
-    for k, (bl, x, y, st) in site.items():
-        for o, (t, d, items) in bl.outs.items():
-            for j, r in items.items(): made[j][k, o] = [min(r, cap), x + t[0], y + t[1], st]
-    want = sorted(((-r, k, j, x + t[0], y + t[1], st) for k, (bl, x, y, st) in site.items() for j, (t, d, r) in bl.ins.items()))
-    for r, k, j, x, y, st in want:
-        r = -r
-        P = [(q, v) for q, v in made[j].items() if v[0] > .5]
-        far = lambda v: abs(v[1] - x) + abs(v[2] - y) + (1000 if v[3] > st else 0)
-        one = [p for p in P if p[1][0] >= r - .5]
-        if one: q, v = min(one, key=lambda p: (far(p[1]), p[0])); v[0] -= r; links.append((j, *q, k, r)); continue
-        two = min(((far(a[1]) + far(c[1]), a, c) for a in P for c in P if a[0] < c[0] and a[1][0] + c[1][0] >= r - 1), key=lambda z: z[0], default=None)
-        if not two: raise ValueError(f"not enough {j} for {k}: wants {r:.0f}, left {[round(p[1][0]) for p in P]}")
-        a, c = sorted(two[1:], key=lambda p: p[1][0])            # empty the smaller one
-        n = min(a[1][0], r); a[1][0] -= n; c[1][0] -= r - n; links += [(j, *a[0], k, n), (j, *c[0], k, r - n)]
-    return links
-
-
 def compose(site, links, label="Goal-down base", margin=14, iters=80, pipe_order=None, wells=(), log=lambda *a: None):
     """site: {key: (Block, x, y, stage)}. Returns the blueprint with every piece tagged by stage."""
     b = BP(label, ["automation-science-pack", "chemical-science-pack"], ""); b.tag = 1
     for k, (bl, x, y, st) in site.items(): b.tag = st; b.paste(bl.bp, x, y, k)
     b.nets, b.ports, nets = {}, {}, []
     users = defaultdict(list); feeds = defaultdict(list)
-    for j, p, o, c, r in links: users[p, o].append((j, c, r)); feeds[c, j].append((p, o, r))
-    start = {}
+    for _, p, o, c, r, j in links: users[p, o].append((j, c, r)); feeds[c, j].append((p, o, r))
+    start = {}; busy = set()                                    # tiles in front of inputs and outputs, which splitters must leave free
+    for k, (bl, x, y, _) in site.items():
+        for (t, d, _) in bl.ins.values(): busy |= {(x + t[0] - VEC[d][0] * i, y + t[1] - VEC[d][1] * i) for i in range(4)}
+        for (t, d, _) in bl.outs.values(): busy |= {(x + t[0] + VEC[d][0] * i, y + t[1] + VEC[d][1] * i) for i in range(2)}
     for (p, o), us in users.items():                             # splitter chain behind every output
         bl, x, y, st = site[p]; (tx, ty), d, _ = bl.outs[o]; tx += x; ty += y
         (dx, dy), (sx, sy) = VEC[d], ((0, 1) if d in (E, W) else (1, 0)); b.tag = st      # s: across the belt
@@ -100,7 +130,12 @@ def compose(site, links, label="Goal-down base", margin=14, iters=80, pipe_order
         n = len(us)
         for i, (j, c, r) in enumerate(us):
             if i == n - 1: start[p, o, c, j] = ((tx, ty), d); break
-            up = i % 2 == 0                                      # branches leave on alternating sides
+            free = lambda up: all((tx + dx * q + sx * m, ty + dy * q + sy * m) not in busy and (tx + dx * q + sx * m, ty + dy * q + sy * m) not in b.tile for q in (0, 1, 2) for m in ([-1] if up else [1]))
+            for _ in range(12):                                  # branches leave on alternating sides where there is room
+                up = next((u for u in (i % 2 == 0, i % 2 == 1) if free(u)), None)
+                if up is not None: break
+                b.add("transport-belt", tx, ty, d); tx += dx; ty += dy
+            assert up is not None, ("no room to split", p, o)
             b.splitter(tx - sx * up, ty - sy * up, d); pass
             if len(feeds[c, j]) == 1 and len(feeds[us[-1][1], us[-1][0]]) > 1: b.ents[-1]["output_priority"] = "left" if up == (d in (E, N)) else "right"
             tx += dx; ty += dy; m = -1 if up else 1; start[p, o, c, j] = ((tx + sx * m, ty + sy * m), d)
@@ -115,7 +150,7 @@ def compose(site, links, label="Goal-down base", margin=14, iters=80, pipe_order
         for (p, o, r), (g, gd) in zip(fs, goals):
             s, sd = start[p, o, c, j]; nets.append((s, sd, g, gd, max(st, site[p][3])))
     xs, ys = [t[0] for t in b.tile], [t[1] for t in b.tile]
-    box = (min(xs) - 3, min(ys) - margin, max(xs) + margin, max(ys) + margin)
+    box = (min(xs), min(ys), max(xs) + margin, max(ys) + margin)
     # pipes first; belts pass under them. Tiles in front of belt ends stay free.
     pn = defaultdict(list)
     for k, (bl, x, y, st) in site.items():
@@ -131,10 +166,15 @@ def compose(site, links, label="Goal-down base", margin=14, iters=80, pipe_order
         for f, ts in pn.items():
             for t, o, st in ts: b.port(t, o, f)
             b.tag = min(st for *_, st in ts)
-        order = pipe_order or sorted(pn, key=lambda f: len(pn[f]))
-        for f in order:
-            b.tag = min(st for *_, st in pn[f])
-            if b.route([f], pad=(6, 6, 6, 6)) is None: b.bad = ("pipes", b.fail); break
+        import itertools
+        orders = [pipe_order] if pipe_order else sorted(itertools.permutations(sorted(pn)), key=lambda o: [len(pn[f]) for f in o])
+        for order in orders:                                     # another order when a fluid finds no way
+            save = (len(b.ents), dict(b.tile), dict(b.pipes), list(b.segs)); b.bad = None
+            for f in order:
+                b.tag = min(st for *_, st in pn[f])
+                if not route_pipes(b, f, box): b.bad = ("pipes", b.fail); break
+            if not b.bad: break
+            del b.ents[save[0]:]; b.tile, b.pipes, b.segs = save[1:]
     for t in hold: del b.tile[t]
     if b.bad: return b
     log(len(nets), "belts to draw")
