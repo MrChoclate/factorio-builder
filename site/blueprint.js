@@ -190,7 +190,11 @@ function drawSprites(g, list, b, s, art) {
       if (key) {
         shadows.push(() => put(`${key}/shadow`, x, y));
         standing.push([y + h / 2 - .5, () => put(key, x, y)]);
-      } else standing.push([y, () => { g.fillStyle = colour(n); g.fillRect((item.x - b.x) * s + 1, (item.y - b.y) * s + 1, w * s - 2, h * s - 2); }]);
+      } else standing.push([y, () => {
+        g.fillStyle = colour(n);
+        g.fillRect((item.x - b.x) * s + 1, (item.y - b.y) * s + 1, w * s - 2, h * s - 2);
+        if (!e.recipe) art.icon(g, n, (x - b.x) * s, (y - b.y) * s, Math.min(w, h) * s * .8);
+      }]);
       if (e.recipe) icons.push(() => {
         const z = Math.min(w, h) * s * .5, X = (x - b.x) * s, Y = (y - b.y) * s;
         g.fillStyle = 'rgb(20 20 20 / .65)'; g.beginPath(); g.arc(X, Y, z * .62, 0, 7); g.fill();
