@@ -10,7 +10,7 @@ import base, layout, nauvis
 
 MADE = {"iron-plate": 1, "copper-plate": 1, "stone-brick": .5}     # smelted next to the west edge: plates per ore
 # (what a stage adds, library blocks by key). Small stages, each of which works as soon as it is placed; plan() sizes the smelters to fit.
-STEPS = [("mall", {"mall": "mall"}),
+STEPS = [("bootstrap and mall", {"mall": "mall"}),
          ("red and green science", {"rg": "red-green", "labs": "labs"}),
          ("ammo", {"ammo": "ammo", "ring": "ring entry"}),
          ("blue science", {"blue": "blue", "oil1": "oil"}),
@@ -22,6 +22,7 @@ STEPS = [("mall", {"mall": "mall"}),
          ("yellow science", {"pl2": "plastic", "battery": "battery", "lds1": "lds", "lds2": "lds", "pu1": "processing", "pu2": "processing", "frames": "frames", "yellow": "yellow"})]
 STAGES = {i + 1: name for i, (name, _) in enumerate(STEPS)}
 BLOCKS = {k: (n, i + 1) for i, (_, d) in enumerate(STEPS) for k, n in d.items()}
+BURNERS = 10           # columns of two burner drills for each of the two iron belts of the mall
 FULL_MALL = 3          # stage that adds the machines of the mall that need steel or bricks, or that no earlier stage uses
 CORE = {"transport-belt", "underground-belt", "splitter", "inserter", "long-handed-inserter", "assembling-machine-1", "electric-mining-drill", "steam-engine", "boiler", "offshore-pump",
         "stone-furnace", "lab", "iron-chest", "small-electric-pole", "copper-cable", "electronic-circuit", "iron-gear-wheel", "pipe"}
@@ -54,7 +55,7 @@ def plan(lib, blocks=BLOCKS, late=99, start=None):
     late: from this stage on, plates and steel use steel furnaces, so half as many."""
     furnace = lambda item, st: "steel-furnace" if st >= late and item != "stone-brick" else "stone-furnace"      # one inserter is too slow for bricks in a steel furnace
     B = {k: (lib[n], st) for k, (n, st) in blocks.items()}; links, wall = [], []
-    lib["mall"].late = {"steel-plate": FULL_MALL, "coal": FULL_MALL}
+    lib["mall"].late = {"steel-plate": FULL_MALL, "coal": FULL_MALL, "iron-plate": 2, "iron-plate#gears": 2, "copper-plate": 2, "stone": 2}
     def late_in(k, j):
         l = getattr(B[k][0], "late", {}).get(j)
         if k == "mall" and l: return l
@@ -94,6 +95,10 @@ def plan(lib, blocks=BLOCKS, late=99, start=None):
             out = f"hub steel{i}"; B[out] = (hub("steel-plate", 2, [r for _, r in src]), st); links += [("steel-plate", k, "out", out, r, f"steel-plate#{n}") for n, (k, r) in enumerate(src)]
         links += [("steel-plate", out, "out", c, r, j) for _, r, (c, j) in us]
     steel.sort(key=lambda q: (q[2], q[0]))
+    # bootstrap: burner drills and furnaces beside the mall feed it until the real smelters stand
+    for j, item, n in (("iron-plate", "iron-plate", BURNERS), ("iron-plate#gears", "iron-plate", BURNERS), ("copper-plate", "copper-plate", 4), ("stone", "stone", 4)):
+        k = f"burner {j}"; B[k] = (burner(item, n), 1); links.append((item, k, "out", "mall", 30 * n, j))
+    B["first science"] = (first_science(), 1)
     # plates and bricks: columns made to measure; a full belt keeps 5 % free, because machines at full speed ask for a bit more than the plan
     for item, y in MADE.items():
         size = lambda rate, st=0: 6 * math.ceil(min(900 * y, 1.05 * rate) / (37.5 * 6 * y * (2 if "steel" in furnace(item, st) else 1)) - .01)
@@ -192,7 +197,7 @@ def inputs(b):
 def missing(b):
     """Buildings that the base or its surroundings need and that neither the mall nor another block of the base makes."""
     made = {e["recipe"] for e in b.ents if e.get("recipe")}
-    return sorted(({e["name"] for e in b.ents} | set(base.OUTSIDE)) - made)
+    return sorted(({e["name"] for e in b.ents} | set(base.OUTSIDE)) - made - {"burner-mining-drill"})      # the first drills are made by hand
 
 
 def finish(b, n=len(STEPS)):

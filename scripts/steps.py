@@ -12,6 +12,7 @@ steps.json: {"steps": [step, ...]} in building order. A step has
   outside      {"electric-mining-drill": {ore: n} or n, "steam-engine": n, "boiler": n, "pumpjack": n}: not in the blueprint
   burner       {ore: n} burner drills that stand anywhere
   drills       [[drill, ore, x, y], ...] drills that drop their ore on the furnace or belt at this tile (part of outside/burner)
+  (top level) supply  [[item, x, y], ...] belt tiles where ore from the mines, or plates of drill-fed furnaces, come in
   needs        technologies      recipe_first  {recipe: the one to use until it is researched}
   hand_fed     true: the player carries ingredients to these machines       remove  [[x, y], ...] pieces picked up again
 
@@ -50,7 +51,8 @@ class Base:
         b.keep = [i for i in range(len(b.ents)) if i not in b.gone]
         b.hand = {i for i in range(len(b.ents)) if b.steps[b.at[i]].get("hand_fed")}
         main = b.keep
-        b.f = trace(g, [b.ents[i] for i in main]); b.main = main
+        sup = {(x, y, lane): i for i, x, y in doc.get("supply", []) for lane in (0, 1)} or None      # what comes in where, else flow.py guesses it
+        b.f = trace(g, [b.ents[i] for i in main], None, sup); b.main = main
         b.connect()
         b.mach = []                                            # (piece, name, recipe, group, x, y, step it counts from, delay, by hand)
         for m in b.f.mach:

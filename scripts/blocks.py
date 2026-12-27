@@ -90,6 +90,29 @@ def smelter_block(item, n=24, furnace="stone-furnace", west=False):
     return bl
 
 
+def burner(item, n):
+    """Bootstrap: burner drills that drop ore straight into stone furnaces, or stone onto the belt; n columns with two drills each.
+    Drills and furnaces are fuelled by hand. b.drills: [(ore, tile the ore drops on)]."""
+    b = BP("Burner " + item, ["burner-mining-drill"]); b.belt((0, 5), (2 * n, 5)); b.drills = []; direct = item == "stone"; D = "burner-mining-drill"
+    for i in range(n):
+        x = 2 * i
+        if direct: b.add(D, x, 3, S); b.add(D, x, 6); drop = ((x + 1, 5), (x, 5))
+        else: b.add(D, x, 0, S); b.add("stone-furnace", x, 2); b.ins(x, 4, N); b.ins(x, 6, S); b.add("stone-furnace", x, 7); b.add(D, x, 9); drop = ((x + 1, 2), (x, 8))
+        b.drills += [(item.replace("plate", "ore"), t) for t in drop]
+    if not direct:
+        b.poles = [(4 * k + 1, 4) for k in range((n + 1) // 2)]; b.power("small-electric-pole")
+    return Block("burner " + item, b, {}, {"out": ((2 * n + 1, 5), E, {item: 30 * n * (1 if direct else 1)})})
+
+
+def first_science(n=4):
+    """Bootstrap: labs that are fed by hand, each beside an assembler that makes red science for it."""
+    b = BP("First labs", ["lab"])
+    for i in range(n):
+        y = 3 * i; b.add("lab", 1, y + 1); b.ins(3, y + 1, E); b.machine(A1, 5, y + 1, "automation-science-pack")
+    b.poles = [(3, 3 * i) for i in range(n)]; b.power("small-electric-pole")
+    return Block("first science", b)
+
+
 def hub(item, k, rate):
     """Joins k belts of one item into one, for products that no single source makes fast enough."""
     b = BP("hub", [item]); ins = {}
