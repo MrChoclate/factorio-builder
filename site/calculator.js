@@ -1,9 +1,10 @@
 import { makeModel, solve, splitQuality, recipesFor, buildingsFor, moduleAllowed } from './solver.js';
+import { picker } from './picker.js';
 
 const main = document.getElementById('main'), KEY = 'factorio-calculator';
 const num = (n, digits = 1) => n.toLocaleString('en', { maximumFractionDigits: n && n < 1 ? 3 : digits });
 const upper = s => s[0].toUpperCase() + s.slice(1);
-let model, state, results, drawTargets, icons = { icons: {} };
+let model, state, results, drawTargets, icons = { icons: {} }, openTab = 0;
 
 const PRESETS = [
   ['First hours', ['assembling-machine-1', 'stone-furnace', 'burner-mining-drill', 'electric-mining-drill', 'offshore-pump', 'boiler', 'transport-belt']],
@@ -28,6 +29,7 @@ const select = (label, value, options, onchange, key = label) => {
   s.onchange = () => onchange(s.value);
   return s;
 };
+const pick = (label, value, options, onchange) => picker({ label, value, options, onchange });
 const number = (label, value, max, onchange, key = label) => {
   const i = el('input', { type: 'number', min: 0, max, step: 'any', value, ariaLabel: label, data: { key } });
   i.onchange = () => { i.value = Math.min(max, Math.max(0, Number(i.value) || 0)); onchange(Number(i.value)); };
@@ -43,7 +45,9 @@ const itemName = key => {
   const { item, quality: q } = splitQuality(key);
   return model.items[item].name + (q === 'normal' ? '' : ` (${model.qualities[q].name.toLowerCase()})`);
 };
-const openQualities = () => ['normal', ...betterQualities().filter(q => state.unlocked.has(q))].map(q => [q, model.qualities[q].name]);
+const qualityOption = q => [q, model.qualities[q].name, () => icon(`quality/${q}`)];
+const moduleOption = m => [m, model.modules[m].name, () => icon(m)];
+const openQualities = () => ['normal', ...betterQualities().filter(q => state.unlocked.has(q))].map(qualityOption);
 
 // The game's own icons, from one sheet. Names stay next to them, so screen readers can skip the pictures.
 function icon(...names) {
@@ -59,7 +63,7 @@ function itemIcon(key) {
   if (e && q !== 'normal') e.append(icon(`quality/${q}`) ?? '');
   return e;
 }
-const recipeIcon = id => icon(`recipe/${id}`, model.recipes[id].out.toSorted((a, b) => b[1] - a[1])[0][0]);
+const recipeIcon = id => icon(`recipe/${id}`, model.recipes[id].recycle ? model.recipes[id].in[0][0] : model.recipes[id].out.toSorted((a, b) => b[1] - a[1])[0][0]);
 const labelled = (picture, ...kids) => el('div', { className: 'labelled' }, picture, el('div', {}, kids));
 
 // ---- State: kept in the browser, and in the address so a plan can be shared ----
@@ -92,31 +96,25 @@ function change() {
 
 // ---- Controls ----
 function targetList() {
-  const box = el('div'), ids = Object.fromEntries(Object.entries(model.items).map(([id, i]) => [i.name.toLowerCase(), id]));
+  const box = el('div');
+  const items = Object.keys(model.items).filter(i => model.makers[i]).map(i => [i, itemName(i), () => icon(i)]).sort((a, b) => a[1].localeCompare(b[1]));
   const draw = drawTargets = () => box.replaceChildren(...state.targets.map((t, i) => {
     const better = state.unlocked.has(t.quality), qualities = openQualities();
-    const name = el('input', { type: 'text', value: itemName(t.item), ariaLabel: 'Item to make', autocomplete: 'off' });
-    name.setAttribute('list', 'items');
-    name.onfocus = () => name.select();
-    name.onchange = () => {
-      const id = ids[name.value.trim().toLowerCase()];
-      name.setCustomValidity(id ? '' : 'Pick an item from the list.');
-      if (id) { t.item = id; draw(); change(); } else name.reportValidity();
-    };
-    return el('div', { className: 'target' }, icon(t.item), name,
+    // A shared link can hold an item that no recipe makes, so keep it in the list.
+    const options = model.makers[t.item] ? items : [[t.item, itemName(t.item), () => icon(t.item)], ...items];
+    return el('div', { className: 'target' }, pick('Item to make', t.item, options, v => { t.item = v; draw(); change(); box.querySelectorAll('.target')[i].firstChild.focus(); }),
       number('Amount', t.amount, 1e9, v => { t.amount = v; change(); }),
       select('Unit', better && t.unit === 'machines' ? 'min' : t.unit, [['min', 'per minute'], ['s', 'per second'], ...(better ? [] : [['machines', 'buildings']])], v => { t.unit = v; change(); }),
-      qualities.length > 1 && !model.items[t.item].fluid ? select('Quality of the item', better ? t.quality : 'normal', qualities, v => {
+      qualities.length > 1 && !model.items[t.item].fluid ? pick('Quality of the item', better ? t.quality : 'normal', qualities, v => {
         t.quality = v; if (v !== 'normal' && t.unit === 'machines') t.unit = 'min'; draw(); change();
       }) : null,
       state.targets.length > 1 ? el('button', { type: 'button', className: 'quiet', ariaLabel: `Remove ${itemName(t.item)}`, onclick: () => { state.targets.splice(i, 1); draw(); change(); } }, 'Remove') : null);
   }), el('button', { type: 'button', className: 'quiet', onclick: () => {
     state.targets.push({ item: 'iron-plate', amount: 60, unit: 'min', quality: 'normal' }); draw(); change();
-    [...box.querySelectorAll('input[type=text]')].at(-1).focus();
+    [...box.querySelectorAll('.target')].at(-1).firstChild.click();
   } }, 'Add an item'));
   draw();
-  const names = Object.keys(model.items).filter(i => model.makers[i]).map(itemName).sort();
-  return el('section', {}, el('h2', {}, 'What to make'), box, el('datalist', { id: 'items' }, names.map(n => el('option', { value: n }))));
+  return el('section', {}, el('h2', {}, 'What to make'), box);
 }
 
 function unlocks() {
@@ -141,21 +139,21 @@ function unlocks() {
 }
 
 function settings() {
-  const field = (text, control) => el('label', {}, text, control);
+  const field = (text, control) => el(control.matches('button') ? 'div' : 'label', { className: 'field' }, text, control);
   const tick = el('input', { type: 'checkbox', checked: state.casting });
   tick.onchange = () => { state.casting = tick.checked; change(); };
   const fuels = Object.keys(model.items).filter(i => model.items[i].fuel?.[0] === 'chemical');
-  return el('section', {}, el('details', {}, el('summary', {}, 'Modules, quality, fuel and research bonuses'), el('div', { className: 'fields' },
-    field('Default module', select('Default module', state.module, [['', 'None'], ...Object.entries(model.modules).filter(([, m]) => m.kind !== 'quality').map(([id, m]) => [id, m.name])], v => { state.module = v; change(); })),
+  return el('section', {}, el('h2', {}, 'Modules, quality, belts, fuel and research'), el('div', { className: 'fields' },
+    field('Default module', pick('Default module', state.module, [['', 'None'], ...Object.keys(model.modules).filter(m => model.modules[m].kind !== 'quality').map(moduleOption)], v => { state.module = v; change(); })),
     [['quality', 'Building quality'], ['moduleQuality', 'Module quality'], ['beaconQuality', 'Quality of beacons and their modules']].map(([k, t]) =>
-      field(t, select(t, state[k], Object.entries(model.qualities).map(([id, q]) => [id, q.name]), v => { state[k] = v; change(); }))),
+      field(t, pick(t, state[k], Object.keys(model.qualities).map(qualityOption), v => { state[k] = v; change(); }))),
     field('Items stacked on belts', select('Items stacked on belts', String(state.stack), ['1', '2', '3', '4'].map(n => [n, n === '1' ? 'Not stacked' : `Stacks of ${n}`]), v => { state.stack = Number(v); change(); })),
     field('Buildings each beacon reaches', number('Buildings each beacon reaches', state.beaconReach, 100, v => { state.beaconReach = Math.max(1, Math.floor(v)); change(); })),
-    field('Fuel for furnaces and boilers', select('Fuel', state.fuel, fuels.map(f => [f, itemName(f)]), v => { state.fuel = v; change(); })),
+    field('Fuel for furnaces and boilers', pick('Fuel', state.fuel, fuels.map(f => [f, itemName(f), () => icon(f)]), v => { state.fuel = v; change(); })),
     field('Mining productivity bonus (%)', number('Mining productivity bonus', state.mining, 1e5, v => { state.mining = v; change(); })),
     Object.entries(model.bonuses).map(([id, b]) => field(`${b.name} level`, number(b.name, state.bonuses[id], 1000, v => { state.bonuses[id] = Math.floor(v); change(); }))),
     el('label', { className: 'tick' }, tick, 'Cast metal in foundries when unlocked')),
-    el('p', { className: 'dim' }, 'The default module fills every slot that accepts it. Modules and qualities only count once you tick them as unlocked. You can change each row in the plan. To make an item of a better quality, choose the quality next to it at the top: the plan then crafts it with quality modules, recycles what falls short and crafts again.')));
+    el('p', { className: 'dim' }, 'The default module fills every slot that accepts it. Modules and qualities only count once you tick them as unlocked. You can change each row in the plan. To make an item of a better quality, choose the quality next to it in the Plan tab: the plan then crafts it with quality modules, recycles what falls short and crafts again.'));
 }
 
 // ---- Results ----
@@ -171,9 +169,9 @@ function places(where) {
   return ok.length ? `Only on: ${ok.map(([n]) => upper(n)).join(', ')}` : '';
 }
 function recipeSelect(item, value, showItem) {
-  const options = [...recipesFor(model, item, state.unlocked).map(r => [r, model.recipes[r].name]), ['supply', 'Bring in from elsewhere']];
+  const options = [...recipesFor(model, item, state.unlocked).map(r => [r, model.recipes[r].name, () => recipeIcon(r)]), ['supply', 'Bring in from elsewhere']];
   return el('span', { className: 'choice' }, showItem ? el('small', {}, itemName(item)) : null,
-    select(`Recipe for ${itemName(item)}`, value, options, v => { state.recipes[item] = v; change(); }));
+    pick(`Recipe for ${itemName(item)}`, value, options, v => { state.recipes[item] = v; change(); }));
 }
 const tune = (id, props) => { state.setups[id] = { ...state.setups[id], ...props }; change(); };
 
@@ -182,24 +180,24 @@ function stepRow(plan, s) {
   const title = loop ? (loop.crafting ? `${s.recipe.name}${from && ` from${from.replace(/[()]/g, '')} parts`}` : s.recipe.name + (from || ' (normal)')) : s.recipe.name;
   const chosen = loop ? [] : Object.keys(plan.choice).filter(i => plan.choice[i] === s.recipeId);
   const made = Object.entries(s.flows).filter(([, n]) => n > 0);
-  const modules = Object.entries(model.modules).filter(([m, x]) => state.unlocked.has(m) && (loop || x.kind !== 'quality') && moduleAllowed(model, s.machine, s.recipe, m)).map(([m, x]) => [m, x.name]);
-  const beaconModules = Object.entries(model.modules).filter(([m, x]) => state.unlocked.has(m) && ['speed', 'efficiency'].includes(x.kind)).map(([m, x]) => [m, x.name]);
+  const modules = Object.entries(model.modules).filter(([m, x]) => state.unlocked.has(m) && (loop || x.kind !== 'quality') && moduleAllowed(model, s.machine, s.recipe, m)).map(([m]) => moduleOption(m));
+  const beaconModules = Object.entries(model.modules).filter(([m, x]) => state.unlocked.has(m) && ['speed', 'efficiency'].includes(x.kind)).map(([m]) => moduleOption(m));
   const qualities = openQualities();
-  const qualityOf = (what, value, key) => qualities.length > 1 ? select(`${what} quality for ${title}`, value, qualities, v => tune(id, { [key]: v })) : null;
+  const qualityOf = (what, value, key) => qualities.length > 1 ? pick(`${what} quality for ${title}`, value, qualities, v => tune(id, { [key]: v })) : null;
   const cell = (label, ...kids) => el('td', { data: { label } }, kids.some(Boolean) ? el('div', {}, ...kids) : null);
   return el('tr', {},
     cell('Makes', made.map(([i, n]) => labelled(itemIcon(i), `${itemName(i)} `, el('strong', {}, perMin(n * s.rate)), belts(i, n * s.rate)))),
-    cell('Recipe', labelled(recipeIcon(s.recipeId), chosen.length ? chosen.map(i => recipeSelect(i, s.recipeId, chosen.length > 1))
+    cell('Recipe', labelled(chosen.length || (loop?.crafting && loop.quality === 'normal') ? null : recipeIcon(s.recipeId), chosen.length ? chosen.map(i => recipeSelect(i, s.recipeId, chosen.length > 1))
       : loop?.crafting && loop.quality === 'normal' ? recipeSelect(loop.item, s.recipeId) : title,
       el('small', {}, places(s.recipe.where)))),
-    cell('Buildings', labelled(icon(s.machineId), el('span', { className: 'count' }, num(Math.ceil(s.count - 1e-6), 0)), el('small', {}, `exactly ${num(s.count, 2)}`),
-      s.options.length > 1 ? select(`Building for ${title}`, s.machineId, s.options.map(m => [m, model.machines[m].name]), v => tune(id, { machine: v })) : s.machine.name,
+    cell('Buildings', labelled(s.options.length > 1 ? null : icon(s.machineId), el('span', { className: 'count' }, num(Math.ceil(s.count - 1e-6), 0)), el('small', {}, `exactly ${num(s.count, 2)}`),
+      s.options.length > 1 ? pick(`Building for ${title}`, s.machineId, s.options.map(m => [m, model.machines[m].name, () => icon(m)]), v => tune(id, { machine: v })) : s.machine.name,
       s.hasQuality ? qualityOf('Building', s.quality, 'quality') : null)),
-    cell('Modules', !modules.length ? null : labelled(icon(s.module), select(`Modules for ${title}`, s.module, [['', 'None'], ...modules], v => tune(id, { module: v })),
+    cell('Modules', !modules.length ? null : labelled(null, pick(`Modules for ${title}`, s.module, [['', 'None'], ...modules], v => tune(id, { module: v })),
       s.module ? qualityOf('Module', s.moduleQuality, 'moduleQuality') : null, s.module ? el('small', {}, `${s.machine.slots} in each`) : null)),
     cell('Beacons', state.unlocked.has('beacon') && s.machine.beacons && beaconModules.length ? [
       number(`Beacons on each building for ${title}`, s.beaconModule ? s.beacons : 0, 100, v => tune(id, { beacons: Math.floor(v), beaconModule: state.setups[id]?.beaconModule ?? (beaconModules.filter(([m]) => model.modules[m].kind === 'speed').at(-1) ?? beaconModules[0])[0] })), ' ',
-      s.beacons ? select(`Beacon modules for ${title}`, s.beaconModule, beaconModules, v => tune(id, { beaconModule: v })) : null,
+      s.beacons ? pick(`Beacon modules for ${title}`, s.beaconModule, beaconModules, v => tune(id, { beaconModule: v })) : null,
       s.beaconCount ? el('small', {}, `${num(s.beaconCount, 0)} in total`) : null] : null),
     cell('Power', s.watts ? `${num(s.watts / 1e6, 2)} MW` : s.fuel ? el('small', {}, `burns ${itemName(s.fuel).toLowerCase()}`) : ''));
 }
@@ -258,7 +256,27 @@ function start() {
   if (location.hash.length > 1) try { source = decodeURIComponent(location.hash.slice(1)); } catch { /* broken link */ }
   state = load(source);
   results = el('div');
-  main.replaceChildren(targetList(), unlocks(), settings(), results);
+  const toSettings = el('button', { type: 'button', className: 'link', onclick: () => { showTab(1); tabs[1].focus(); scrollTo(0, 0); } }, 'Settings');
+  const panels = [
+    el('div', {}, targetList(), el('p', { className: 'dim' }, 'The plan only uses the buildings ticked in ', toSettings, '.'), results),
+    el('div', {}, unlocks(), settings())];
+  const tabs = ['Plan', 'Settings'].map((name, i) => {
+    const t = el('button', { type: 'button', id: `tab-${i}`, onclick: () => showTab(i) }, name);
+    t.setAttribute('role', 'tab');
+    t.setAttribute('aria-controls', `panel-${i}`);
+    t.onkeydown = e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { showTab(1 - i); tabs[1 - i].focus(); } };
+    return t;
+  });
+  panels.forEach((p, i) => { p.id = `panel-${i}`; p.setAttribute('role', 'tabpanel'); p.setAttribute('aria-labelledby', `tab-${i}`); });
+  const bar = el('div', { className: 'tabs' }, tabs);
+  bar.setAttribute('role', 'tablist');
+  function showTab(n) {
+    openTab = n;
+    panels.forEach((p, i) => { p.hidden = i !== n; });
+    tabs.forEach((t, i) => { t.setAttribute('aria-selected', String(i === n)); t.tabIndex = i === n ? 0 : -1; });
+  }
+  main.replaceChildren(bar, ...panels);
+  showTab(openTab);
   showResults();
 }
 
