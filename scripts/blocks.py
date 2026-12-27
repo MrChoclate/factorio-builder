@@ -1,0 +1,172 @@
+"""Goal-down optimiser, step 3: the library of block designs, each with its connections and rates.
+
+Published blocks come from build.py; the small blocks for military, purple and yellow science are laid out by planner.py
+and realize.py. The library takes about two minutes to build and is kept in goal-blocks.pkl next to the temporary files.
+"""
+import copy, os, pickle, sys, tempfile
+import base, build, planner as P, realize as Z
+from bplib import *
+from compose import Block
+import math, random
+from oil import *
+
+A1, A2 = "assembling-machine-1", "assembling-machine-2"
+FLUID = {"acid": "acid", "lubricant": "lubricant", "water": "water", "crude": "crude"}
+# assembler, targets a minute, items brought in from other blocks, rows to try, goal lanes, fluids
+SMALL = {
+    "military": (A2, {"military-science-pack": 60}, (), (2, 3, 4), [({"N": "military-science-pack"}, 8)], []),
+    "lds": (A2, {"low-density-structure": 30}, (), (1, 2), [({"N": "low-density-structure"}, 4)], []),
+    "processing": (A2, {"processing-unit": 20}, (), (2, 3, 4, 5), [({"N": "processing-unit"}, 8)], ["acid"]),
+    "frames": (A2, {"flying-robot-frame": 20}, (), (2, 3, 4), [({"N": "flying-robot-frame"}, 8)], ["lubricant"]),
+    "yellow": (A2, {"utility-science-pack": 60}, ("low-density-structure", "processing-unit", "flying-robot-frame"), (1, 2), [({"N": "utility-science-pack"}, 4)], []),
+    "modules": (A2, {"productivity-module": 20}, (), (3, 4, 5), [({"N": "productivity-module"}, 8)], []),
+    "furnaces": (A2, {"electric-furnace": 20}, (), (2, 3), [({"N": "electric-furnace"}, 4)], []),
+    "rails": (A1, {"rail": 600}, (), (1, 2, 3), [({"N": "rail"}, 4)], []),
+    "purple": (A2, {"production-science-pack": 60}, ("rail", "productivity-module", "electric-furnace"), (1, 2), [({"N": "production-science-pack"}, 4)], []),
+}
+
+
+def small(name, evals=400, seeds=3):
+    """Lay out one small block. Bounded by a number of trials, so it always gives the same block."""
+    asm, targets, extra, rows, goals, fluids = SMALL[name]
+    P.STAGES[name] = (asm, targets, tuple(targets)); P.EXTRA[name] = set(extra); ext = P.EXTERNAL | set(extra)
+    gs, count, need = P.groups(name); found = []
+    for R in rows:
+        for k in range(seeds):
+            rnd = random.Random(k); s = P.Layout(gs, ext, tuple(targets), R, rnd); c = s.score(); best = (c, s.copy()); n = evals * 100
+            for i in range(n):
+                T = 900 * (1 - i / n) ** 2 + 2; old = s.copy(); s.move()
+                if rnd.random() < .3: s.move()
+                d = s.score()
+                if d <= c or rnd.random() < math.exp((c - d) / T): c = d
+                else: s.restore(old)
+                if c < best[0]: best = (c, s.copy())
+            s.restore(best[1]); f = s.score(True); st = s.copy()
+            if not f["why"]: found.append((f["total"], dict(R=R, rows=st[0], side=[[i, j, v] for (i, j), v in st[1].items()], oside=list(st[2].items()), dir=st[3])))
+    found.sort(key=lambda r: r[0]); keep = Z.load; Z.load = lambda stage, k=0: found[k][1]
+    try: r = Z.block(name, name, [next(iter(targets))], "", goals, fluids=fluids, tries=15, plans=min(len(found), 6))
+    finally: Z.load = keep
+    return real(name, r, need, targets)
+
+
+def real(name, r, need, targets, margin=1.0):
+    """Block from a realised plan."""
+    total = {}
+    for j in r.inputs: total[j.split("#")[0]] = need[j.split("#")[0]]
+    ins = {j: ((x - 1, y), E, total[j] * margin) for j, (x, y) in r.inputs.items()}
+    outs = {f"out{i}": ((x + 1, y), E, {}) for i, (x, y) in enumerate(r.exits)}
+    if len(r.exits) == 1: outs["out0"][2].update(targets)
+    b = r.b
+    return Block(name, b, ins, outs, {f: [((x - 1, y), E)] for f, (x, y) in r.pipes.items()})
+
+
+def smelter(n=24, furnace="stone-furnace", first=True):
+    """One belt of smelting: ore from the west, plates leave east, coal passes from north to south through the whole stack."""
+    b = build.smelter(n); b.power("small-electric-pole"); b.mirror()
+    for e in b.ents:
+        if e["name"] == "stone-furnace": e["name"] = furnace
+    return b
+
+
+def smelter_block(item, n=24, furnace="stone-furnace", west=False):
+    """west: ore comes straight from the edge of the map, so it is not an input for the router."""
+    full = n / 24 * (2 if furnace == "steel-furnace" else 1)
+    rate = {"steel-plate": 180, "stone-brick": 450}.get(item, 900) * full; ore = {"steel-plate": "iron-plate", "stone-brick": "stone"}.get(item, item.replace("plate", "ore"))
+    b = smelter(n, furnace); x = -(2 * n + 6)
+    if west: b.belt((x - 2, 4), (x, 4))
+    bl = Block("smelter " + item, b, {} if west else {ore: ((x, 4), E, 900 * full)}, {"out": ((0, 5), E, {item: rate})}); bl.bp_size = n / 24
+    bl.west = [(ore, (x - 2, 4))] if west else []
+    return bl
+
+
+def raw(item):
+    b = BP(item, [item]); b.add("transport-belt", 0, 0, S)
+    return Block("raw " + item, b, {}, {"out": ((0, 1), S, {item: 900})})
+
+
+def labs(cols=5, head=True):
+    """Labs for six packs: red+green and blue+military on the middle belts, purple+yellow on two outer belts."""
+    b = BP("Labs", ["lab"]); X = 3 * cols
+    b.belt((0, 0), (X - 1, 0)); b.belt((-5 if head else 0, 1), (X - 1, 1)); inner = ["automation-science-pack", "logistic-science-pack", "military-science-pack", "chemical-science-pack"]
+    flt = lambda l: dict(use_filters=True, filters=[{"index": i + 1, "name": n, "quality": "normal", "comparator": "="} for i, n in enumerate(l)])
+    outer = ["production-science-pack", "utility-science-pack"]
+    for x in range(1, X, 3):
+        b.ins(x - 1, -1, S); b.ins(x, -1, S, LONG); b.ins(x - 1, 2, N); b.ins(x, 2, N, LONG)
+        for k in range(3):
+            b.add("lab", x, -3 - 4 * k); b.add("lab", x, 4 + 4 * k)
+            if k:
+                b.ins(x, -1 - 4 * k, S, **flt(inner)); b.ins(x, 2 + 4 * k, N, **flt(inner)); b.ins(x - 1, -1 - 4 * k, N, **flt(outer)); b.ins(x - 1, 2 + 4 * k, S, **flt(outer))
+        b.ins(x, -13, N); b.ins(x, 14, S)
+    b.poles = [(x + 1, y) for x in range(1, X, 6) for y in (-13, -9, -5, -1, 2, 6, 10, 14)]
+    if head:
+        b.belt((-12, 15), (-10, 15)); b.splitter(-9, 14, E); b.belt((-8, 15), (X - 1, 15)); b.belt((-8, 14), (-8, -14), (X - 1, -14))
+    else: b.belt((0, 15), (X - 1, 15)); b.belt((0, -14), (X - 1, -14))
+    b.power("small-electric-pole")
+    R = 2.0 * 6 * cols * 60 / 30 / 2
+    ins = {"red+green": ((-1, 0), E, 120), "chemical-science-pack": ((-4, 0), S, 60), "military-science-pack": ((-4, 2), N, 60),
+           "production-science-pack": ((-11, 14), S, 60), "utility-science-pack": ((-11, 16), N, 60)} if head else {}
+    return Block("labs", b, ins)
+
+
+def oil_main(advanced=True):
+    """The published oil site with its two solids separated and an acid pipe to the outside."""
+    b = oil_site(advanced); b.port((23, 9), E, "acid")
+    assert b.route(build.OIL_ORDER) or None, b.fail
+    b.belt((-4, 1), (-4, 1), last=W); b.splitter(-5, 1, W); b.ents[-1].update(filter={"name": "sulfur", "quality": "normal", "comparator": "="}, output_priority="left")
+    b.belt((27, 0), (22, 0)); b.power("medium-electric-pole")
+    return Block("oil", b, {"coal": ((-4, 0), E, 106), "iron-plate": ((26, 1), N, 15), "copper-plate": ((26, -1), S, 15)},
+                 {"plastic": ((-6, 1), W, {"plastic-bar": 212}), "sulfur": ((-6, 2), W, {"sulfur": 43}), "battery": ((22, 1), E, {"battery": 22})},
+                 {"lubricant": [((24, 7), W)], "acid": [((24, 9), W)], "crude": [((23, 23), W)], "water": [((23, 25), W)]})
+
+
+def oil_plastic(advanced=True, n=3, light=3):
+    """Everything to petroleum, all of it to plastic."""
+    def make(gap, dx, heavy):
+        b = BP("Plastic", ["plastic-bar"]); y = 9 + gap; yr = y + 7 + gap
+        b.belt((-3, 0), (3 * n - 2, 0)); b.belt((3 * n - 1, 1), (-3, 1))
+        for i in range(n):
+            x = 1 + 3 * i; b.machine(CH, x, 4, "plastic-bar", S, {0: "petroleum"}); b.ins(x - 1, 2, N, LONG); b.ins(x, 2, S, FAST)
+        xs = [dx + 4 * k for k in range(light + 1)]; h = xs.pop(heavy)
+        b.machine(CH, h, y, "heavy-oil-cracking", S, {0: "water", 1: "heavy", 2: "light"})
+        for x in xs: b.machine(CH, x, y, "light-oil-cracking", S, {0: "water", 1: "light", 2: "petroleum"})
+        for x in (2, 9, 16): b.machine(REF, x, yr, "advanced-oil-processing" if advanced else "basic-oil-processing", fluids={0: "water", 1: "crude", 2: "heavy", 3: "light", 4: "petroleum"})
+        b.port((22, yr + 3), E, "crude"); b.port((22, yr + 5), E, "water"); return b, yr
+    b, yr = make(2, 6, 2); assert b.route(["crude", "water", "heavy", "light", "petroleum"], pad=(3, 3, 3, 0)), b.fail   # shortest of 250 random tries
+    b.power("medium-electric-pole")
+    return Block("plastic", b, {"coal": ((-4, 0), E, 175)}, {"plastic": ((-4, 1), W, {"plastic-bar": 351})}, {"crude": [((23, yr + 3), W)], "water": [((23, yr + 5), W)]})
+
+
+def mall(limit=None):
+    b = base.mall(limit or base.limits({})); e = b.ends; b.link("small-electric-pole") if 0 else None
+    r = {"iron": ("iron-plate", 150), "copper": ("copper-plate", 60), "steel": ("steel-plate", 30), "stone": ("stone", 100), "coal": ("coal", 5)}
+    return Block("mall", b, {j: (e[k], E, q) for k, (j, q) in r.items()})
+
+
+def library(log=print, fresh=False):
+    f = os.path.join(tempfile.gettempdir(), "goal-blocks.pkl")
+    if os.path.exists(f) and not fresh: return pickle.load(open(f, "rb"))
+    import multiprocessing as mp
+    g = f + ".small"
+    if os.path.exists(g) and not fresh: made = pickle.load(open(g, "rb"))
+    else:
+        with mp.get_context("fork").Pool(4) as p: made = p.map(small, SMALL, chunksize=1)
+        pickle.dump(made, open(g, "wb"))
+    lib = dict(zip(SMALL, made))
+    rg, bl = build.science_red_green(), build.science_blue()
+    A, L = "automation-science-pack", "logistic-science-pack"
+    lib["red-green"] = real("red-green", rg, P.groups("start")[2], {"red+green": 120}); lib["blue"] = real("blue", bl, P.groups("blue")[2], {"chemical-science-pack": 60})
+    lib["oil"], lib["plastic"], lib["mall"] = oil_main(), oil_plastic(), mall()
+    lib["labs"], lib["labs+"] = labs(), labs(head=False)
+    for j in ("iron-plate", "copper-plate", "steel-plate", "stone-brick"):
+        lib["s:" + j] = smelter_block(j); lib["f:" + j] = smelter_block(j, 12, "steel-furnace"); lib["h:" + j] = smelter_block(j, 12)
+        for q, n, f_ in (("s", 24, "stone-furnace"), ("f", 12, "steel-furnace"), ("h", 12, "stone-furnace")): lib[f"{q}w:{j}"] = smelter_block(j, n, f_, True)
+    for j in ("coal", "stone"): lib["raw:" + j] = raw(j)
+    pickle.dump(lib, open(f, "wb"))
+    return lib
+
+
+if __name__ == "__main__":
+    import time
+    t = time.time(); lib = library(fresh="--fresh" in sys.argv)
+    for k, v in lib.items(): print(f"{k:16} {v.w}x{v.h}", {a: round(c) for a, (_, _, c) in v.ins.items()}, "->", {a: c for a, (_, _, c) in v.outs.items()}, list(v.pipes))
+    print(round(time.time() - t), "s")
