@@ -1,23 +1,24 @@
-# Goal-down optimiser: where it stands (paused 27 December 2026)
+# Goal-down optimiser
 
-Paused on the user's decision until purple, yellow and the rocket silo are online. Nothing here is published or tested in the game.
+Builds a whole base from the goal (60 of each science a minute) instead of changing an existing one at random. A result is a candidate: nothing here replaces the published base.
 
-| File | Does | State |
+| Step | File | Does |
 |---|---|---|
-| `goaldown.py` | Exact machine counts, then a seeded search over the build order, led by what the score says orders waited for | Runs |
-| `blocks.py` | Library of blocks with inputs, outputs and rates; lays out small blocks for military, purple and yellow | Builds in about 50 s, blocks not tested in the game |
-| `layout.py` | Block positions in columns by simulated annealing | Runs, about 4 s |
-| `compose.py`, `beltroute.c` | Producers to consumers, splitters, pipes, then all belts at once | Never finished a whole base |
-| `goalbase.py` | Driver for the first whole base | Stopped after about 2 minutes inside `compose()`, before it reported belts to draw |
+| 1. Numbers | `goaldown.py` | Exact machine counts and a build order for a base without a layout; a quick estimate, not used by the steps below |
+| 2. Blocks | `blocks.py` | Library with inputs, outputs and rates; lays out the small blocks, reuses the published ones |
+| 3. Plan | `goalbase.py` | From the science blocks down to plates and ore: one source per consumer, columns of furnaces made to measure |
+| 4. Places | `layout.py` | Simulated annealing: short belts, few and short trips from the mall |
+| 5. Belts and pipes | `compose.py`, `beltroute.c` | Splitters, pipes, then all belts at once |
+| 6. Search | `goalsearch.py` | Many layouts with the real score, then small changes of the best ones; seeded and bounded |
+| 7. Proof | `goalgame.py` | Runs a stage in a headless Factorio; `goalmap.py` draws it |
 
-`blocks.py` needs the newer `planner.py`, `realize.py`, `build.py`, `oil.py`, `bplib.py` and `recipes.json` of the base thread (in the project's shared `scripts/` folder on that date), not the versions on this branch.
+    python3 scripts/goalsearch.py OUT --first 2000 --n 40 --rounds 3 --jobs 3       # 3.5 minutes, 160 layouts
+    python3 scripts/goalgame.py FACTORIO_DIR OUT/2125.pkl 3 80                      # 80 minutes of game in about 4
 
-## Measured (abstract model: average distances and pieces per machine, no real layout, before the connection check)
-- The current base's machines, with the missing part filled in: 2:29. The same base scored from its real blueprints: 3:05. The gap is mostly distance and walking.
-- Best plans found: 2:08 with 600 scores per seed and free order settings, 2:15 with 1,500 per seed, steel furnaces allowed and only the 5 standard order settings. Seeds spread from 2:08 to 2:25, so the search has not settled.
-- Both plans use 62 to 90 labs and 110 to 190 red and green a minute early on: more than the target needs.
+## What we learned
+- A trip to the mall costs as much time as placing many belts. Counting trips per kind of machine, instead of machines, took the score from 3:45 to 3:20.
+- The game found what the checker missed: a pipe beside a fluid port that the recipe does not use fills with the wrong fluid (`shut()` in `blocks.py`), and one block made 17 instead of 20 a minute because its lanes were uneven.
+- A long base needs about 50 minutes to fill its belts; measure after that.
 
-## Next
-1. Start with the distance between the mall and the other blocks: `cost()` in `layout.py` weighs it only lightly.
-2. Suspected cause of the stall, not confirmed: `bplib.route` searches pipes over the whole map without a direction. Route long pipes another way or keep oil users together.
-3. Score plans with the connection check now in `score.py` (`flow.py`), then compare with the mutation program at equal computing time, then test in the game.
+## Not in a generated base
+Power plant, mining, defence and ammo belt, robots, rocket silo, modules and beacons. Some intermediates are made in several blocks (circuits, gears).
