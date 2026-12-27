@@ -152,7 +152,7 @@ def compose(site, links, label="Goal-down base", margin=14, iters=80, pipe_order
             else: b.add("transport-belt", tx, ty, d); b.splitter(tx, ty - dy, d); goals = [((tx, ty - 2 * dy), d), ((tx + 1, ty - 2 * dy), d)]
             fs = sorted(fs, key=lambda f: start[f[0], f[1], c, j][0][1])
         for (p, o, r), (g, gd) in zip(fs, goals):
-            s, sd = start[p, o, c, j]; nets.append((s, sd, g, gd, max(st, site[p][3])))
+            s, sd = start[p, o, c, j]; nets.append((s, sd, g, gd, max(st, site[p][3], getattr(bl, "start", {}).get(j, 0))))
     xs, ys = [t[0] for t in b.tile], [t[1] for t in b.tile]
     box = box or (min(xs), min(ys), max(xs) + margin, max(ys) + margin)
     # pipes first; belts pass under them. Tiles in front of belt ends stay free.
@@ -188,6 +188,7 @@ def compose(site, links, label="Goal-down base", margin=14, iters=80, pipe_order
     return b
 
 
-def power(b, stages):
-    for k in range(1, stages + 1): b.tag = k; b.link(only=lambda e: e["_s"] <= k)
+def power(b, stages, small=0):
+    """small: up to this stage only small poles, because medium ones need steel and a technology."""
+    for k in range(1, stages + 1): b.tag = k; b.link(*["small-electric-pole"] * (k <= small), only=lambda e: e["_s"] <= k)
     b.tag = None; b.powered = True
