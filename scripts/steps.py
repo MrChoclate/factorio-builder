@@ -3,7 +3,6 @@
 
   python3 scripts/steps.py steps.json              time until the rocket silo is researched and all sciences run
      --log          one line per step
-     --plan FILE    also write the plan that the scripted player (scripts/playthrough) follows in the game
      --set K=V      change a number in score.PARAMS or HAND
 
 steps.json: {"steps": [step, ...]} in building order. A step has
@@ -177,6 +176,8 @@ def run(b, rate=60, par=None):
     pos = (0.0, 0.0); P = 0.0; issue = 0.0; log = []; spent = Counter(); stuck = None; prev = 0.0; power = [0.0, par["starter_power"]]; short = None
     def study(until):
         while s.techs and s.TR <= until:
+            t = next((t for t in s.techs if all(p in s.unlock for p in g.T[t]["pre"])), None)
+            if t and any(s.q[p].total <= 0 for p in g.T[t]["packs"]): break      # packs from the first assembler: only when a step needs them
             if not learn(): break
     def learn():
         nonlocal P
@@ -265,10 +266,9 @@ def result(s, b):
 
 
 def main(a):
-    g = S.Game(); par, files, i, plan = {}, [], 0, None
+    g = S.Game(); par, files, i = {}, [], 0
     while i < len(a):
         if a[i] == "--set": k, v = a[i + 1].split("="); par[k] = float(v); i += 1
-        elif a[i] == "--plan": plan = a[i + 1]; i += 1
         elif not a[i].startswith("--"): files.append(a[i])
         i += 1
     if not files: return print(__doc__)
@@ -280,12 +280,10 @@ def main(a):
     if r["stuck"]: print("STUCK: " + r["stuck"])
     if r["power_short"]: print("Power short from step %d: %d kW needed, %d kW there" % r["power_short"])
     if r["missing"]: print("Short for the target (have/need): " + ", ".join(f"{k} {v:.0%}" for k, v in r["missing"].items()))
-    late = [(m, m[6]) for m in b.mach if m[3] and (m[6] == math.inf or m[6] > b.at[m[0]] + 0)]
     print(f"{len(b.mach)} machines, {sum(m[6] == math.inf for m in b.mach)} never fed, {sum(b.at[m[0]] < m[6] < math.inf for m in b.mach)} fed only in a later step than their own")
     if "--log" in a:
         for x in r["steps"]: print(f"{x['step'] + 1:4} {str(x['name'])[:34]:34} ready {hm(x['ready'])} ({x['why']}) start {hm(x['start'])} end {hm(x['end'])}  {x['pieces']:.0f} pieces, walk {x['walking']:.0f} s, place {x['placing']:.0f} s, carry {x['carry']:.0f} s")
     print(f"Read in {t1 - t0:.1f} s, scored in {(t2 - t1) * 1000:.0f} ms.")
-    if plan: import playplan; playplan.write(b, plan)
 
 
 if __name__ == "__main__": main(sys.argv[1:])

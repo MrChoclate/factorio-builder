@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""Play a list of building steps in the real game, from one assembler and one furnace, and compare with the score.
+
+  python3 scripts/playthrough/play.py FACTORIO_DIR steps.json MINUTES [--out DIR] [--last N]     --last: only the first N steps
+
+The scripted player is bot.lua. The report goes to DIR/out.txt (lines with BOT); a summary is printed at the end or when it stops.
+"""
+import json, math, os, re, shutil, subprocess, sys
+from collections import Counter, defaultdict
+
+HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.dirname(HERE))
+import score as S, steps as ST
+from flow import VEC
+
+
+def plan(b, r):
+    g, f, E = b.g, b.f, b.ents; mach = {}; hand = set()
+    for i, n, rec, grp, x, y, c, d, h, ok in b.mach:
+        if h: hand.add(i)
+        if not h or i not in mach: mach[i] = (c, h)
+    product = {b.main[m["ent"]]: m["may"][0][2] for m in f.mach if m["kind"] == "furnace" and m.get("may")}
+    dst = {}                                                 # valves: inserter -> chest it fills
+    for i, e in enumerate(E):
+        if g.E.get(e["name"]) == "inserter":
+            v = VEC[e.get("direction", 0) // 4 * 4 % 16]; q = g.arm[e["name"]]
+            dst[i] = (math.floor(e["position"]["x"]) - v[0] * q, math.floor(e["position"]["y"]) - v[1] * q)
+    tile = {}
+    for t, k in f.tile.items():
+        if isinstance(k, int): tile[t] = b.main[k]
+    late = set()                                             # belts that take items from what already runs go down last
+    guard = set()
+    for t, l in f.feeders.items():
+        k = f.tile.get(t)
+        if k not in f.belt: continue
+        for q, *_ in l:
+            if b.at_main[q] < b.at_main[k]: late.add(b.main[k])
+    starts = f.connections()
+    for i, x, y, l in starts[0]:
+        if (x, y) in tile: late.add(tile[x, y])
+    ents = []
+    for i, e in enumerate(E):
+        q = dict(n=e["name"], x=e["position"]["x"], y=e["position"]["y"], d=e.get("direction", 0))
+        for a in ("type", "filter", "output_priority", "filters", "use_filters", "input_priority", "mirror", "bar"):
+            if e.get(a): q[a] = e[a]
+        if e.get("recipe"):
+            q["r"] = e["recipe"]; first = (b.steps[b.at[i]].get("recipe_first") or {}).get(e["recipe"]) or {"advanced-oil-processing": "basic-oil-processing"}.get(e["recipe"])
+            if first: q["r0"] = first
+        if i in product: q["s"] = product[i]
+        if i in mach: c, h = mach[i]; q["c"] = 10 ** 6 if h or c == math.inf else c + 1; q["h"] = i in hand or None
+        if i in late: q["pr"] = 1
+        cc = (e.get("control_behavior") or {}).get("circuit_condition")
+        if cc:
+            q["cc"] = cc.get("constant", 100)
+            if dst.get(i) in tile: q["to"] = tile[dst[i]]
+        ents.append({a: v for a, v in q.items() if v is not None})
+    carry = defaultdict(list)
+    for k, parts in f.belt.items():
+        if g.E[f.ents[k]["name"]] != "transport-belt": continue
+        for _, u, v in parts[:1]:
+            for i in f.names(f.have[u] | f.have[v]):
+                if i not in S.SOLID: carry[i].append(b.main[k] + 1)
+    carry = {i: l[::max(1, len(l) // 300)] for i, l in carry.items()}
+    orders = []
+    for k, st in enumerate(b.steps):
+        e = [i + 1 for i in range(len(E)) if b.at[i] == k]; have = Counter(E[i - 1]["name"] for i in e)
+        v = {i: math.ceil(n - have[i]) for i, n in b.materials[k].items() if n - have[i] > 0}
+        orders.append(dict(e=e, v=v, st=0, at=0, end=round(r["steps"][k]["end"]) if k < len(r["steps"]) else 0, hand=bool(st.get("hand_fed")),
+                           drills=[[1 if d[0].startswith("electric") else 0, d[1], d[2], d[3]] for d in st.get("drills") or []], gone=[i + 1 for i, q in b.gone.items() if q == k]))
+    recipes = {n: dict(i=[[a, c, a in g.fluids] for a, c in q["i"].items()], o=q["o"], t=q["t"], hand=any(z in ("crafting", "advanced-crafting") for z in q["cat"]) and not any(a in g.fluids for a in q["i"])) for n, q in g.R.items() if len(q["o"]) == 1}
+    RI = {i: g.recipe(i) for i in {a for q in recipes.values() for a in q["o"]} if g.recipe(i) in recipes}
+    techs = sorted(r["techs"], key=r["techs"].get)
+    T = {t: dict(count=g.T[t]["count"], packs=g.T[t]["packs"], pre=g.T[t]["pre"], trig=g.T[t]["trig"], time=g.T[t]["time"]) for t in techs}
+    used = {(math.floor(e["position"]["x"]) + a, math.floor(e["position"]["y"]) + c) for e in E for a in range(-3, 4) for c in range(-3, 4)}
+    first = [E[i - 1]["position"] for o in orders[:3] for i in o["e"]] or [dict(x=0, y=0)]
+    cx, cy = (math.floor(sum(p[a] for p in first) / len(first)) for a in "xy")
+    free = sorted((abs(x) + abs(y), cx + x, cy + y) for x in range(-60, 61) for y in range(-60, 61) if (cx + x, cy + y) not in used)
+    sa = free[0][1:]; sf = next(q[1:] for q in free if max(abs(q[1] - sa[0]), abs(q[2] - sa[1])) >= 4)
+    xs, ys = [e["position"]["x"] for e in E], [e["position"]["y"] for e in E]
+    return dict(ents=ents, orders=orders, techs=techs, T=T, R=recipes, RI=RI, carry=carry, belts=starts[0], fluids=starts[1], SA=[sa[0] + .5, sa[1] + .5], SF=[sf[0] + 1, sf[1] + 1],
+                box=[min(xs), min(ys), max(xs), max(ys)])
+
+
+def main(a):
+    opt = {k: a[a.index(k) + 1] for k in ("--out", "--last") if k in a}; game, file, minutes = a[0], a[1], int(a[2])
+    doc = json.load(open(file)); g = S.Game()
+    if "--last" in opt: doc["steps"] = doc["steps"][:int(opt["--last"])]
+    b = ST.Base(g, doc); r = ST.run(b)
+    d = os.path.abspath(opt.get("--out", "playthrough-out")); shutil.rmtree(d, ignore_errors=True); mod = d + "/mods/bot"; os.makedirs(mod)
+    json.dump({"name": "bot", "version": "0.0.1", "title": "t", "author": "t", "factorio_version": "2.1", "dependencies": ["base", "space-age"]}, open(mod + "/info.json", "w"))
+    shutil.copy(HERE + "/bot.lua", mod + "/control.lua")
+    open(mod + "/plan.lua", "w").write("return [==[" + json.dumps(plan(b, r), separators=(",", ":")) + "]==]")
+    game = os.path.abspath(game); open(d + "/config.ini", "w").write(f"[path]\nread-data={game}/data\nwrite-data={d}\n")
+    x = [game + "/bin/x64/factorio", "-c", d + "/config.ini", "--mod-directory", d + "/mods"]
+    q = subprocess.run(x + ["--create", d + "/t.zip"], capture_output=True, text=True)
+    if q.returncode: sys.exit(q.stdout[-2500:])
+    with open(d + "/out.txt", "w") as o: subprocess.run(x + ["--benchmark", d + "/t.zip", "--benchmark-ticks", str(minutes * 3600 + 1)], stdout=o, stderr=o)
+    summary(d, r)
+
+
+def summary(d, r):
+    t = open(d + "/out.txt").read(); hm = S.hm
+    done = {int(n): float(s) for s, n in re.findall(r"BOT ([\d.]+) STEP (\d+)", t)}
+    tech = {n: float(s) for s, n in re.findall(r"BOT ([\d.]+) tech (\S+)", t)}
+    print("step   score   game")
+    for x in r["steps"]:
+        if x["step"] + 1 in done: print(f"{x['step'] + 1:4} {hm(x['end']):>7} {hm(done[x['step'] + 1]):>6}  {x['name']}")
+    for n in ("automation", "logistic-science-pack", "chemical-science-pack", "rocket-silo"): print(f"{n:24} {hm(r['techs'].get(n)):>6} {hm(tech.get(n)):>6}")
+    first = {}
+    for s, l in re.findall(r"BOT ([\d.]+) RATE ([\d ]+?) \|", t):
+        for p, v in zip(S.SCIENCES, l.split()):
+            if int(v) >= 55 and p not in first: first[p] = float(s)
+    for p in S.SCIENCES: print(f"{p + ' at 55/min':34} {hm(r['sciences'][p]):>6} {hm(first.get(p)):>6}")
+    e = re.search(r"non-recoverable error[\s\S]{0,400}", t)
+    if e: print(e.group())
+
+
+if __name__ == "__main__": main(sys.argv[1:]) if len(sys.argv) > 3 else print(__doc__)
