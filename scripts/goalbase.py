@@ -17,6 +17,7 @@ BLOCKS = {"mall": ("mall", 1), "rg": ("red-green", 1), "labs": ("labs", 1), "amm
           "lds1": ("lds", 4), "lds2": ("lds", 4), "pu1": ("processing", 4), "pu2": ("processing", 4), "frames": ("frames", 4), "yellow": ("yellow", 4), "modules": ("modules", 4), "furnaces": ("furnaces", 4),
           "rails1": ("rails", 4), "rails2": ("rails", 4), "purple1": ("purple", 4), "purple2": ("purple", 4)}
 STAGES = {1: "red and green science", 2: "blue and military science, robots", 3: "rocket silo", 4: "purple and yellow science"}
+BASIC = 2              # up to this stage the refineries run on the basic recipe
 RING, WALL = 9, 10  # tags of the ammo ring with its turrets and of the wall around it, blueprints of their own: the wall costs most and can wait for stage 2
 
 
@@ -151,6 +152,7 @@ def finish(b, n=4):
         for e in s.ents:
             c = e.get("control_behavior", {}).get("circuit_condition", {}); i = c.get("first_signal", {}).get("name")
             if k < RING and i in limit and c.get("comparator") == "<" and c["constant"] != 50: e["control_behavior"] = {"circuit_enabled": True, "circuit_condition": {**c, "constant": limit[i]}}
+            if k <= BASIC and e.get("recipe") == "advanced-oil-processing": e["recipe"] = "basic-oil-processing"      # advanced oil needs blue science, which this stage starts
         out.append(s)
     return out
 
