@@ -206,7 +206,7 @@ def part(m):
     return 1.0 if m["kind"] == "lab" else min(1.0, m.get("speedlimit", 1.0)) * (m["fed"] if m["fed"] < .97 else 1.0)
 
 
-def load(g, blueprint, label=None):
+def load(g, blueprint, label=None, traced=None):
     """One blueprint -> what the simulator needs to know about it. This is the slow part; keep the result."""
     ents = blueprint.get("entities", [])
     if blueprint.get("version", 1 << 49) >> 48 < 2:             # Factorio 1.1: 8 directions, other inserter names
@@ -215,7 +215,7 @@ def load(g, blueprint, label=None):
     for e in ents:
         for n, c in modules_in(e).items(): mods[n] += c
     beacons = Counter(e["name"] for e in ents if e["name"] in g.beacon)
-    full = trace(g, ents, blueprint.get("wires"))
+    full = traced or trace(g, ents, blueprint.get("wires"))
     f = trace(g, ents, blueprint.get("wires"), full.supplied(), False) if mods else full      # what works before the modules are there
     others = Counter(e["name"] for e in ents if e["name"] not in g.M and e["name"] not in g.beacon)
     mach, groups, dead = [], {}, Counter()

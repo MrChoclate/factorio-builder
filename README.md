@@ -8,6 +8,8 @@ Ready-to-paste Factorio: Space Age blueprints for each stage of the game, publis
 
 `python3 scripts/score.py blueprints/base-1*.txt blueprints/base-2*.txt ...` estimates how long a base takes to build from one assembler and one furnace until the rocket silo is researched and every Nauvis science runs at 60 per minute. Lower is better. It first traces every item along the real belts, pipes and power poles (`flow.py`), so a machine that is not connected does not count, and it names the place of each fault. Modules and beacons count too, with their speed, power and cost. It takes about three seconds for the whole base and does not need the game; the options and what it leaves out are at the top of the file.
 
+`python3 scripts/mutate.py block.txt` changes a block at random for about 50 seconds (removes, moves, downgrades and squeezes pieces), throws away every version that breaks a connection or makes less, and writes the best one to a new file. `--compare old.txt new.txt` only says which of two versions scores better. Add `--game <Factorio folder>`: the headless game then checks the steps, which the model alone sometimes gets wrong.
+
 ## Update the preview graphics
 
 The site build warns when a blueprint uses a building that has no preview picture; the preview then shows a box with its icon. `python3 scripts/make_sprites.py <folder>` cuts the graphics the blueprints use into `site/sprites.webp`; the folder holds `data-raw*.json` and the `factorio-graphics-*.zip` files. Commit the two `site/sprites.*` files with the blueprint. The icons of what machines make come from `site/icons.webp`. The graphics belong to Wube Software and are only used on this site.

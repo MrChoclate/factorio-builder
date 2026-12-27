@@ -15,10 +15,11 @@ def harness():
 
 
 def measure(game, original, versions, minutes=20, watch=()):
-    """All versions get what the original takes in, at the same places. `original` is its trace from flow.py."""
+    """All versions get what the original takes in, at the same places. `original` is its trace from flow.py, or a trace for each version."""
     from bplib import encode
-    h = harness(); belts, fluids, exits = original.connections(); cases = {}
+    h = harness(); cases = {}
     for name, bp in versions.items():
+        belts, fluids, exits = (original[name] if isinstance(original, dict) else original).connections()
         ents = bp["entities"]; kinds = [e["name"] for e in ents]
         anchor = next((n for n in ("assembling-machine-1", "assembling-machine-2", "chemical-plant", "stone-furnace") if n in kinds), kinds[0])
         y, x = min((e["position"]["y"], e["position"]["x"]) for e in ents if e["name"] == anchor)

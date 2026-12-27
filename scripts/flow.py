@@ -34,8 +34,8 @@ def modules_in(e):
 
 
 class Flow:
-    def __init__(s, g, ents, wires=None, supply=None, modules=True):
-        s.g, s.ents, s.supply = g, ents, supply
+    def __init__(s, g, ents, wires=None, supply=None, modules=True, busy=False):
+        s.g, s.ents, s.supply, s.busy = g, ents, supply, busy
         s.bit, s.items = {}, []
         s.up, s.down, s.where, s.cap = [], [], [], []       # per node
         s.issues, s.tile = [], {}
@@ -399,7 +399,7 @@ class Flow:
                 n = h & m & ~have[v]
                 if n: have[v] |= n; todo.append(v)
 
-    def supplies(s, ways):
+    def supplies(s, ways, mix=True):
         """One item for each lane that comes from outside: the choice that feeds most machines, the same on both lanes if possible."""
         bits = lambda m: [s.b(i) for i in s.names(m)] or [0]
         if all(m.bit_count() < 2 for x in ways.values() for m in x): return ways
@@ -470,7 +470,7 @@ class Flow:
                     if t >> 2 * j & 1: h |= q[0]
                     if t >> 2 * j & 2: h |= q[1]
                 if need & ~h: return True
-        if lacks(c): c = climb(c, options)[1]                 # two items on one belt only where whole belts leave something out
+        if mix and lacks(c): c = climb(c, options)[1]                 # two items on one belt only where whole belts leave something out
         return dict(zip(keys, c))
 
     def streams(s):
@@ -586,9 +586,9 @@ class Flow:
                 if not sure and not (s.lonely(a) and s.lonely(b) and (s.clear(*t, (d + 8) % 16) or s.aside(t, d))): continue
                 x = [want[u] & ~inside for u in (a, b)]
                 if x[0] | x[1]: (ways if sure else maybe)[a, b] = x
-        if maybe:                                            # further from the border: only for what the sure belts cannot bring
+        if maybe and s.supply is None:                                            # further from the border: only for what the sure belts cannot bring
             sure = [0] * n
-            for l, x in ways.items():
+            for l, x in s.supplies(ways, False).items():
                 for u, i in zip(l, x): sure[u] |= i
             s.spread(sure, [u for l in ways for u in l]); users = {m["in"]: m["accept"] for m in s.mach}
             for l, x in maybe.items():
@@ -600,7 +600,8 @@ class Flow:
                             if v not in seen: seen.add(v); todo.append(v)
                     x[j] &= miss
                 if x[0] | x[1]: ways[l] = x
-        if s.supply is not None: ways = {(a, b): [s.b(s.supply[(*s.where[a], i)]) if (*s.where[a], i) in s.supply else 0 for i in (0, 1)] for a, b in ways}
+        if s.supply is not None:
+            ways = {(a, b): [s.b(s.supply[(*s.where[a], i)]) if (*s.where[a], i) in s.supply else 0 for i in (0, 1)] for a, b in {**ways, **maybe}}
         for (a, b), x in (ways if s.supply is not None else s.supplies(ways)).items():
             s.pairs[a, b] = x
             for u, i in zip((a, b), x):
@@ -658,11 +659,12 @@ class Flow:
                 if isinstance(q, tuple) and not s.up[q[1]] and not s.up[q[2]] and not ({q[1], q[2]} & (set(s.outer) | s.filled)): orphan.add(q[0])
         s.exits = {v for v in s.exits if not any((math.floor(s.where[v][0]) + a, math.floor(s.where[v][1]) + b) in orphan for a, b in VEC.values())}
         for v in s.exits: goal[v] = ALL; start.append(v)
+        s.back(goal, start); away = list(goal)
         for k, v in s.chest.items():
             if not s.down[v]: goal[v] = ALL; start.append(v)
         s.back(goal, start)
         for m in s.mach:
-            m["stock"] = False
+            m["stock"] = m["leaves"] = False
             if m["kind"] == "rocket-silo": continue
             if m["kind"] == "lab" or not m["ok"]: continue
             solid = [i for i in s.names(m["made"]) if i not in s.g.fluids]
@@ -674,7 +676,7 @@ class Flow:
                     hit = True
                     if s.want[v] & m["made"] or not s.stockpile(v): chest = False
             if not hit: m["ok"] = False; m["why"] = ("stuck", solid[0])
-            m["stock"] = hit and chest
+            m["stock"] = hit and chest; m["leaves"] = any(m["made"] & mask & away[v] for v, mask in m["dst"])
 
     def jammed(s):
         """A lane that carries something nobody takes any more fills up, and what shares the lane is stuck behind it."""
@@ -756,7 +758,7 @@ class Flow:
             h = s.have[v]
             while h:
                 low = h & -h; nodes[low.bit_length() - 1].append(v); h ^= low
-        last = [m for m in s.mach if m["ok"] and m["kind"] != "lab" and not m["stock"] and not any(cons.get(i) for i in m["out"])]
+        last = [m for m in s.mach if m["ok"] and m["kind"] != "lab" and not m["stock"] and (s.busy and m["leaves"] or not any(cons.get(i) for i in m["out"]))]
         plan = [m["full"] for m in last]                      # the last machines of a chain run at full speed
         s.push(last, plan, prod, cons, seq, nodes)
         best = [m["rate"] * m["fed"] for m in last]
@@ -783,7 +785,7 @@ class Flow:
             local = defaultdict(float); who = defaultdict(list)
             for m in prod.get(i, ()):
                 for v, mask in m["dst"]:
-                    if mask & bit: local[v] += m["full"] * m["out"][i]; who[v].append(m)
+                    if mask & bit and not (who[v] and who[v][-1] is m): local[v] += m["full"] * m["out"][i]; who[v].append(m)
             pot = {}
             for v in V:
                 p = local.get(v, 0.0) + (1e4 if s.outer.get(v, 0) & bit else 0)
@@ -793,6 +795,7 @@ class Flow:
             dem = defaultdict(float)
             if cons.get(i):
                 for m, a in cons[i]: dem[m["in"]] += a * (m["rate"] or (m["full"] if m["kind"] == "lab" else 0))
+                choices = lambda m: len({v for v, mask in m["dst"] if mask & bit})
                 split = {}; spare = {id(m): m["full"] * m["out"][i] for m in prod.get(i, ())}
                 for v in reversed(V):
                     d = dem.get(v, 0.0)
@@ -801,8 +804,11 @@ class Flow:
                     here = sum(spare[id(m)] for m in who[v]) if v in who else 0.0
                     used = min(d, here); part = ()
                     if used > 1e-9:
-                        part = [(m, used * spare[id(m)] / here) for m in who[v]]
-                        for m, x in part: spare[id(m)] -= x; m["rate"] += x / m["out"][i]
+                        part, rest = [], used                 # first the makers that serve nobody else
+                        for ways, l in itertools.groupby(sorted(who[v], key=choices), key=choices):
+                            l = list(l); have = sum(spare[id(m)] for m in l); x = min(rest, have); rest -= x
+                            if x > 1e-9: part += [(m, x * spare[id(m)] / have) for m in l]
+                        for m, x in part: spare[id(m)] -= x; m["rate"] = min(m["full"], m["rate"] + x / m["out"][i]) if s.busy and m["leaves"] else m["rate"] + x / m["out"][i]
                     rest = d - used
                     if s.outer.get(v, 0) & bit: split[v] = (d, part, rest, []); continue
                     ups = [(u, pot[u]) for u, mask in s.up[v] if mask & bit and pot.get(u)]
@@ -916,6 +922,7 @@ class Flow:
         return f"; {i} stops at {l[0]}" if l else ""
 
 
-def trace(g, ents, wires=None, supply=None, modules=True):
-    """supply: what comes in where, {(x, y, 0 or 1 for the lane): item}, from supplied() of an earlier version. Without it, it is worked out."""
-    return Flow(g, ents, wires, supply, modules)
+def trace(g, ents, wires=None, supply=None, modules=True, busy=False):
+    """supply: what comes in where, {(x, y, 0 or 1 for the lane): item}, from supplied() of an earlier version. Without it, it is worked out.
+    busy: ask for every product that leaves at full speed at once, instead of what the machines inside ask for."""
+    return Flow(g, ents, wires, supply, modules, busy)
