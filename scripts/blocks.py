@@ -378,7 +378,7 @@ def silo_boost():
     for x in (-8, 8):
         for y in (-3, 0, 3): b.add("beacon", x, y, items=fill("speed-module", 2, 1))
     for x in (-3, 0, 3): b.add("transport-belt", x, -6, S); b.ins(x, -5, N, FAST)
-    for x, y in ((-5, -2), (1, -5)): b.add("medium-electric-pole", x, y)
+    for x, y in ((-5, -2), (1, -5), (-5, 2), (5, -2), (5, 2)): b.add("medium-electric-pole", x, y)      # each beacon needs one; before, four of them were dark
     b.powered = True
     return Block("silo+", b, {"processing-unit": ((-3, -7), S, 33.2), "low-density-structure": ((0, -7), S, 33.2), "rocket-fuel#2": ((3, -7), S, 33.2)})
 

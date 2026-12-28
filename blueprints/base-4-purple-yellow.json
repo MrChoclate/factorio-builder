@@ -1,10 +1,15 @@
 {
  "id": "base-4-purple-yellow",
- "title": "Whole base 4: rocket parts, purple and yellow science",
+ "title": "Whole base 4: military, purple and yellow science",
  "stage": "space",
  "order": 1,
- "summary": "Adds rocket parts, and purple and yellow science at 60 a minute. All sciences but the white one run at the end of this book; a scripted player got there in 4 h 21 min.",
+ "summary": "Adds military, purple and yellow science at 60 a minute and turns the early sites into fast ones on the same spot. All sciences but the white one run at the end of this book; a scripted player got there in 4 h 18 min.",
  "outputs": [
+  {
+   "item": "military-science-pack",
+   "per_min": 60,
+   "where": "straight into the labs"
+  },
   {
    "item": "production-science-pack",
    "per_min": 60,
@@ -14,62 +19,73 @@
    "item": "utility-science-pack",
    "per_min": 60,
    "where": "straight into the labs"
+  },
+  {
+   "item": "piercing-rounds-magazine",
+   "per_min": 30,
+   "where": "for the ammo ring once you switch it to red"
   }
  ],
  "requires": [
+  "military-science-pack",
   "low-density-structure",
   "processing-unit",
-  "rocket-fuel",
   "concrete",
   "production-science-pack",
   "utility-science-pack",
   "advanced-material-processing-2",
   "productivity-module",
+  "speed-module",
+  "automation-3",
+  "effect-transmission",
   "robotics"
  ],
  "steps": [
   "Every step also holds all steps before it, so paste it over what already stands, in the order of the book. Hold Ctrl+Shift when you paste: later steps replace stone furnaces and yellow belts of the smelters by steel furnaces and red belts on the same spot.",
+  "Ore and plates for purple and yellow science come in from the east side.",
   "New belts take 20 to 40 minutes to fill, and the older sciences run slower meanwhile.",
-  "The power plant is part of the steps: 172 steam engines at the end of this book, on coal from the east side."
+  "The step with the fastest assemblers and modules replaces assemblers on the same spot. The workshop makes them: take them from its chests, and put the modules in by hand if you have no robots.",
+  "All ammo comes from the military site: the belt passes the science first, and what is left goes to the ring. To switch the ring to red ammo, paste the small blueprint \"Ring: red ammo\" of the ring book over the military site. It changes the filter of one inserter; the yellow ammo on the ring is used up by itself.",
+  "The power plant is part of the steps: 230 steam engines at the end of this book, on coal from the east side."
  ],
  "expansion": "Go on with the last book.",
  "inputs": [
   {
    "item": "iron-ore",
-   "per_min": 9450,
-   "where": "west side, belts 2, 3, 4, 5, 10 and 12 of 17 from the north; north side, belt 4 of 4 from the west"
+   "per_min": 10770,
+   "where": "west side, belts 2, 3, 5, 6, 8 and 9 of 12 from the north; north side, belt 3 of 5 from the west; east side, belts 2, 3, 4, 6 and 11 of 14 from the north"
   },
   {
    "item": "copper-ore",
-   "per_min": 5700,
-   "where": "west side, belts 6, 7, 11 and 14 of 17 from the north"
+   "per_min": 8010,
+   "where": "west side, belts 4 and 7 of 12 from the north; east side, belts 7, 8, 9 and 10 of 14 from the north"
+  },
+  {
+   "item": "coal",
+   "per_min": 6120,
+   "where": "west side, belts 1 and 11 of 12 from the north; north side, belts 1, 2 and 5 of 5 from the west; east side, belts 1, 12, 13 and 14 of 14 from the north"
   },
   {
    "item": "stone",
    "per_min": 1620,
-   "where": "west side, belts 13 and 15 of 17 from the north; north side, belt 3 of 4 from the west"
-  },
-  {
-   "item": "coal",
-   "per_min": 4650,
-   "where": "west side, belts 1 and 9 of 17 from the north; north side, belts 1 and 2 of 4 from the west; east side, belts 1, 2 and 3 of 3 from the north"
+   "where": "west side, belts 10 and 12 of 12 from the north; north side, belt 4 of 5 from the west; east side, belt 5 of 14 from the north"
   },
   {
    "item": "water",
-   "per_min": 30960,
+   "per_min": 41400,
    "where": "east side, pipe, for the power plant"
   },
   {
    "item": "crude-oil",
-   "per_min": 18000,
-   "where": "south side, pipe"
+   "per_min": 20600,
+   "where": "north side, pipe"
   },
   {
    "item": "water",
-   "per_min": 39800,
-   "where": "south side, pipe"
+   "per_min": 57700,
+   "where": "north side, pipe"
   }
  ],
- "power_kw": 120482,
+ "power_kw": 134460,
  "tested": "in-game"
 }

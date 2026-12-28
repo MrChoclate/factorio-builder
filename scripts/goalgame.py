@@ -24,7 +24,24 @@ def ports(b, stages):
     return out
 
 
+REACH = {"medium-electric-pole": 3.5, "small-electric-pole": 2.5, "substation": 9}
+HALF = {"beacon": 1.5, "oil-refinery": 2.5, "electric-furnace": 1.5, "lab": 1.5, "chemical-plant": 1.5, "rocket-silo": 4.5}
+
+
+def dark(b):
+    """Machines, beacons and inserters that no pole reaches, found before the game starts."""
+    near = {}; at = lambda e: (e["position"]["x"], e["position"]["y"])
+    for e in b.ents:
+        if e["name"] in REACH: x, y = at(e); near.setdefault((x // 16, y // 16), []).append((x, y, REACH[e["name"]]))
+    out = []
+    for e in b.ents:
+        r = HALF.get(e["name"], 1.5 if e["name"].startswith("assembling") else .15 if "inserter" in e["name"] else 0); x, y = at(e)
+        if r and not any(abs(u - x) < r + q - .01 and abs(v - y) < r + q - .01 for i in (-1, 0, 1) for j in (-1, 0, 1) for u, v, q in near.get((x // 16 + i, y // 16 + j), ())): out.append((e["name"], x, y))
+    return out
+
+
 def run(game, b, minutes, echo=True):
+    assert not dark(b), ("no power", dark(b)[:5])
     game = os.path.abspath(game); st = ports(b, G.finish(b))
     for s, m in zip(st, (*minutes, 1, 1)): s["minutes"] = m
     c = dict(own_power="--grid" not in sys.argv, stages=st, dx=-b.origin[0], dy=-b.origin[1], watch=T.WATCH, stocked=False, probe=[])

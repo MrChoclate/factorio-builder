@@ -1,17 +1,12 @@
 {
  "id": "base-3-blue-robots",
- "title": "Whole base 3: blue and military science, robots",
+ "title": "Whole base 3: blue science and robots",
  "stage": "robots",
  "order": 1,
- "summary": "Adds oil, blue and military science at 60 a minute, robots, roboports and red ammo.",
+ "summary": "Adds the oil site, green and advanced circuits, blue science at 60 a minute, and robots.",
  "outputs": [
   {
    "item": "chemical-science-pack",
-   "per_min": 60,
-   "where": "straight into the labs"
-  },
-  {
-   "item": "military-science-pack",
    "per_min": 60,
    "where": "straight into the labs"
   },
@@ -24,16 +19,10 @@
    "item": "logistic-robot",
    "per_min": 5,
    "where": "steel chest in the robots block, once the construction robots are stocked"
-  },
-  {
-   "item": "piercing-rounds-magazine",
-   "per_min": 15,
-   "where": "onto the ammo ring"
   }
  ],
  "requires": [
   "chemical-science-pack",
-  "military-science-pack",
   "oil-processing",
   "battery",
   "automation-2",
@@ -43,48 +32,48 @@
  ],
  "steps": [
   "Every step also holds all steps before it, so paste it over what already stands, in the order of the book. Hold Ctrl+Shift when you paste: later steps replace stone furnaces and yellow belts of the smelters by steel furnaces and red belts on the same spot.",
-  "The refineries start on basic oil. Step 17 switches them to advanced oil, which the robots need, so research advanced oil processing before you paste it.",
+  "The refineries start on basic oil. Step 18 switches them to advanced oil, which the robots need, so research advanced oil processing before you paste it.",
   "The base places no roboports: put them where you want robots to work, then drop robots in.",
-  "The power plant is part of the steps: 54 steam engines at the end of this book, on coal from the east side."
+  "The power plant is part of the steps: 70 steam engines at the end of this book, on coal from the east side."
  ],
  "expansion": "Go on with the last book.",
  "inputs": [
   {
    "item": "iron-ore",
-   "per_min": 3840,
-   "where": "west side, belts 2, 3, 4, 10 and 12 of 17 from the north"
+   "per_min": 4950,
+   "where": "west side, belts 2, 3, 5, 6, 8 and 9 of 12 from the north"
   },
   {
    "item": "copper-ore",
-   "per_min": 900,
-   "where": "west side, belt 11 of 17 from the north"
-  },
-  {
-   "item": "stone",
-   "per_min": 870,
-   "where": "west side, belt 13 of 17 from the north; north side, belt 3 of 4 from the west"
+   "per_min": 3180,
+   "where": "west side, belts 4 and 7 of 12 from the north"
   },
   {
    "item": "coal",
-   "per_min": 1740,
-   "where": "west side, belts 1 and 9 of 17 from the north; north side, belt 1 of 4 from the west; east side, belt 1 of 3 from the north"
+   "per_min": 2460,
+   "where": "west side, belts 1 and 11 of 12 from the north; north side, belt 1 of 5 from the west; east side, belts 12 and 13 of 14 from the north"
+  },
+  {
+   "item": "stone",
+   "per_min": 270,
+   "where": "west side, belt 12 of 12 from the north"
   },
   {
    "item": "water",
-   "per_min": 9720,
+   "per_min": 12600,
    "where": "east side, pipe, for the power plant"
   },
   {
    "item": "crude-oil",
-   "per_min": 3600,
-   "where": "south side, pipe"
+   "per_min": 11400,
+   "where": "north side, pipe"
   },
   {
    "item": "water",
-   "per_min": 8000,
-   "where": "south side, pipe"
+   "per_min": 32000,
+   "where": "north side, pipe"
   }
  ],
- "power_kw": 50069,
+ "power_kw": 57535,
  "tested": "in-game"
 }

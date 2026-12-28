@@ -32,8 +32,9 @@ def order(b, keys, s):
     after = defaultdict(set)
     for _, p, _, c, _, _ in b.links:
         if p in keys and c in keys and p != c: after[c].add(p)
-    first = {"power", "pipes", "workshop", "space"} | after["workshop"] | (after["space"] - {"processing", "lds"})      # the shop needs time to make its beacons and modules
-    out, todo = [], sorted(keys, key=lambda k: (k not in ("power", "pipes"), k not in first, k))
+    first = {"power", "pipes", "workshop", "space", "processing"} | after["workshop"] | (after["space"] - {"processing", "lds"})      # the shop needs time to make its beacons and modules
+    after["space"] -= {"processing", "lds"}                      # its concrete takes longest, so it need not wait for the rest of the silo's parts
+    out, todo = [], sorted(keys, key=lambda k: (k not in ("power", "pipes"), k not in first, k != "space", k))
     while todo:
         k = next((k for k in todo if not after[k] - set(out)), todo[0]); todo.remove(k); out.append(k)
     return out
@@ -74,6 +75,8 @@ def cut(b, cap=2500, ring=False):
         for fast in (True, False):
             l = sorted(ups[s, fast], key=lambda e: (e["position"]["y"] // 12, e["position"]["x"]))
             for i in range(0, len(l), cap): out.append([s, ["fastest assemblers and modules" if fast else "upgrade smelters"], l[i:i + cap], False])
+    late = [c for c in out if c[0] == G.FASTER]                # the shops make modules, beacons and steel furnaces while the player builds the next stage
+    if G.FASTER + 1 in by: out = [c for c in out if c[0] != G.FASTER]; n = max(i for i, c in enumerate(out) if c[0] <= G.FASTER + 1 and c[1] != ["upgrade smelters"]) + 1; out[n:n] = [[G.FASTER + 1, *c[1:]] for c in late]
     return out
 
 
@@ -196,7 +199,7 @@ def document(b, cap=2500, silo=99):
     for i, x in enumerate(steps): x["id"] = f"{i + 1:02}"
     max((x for x in steps if x["stage"] <= 2), key=lambda x: x["id"])["stop_feeding"] = True      # the first real smelters feed the mall now; bringing coal to the bootstrap costs more than it gives
     most = base.limits({k: max(x["materials"].get(k, 0) for x in steps) for k in {k for x in steps for k in x["materials"]}})      # the mall keeps enough of everything for the biggest step
-    for i in ("steel-furnace", "assembling-machine-2", "chemical-plant"): most[i] = sum(x["materials"].get(i, 0) for x in steps)      # they take long to make, so the mall may collect all of them while the player builds
+    for i in ("steel-furnace", "assembling-machine-2", "chemical-plant", "fast-splitter"): most[i] = sum(x["materials"].get(i, 0) for x in steps)      # they take long to make, so the mall may collect all of them while the player builds
     for x in steps:
         d = json.loads(zlib.decompress(base64.b64decode(x["blueprint"][1:]))); stock(d["blueprint"]["entities"], most); x["blueprint"] = encode(d)
     supply = [[j, x - ox, y - oy] for (x, y, lane), j in G.supplied(b).items() if lane]

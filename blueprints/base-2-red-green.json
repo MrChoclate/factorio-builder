@@ -3,7 +3,7 @@
  "title": "Whole base 2: red and green science, ammo",
  "stage": "start",
  "order": 2,
- "summary": "Smelters on electric drills, red and green science at 60 a minute, 60 labs, steel, and yellow ammo for the ring.",
+ "summary": "Smelters on electric drills, red and green science at 60 a minute, 60 labs, steel, and yellow ammo for the ring from the first two machines of the military site.",
  "outputs": [
   {
    "item": "automation-science-pack",
@@ -31,36 +31,36 @@
  ],
  "steps": [
   "Every step also holds all steps before it, so paste it over what already stands, in the order of the book. Hold Ctrl+Shift when you paste: later steps replace stone furnaces and yellow belts of the smelters by steel furnaces and red belts on the same spot.",
-  "The power plant is part of the steps: 26 steam engines at the end of this book, on coal from the east side."
+  "The power plant is part of the steps: 28 steam engines at the end of this book, on coal from the east side."
  ],
  "expansion": "Go on with the third book.",
  "inputs": [
   {
    "item": "iron-ore",
-   "per_min": 2400,
-   "where": "west side, belts 2, 3, 10 and 12 of 17 from the north"
+   "per_min": 2550,
+   "where": "west side, belts 2, 3, 5 and 6 of 12 from the north"
   },
   {
    "item": "copper-ore",
-   "per_min": 210,
-   "where": "west side, belt 11 of 17 from the north"
+   "per_min": 270,
+   "where": "west side, belt 4 of 12 from the north"
+  },
+  {
+   "item": "coal",
+   "per_min": 750,
+   "where": "west side, belts 1 and 11 of 12 from the north; east side, belt 12 of 14 from the north"
   },
   {
    "item": "stone",
    "per_min": 270,
-   "where": "north side, belt 3 of 4 from the west"
-  },
-  {
-   "item": "coal",
-   "per_min": 840,
-   "where": "west side, belts 1 and 9 of 17 from the north; north side, belt 1 of 4 from the west; east side, belt 1 of 3 from the north"
+   "where": "west side, belt 12 of 12 from the north"
   },
   {
    "item": "water",
-   "per_min": 4680,
+   "per_min": 5040,
    "where": "east side, pipe, for the power plant"
   }
  ],
- "power_kw": 20986,
+ "power_kw": 21531,
  "tested": "in-game"
 }
