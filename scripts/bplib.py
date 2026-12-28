@@ -388,7 +388,77 @@ class BP:
         return b
 
     # --- power -------------------------------------------------------------
+    def group_arms(self, avoid=(), rounds=6):
+        """Slide inserters along the side of their machine until those of one kind and direction stand side by side, across neighbouring machines too:
+        whoever places them by hand draws them in one go, and the gaps are free for poles. An arm keeps its machine and its belt. Call it before power()."""
+        name = lambda t: self.tile[t]["name"] if t in self.tile else ""
+        fixed = set(avoid) | set(self.poles or ()) | set(self.keepout); wired = {n for a, ca, b, cb in self.wires for n in (a, b)}
+        side, spots = {}, {}                                     # inserter -> (row, machine), tiles it may stand on
+        for t, e in self.tile.items():
+            if "inserter" not in e["name"] or e["entity_number"] in wired: continue
+            v = VEC[e.get("direction", 0)]; k = 2 if e["name"].startswith("long") else 1; ax = (abs(v[1]), abs(v[0])); ends = [(t[0] + s * k * v[0], t[1] + s * k * v[1]) for s in (1, -1)]
+            if any(q not in self.tile for q in ends): continue
+            big = [self.tile[q]["entity_number"] for q in ends if SIZE.get(name(q), 1) > 1 and "splitter" not in name(q)]
+            if not big: continue
+            def fits(q, s):
+                """Whether the arm still reaches the same thing at this end after a move by s tiles."""
+                a, z = self.tile[q], self.tile.get((q[0] + s * ax[0], q[1] + s * ax[1]))
+                if z is a: return True
+                d = VEC[a.get("direction", 0)]
+                if name(q) != "transport-belt" and name(q) != "fast-transport-belt" or (abs(d[0]), abs(d[1])) != ax: return False
+                return all((e2 := self.tile.get((q[0] + i * ax[0], q[1] + i * ax[1]))) and e2["name"] == a["name"] and e2.get("direction", 0) == a.get("direction", 0) for i in range(min(s, 0), max(s, 0) + 1))
+            n = e["entity_number"]; side[n] = (ax, t[0] * ax[1] + t[1] * ax[0], big[0])
+            spots[n] = [q for s in range(-4, 5) for q in [(t[0] + s * ax[0], t[1] + s * ax[1])] if q not in fixed and (q not in self.tile or "inserter" in name(q)) and all(fits(p, s) for p in ends)]
+        faces = {}
+        for n, k in side.items(): faces.setdefault(k, []).append(n)
+        ents = {e["entity_number"]: e for e in self.ents}; at = {n: next(t for t in spots[n] if self.tile.get(t) is ents[n]) for n in side}; key = {n: (ents[n]["name"], ents[n].get("direction", 0)) for n in side}
+        other = {t: (e["name"], e.get("direction", 0)) for t, e in self.tile.items() if "inserter" in e["name"] and e["entity_number"] not in side}; busy = {t: n for n, t in at.items()}
+        def score(ns, ax):
+            """Pairs of equal neighbours around these inserters."""
+            out = 0
+            for n in ns:
+                for s in (1, -1):
+                    q = at[n][0] + s * ax[0], at[n][1] + s * ax[1]; z = busy.get(q); w = key[z] if z else other.get(q)
+                    if w == key[n]: out += .5 if z in ns else 1
+            return out
+        order = sorted(faces, key=lambda k: (k[0], k[1], min(at[n] for n in faces[k]))); groups = [[k] for k in order] + [[a, b] for a, b in zip(order, order[1:]) if a[:2] == b[:2]]
+        for _ in range(rounds):
+            moved = False
+            for g in groups:
+                ns = [n for k in g for n in faces[k]]; ax = g[0][0]; old = [at[n] for n in ns]; best = (score(ns, ax), old); free = sorted({t for n in ns for t in spots[n] if t not in busy or busy[t] in ns} - set(other))
+                for n in ns: del busy[at[n]]
+                def tries(i, used):
+                    if i == len(ns): yield list(used); return
+                    for t in spots[ns[i]]:
+                        if t in free and t not in used: yield from tries(i + 1, used + [t])
+                for p in tries(0, []):
+                    for n, t in zip(ns, p): at[n] = t; busy[t] = n
+                    c = score(ns, ax)
+                    if c > best[0]: best = (c, p)
+                    for t in p: del busy[t]
+                for n, t in zip(ns, best[1]): at[n] = t; busy[t] = n
+                moved |= best[1] != old
+            if not moved: break
+        for t in [t for t, e in self.tile.items() if e["entity_number"] in side]: del self.tile[t]
+        for n, t in at.items(): self.tile[t] = ents[n]; ents[n]["position"] = {"x": t[0] + .5, "y": t[1] + .5}
+
     def power(self, kind="medium-electric-pole", avoid=()):
+        """Poles for everything that needs power. Inserters of one kind move together first, unless that leaves no room for the poles."""
+        tile, spot, n = dict(self.tile), {e["entity_number"]: dict(e["position"]) for e in self.ents}, len(self.ents); wires = len(self.wires); held = set()
+        def back():
+            del self.ents[n:], self.wires[wires:]; self.tile = dict(tile)
+            for e in self.ents: e["position"] = dict(spot[e["entity_number"]])
+        for turn in range(3):
+            if turn < 2: self.group_arms(set(avoid) | held)
+            try: return self._power(kind, avoid)
+            except (RuntimeError, AssertionError):
+                if turn == 2: raise
+                back()
+                if not turn:                                       # once more, with the spots kept free where the poles would stand otherwise
+                    self._power(kind, avoid); held = {t for t, e in self.tile.items() if e["entity_number"] > n}; back()
+                else: print("arms stay as they were:", self.label)
+
+    def _power(self, kind, avoid):
         r, reach = POLES[kind]
         need = {e["entity_number"] for e in self.ents if e["name"] in KW}
         cover = {}

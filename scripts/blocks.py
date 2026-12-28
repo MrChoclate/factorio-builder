@@ -115,7 +115,7 @@ def bootstrap(n=10):
             x = x0 + 2 * i; k = next(s for m, s in steps if i < m)
             for e in (b.add(D, x, y0, S), b.add("stone-furnace", x, y0 + 2), b.add("stone-furnace", x, y0 + 7), b.add(D, x, y0 + 9)): at(k, e)
             b.ins(x, y0 + 4, N); b.ins(x, y0 + 6, S); b.drills += [(ore, (x + 1, y0 + 2)), (ore, (x, y0 + 8))]
-        b.belt((x0, y0 + 5), (end, y0 + 5)); b.poles += [(x0 + 4 * k + 1, y0 + 4) for k in range((n + 1) // 2)]
+        b.belt((x0, y0 + 5), (end, y0 + 5)); b.poles += [(x0 + 4 * k + 3, y0 + 4) for k in range((n + 1) // 2)]
     b.poles = [(-1, y) for y in range(4, 29, 6)]; X = 2 * n; end = X + 15
     smelt(0, 0, n, "iron-plate", ((2, 1), (5, 4), (n, 6)), end); smelt(0, 12, n, "iron-plate", ((n, 9),), end); smelt(0, 24, 4, "copper-plate", ((1, 2), (4, 7)), end)
     for y, m, i, o in ((2, 4, S, 0), (8, 6, N, 10)):             # gears go straight into the belt assembler, belts into a chest
@@ -165,14 +165,15 @@ def labs(cols=5, head=True):
     b.belt((0, 0), (X - 1, 0)); b.belt((-5 if head else 0, 1), (X - 1, 1)); inner = ["automation-science-pack", "logistic-science-pack", "military-science-pack", "chemical-science-pack"]
     flt = lambda l: dict(use_filters=True, filters=[{"index": i + 1, "name": n, "quality": "normal", "comparator": "="} for i, n in enumerate(l)])
     outer = ["production-science-pack", "utility-science-pack", "space-science-pack"]
-    for x in range(1, X, 3):
-        b.ins(x - 1, -1, S); b.ins(x, -1, S, LONG); b.ins(x - 1, 2, N); b.ins(x, 2, N, LONG)
+    for n, x in enumerate(range(1, X, 3), 0 if head else cols):      # an arm of a lab stands beside the same arm of the next lab
+        q = 1 if n % 2 else -1
+        b.ins(x + q, -1, S); b.ins(x - q, -1, S, LONG); b.ins(x + q, 2, N); b.ins(x - q, 2, N, LONG)
         for k in range(3):
             b.add("lab", x, -3 - 4 * k); b.add("lab", x, 4 + 4 * k)
             if k:
-                b.ins(x, -1 - 4 * k, S, **flt(inner)); b.ins(x, 2 + 4 * k, N, **flt(inner)); b.ins(x - 1, -1 - 4 * k, N, **flt(outer)); b.ins(x - 1, 2 + 4 * k, S, **flt(outer))
-        b.ins(x, -13, N); b.ins(x, 14, S)
-    b.poles = [(x + 1, y) for x in range(1, X, 6) for y in (-13, -9, -5, -1, 2, 6, 10, 14)]
+                b.ins(x + q, -1 - 4 * k, S, **flt(inner)); b.ins(x + q, 2 + 4 * k, N, **flt(inner)); b.ins(x - q, -1 - 4 * k, N, **flt(outer)); b.ins(x - q, 2 + 4 * k, S, **flt(outer))
+        b.ins(x + q, -13, N); b.ins(x + q, 14, S)
+    b.poles = [(x, y) for x in range(1, X, 6) for y in (-13, -9, -5, -1, 2, 6, 10, 14)]
     if head:
         b.belt((-12, 15), (-10, 15)); b.splitter(-9, 14, E); b.belt((-8, 15), (X - 1, 15)); b.belt((-8, 14), (-8, -14), (X - 1, -14))
     else: b.belt((0, 15), (X - 1, 15)); b.belt((0, -14), (X - 1, -14))
@@ -477,7 +478,7 @@ def pad(cols=10):
     b.add("cargo-landing-pad", px, py, request_filters={"sections": [{"index": 1, "filters": [{"index": 1, "name": "space-science-pack", "quality": "normal", "comparator": "=", "count": 1000}]}]})
     b.ins(px + 3, py - 1, S, FAST); b.belt((px + 3, py - 2), (px + 3, -15), (0, -15)); b.ins(px + 3, py + 8, N, FAST); b.belt((px + 3, py + 9), (px + 3, 16), (0, 16))
     for y in (py - 1, py + 8): b.add("small-electric-pole", px + 4, y)
-    for x in range(1, X, 3): b.ins(x - 1, -13, N, LONG); b.ins(x - 1, 14, S, LONG)
+    for n, x in enumerate(range(1, X, 3)): q = 1 if n % 2 else -1; b.ins(x - q, -13, N, LONG); b.ins(x - q, 14, S, LONG)
     return Block("pad", b)
 
 
