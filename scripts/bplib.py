@@ -223,12 +223,18 @@ class BP:
         self.bsegs += [(a, mv(p), mv(q)) for a, p, q in sub.bsegs]
 
     def mirror(self):
-        """Mirror left to right (belts, inserters and machines without fluids)."""
-        flip = {E: W, W: E}
+        """Mirror left to right. Machines with fluids must have their ports in the middle of their north and south sides."""
+        flip = {E: W, W: E}; side = {"left": "right", "right": "left"}; m = lambda t: (-t[0] - 1, t[1])
         for e in self.ents:
             e["position"]["x"] = -e["position"]["x"]
             if e.get("direction", 0) in flip:
                 e["direction"] = flip[e["direction"]]
+            for k in ("input_priority", "output_priority"):
+                if e.get(k) in side: e[k] = side[e[k]]
+        self.pipes = {m(t): (n, {flip.get(o, o) for o in d}) for t, (n, d) in self.pipes.items()}
+        self.segs = [(a, *sorted((m(p), m(q)))) for a, p, q in self.segs]
+        self.ports = {m(t): [(flip.get(i, i), n) for i, n in l] for t, l in self.ports.items()}
+        if hasattr(self, "room"): self.room = {m(t) for t in self.room}
         self.tile = {(-x - 1, y): e for (x, y), e in self.tile.items()}
         self.bsegs = [(a, *sorted(((-p[0] - 1, p[1]), (-q[0] - 1, q[1])))) for a, p, q in self.bsegs]
         return self
@@ -349,6 +355,7 @@ class BP:
             if e["_s"] == k or (e["_s"] < k and not only):
                 num[e["entity_number"]] = len(num) + 1; up = e.get("_up")      # _up: (stage, name) of the better piece that replaces this one
                 out.ents.append({**{a: v for a, v in e.items() if a[0] != "_"}, "entity_number": len(num), "name": up[1] if up and up[0] <= k else e["name"]})
+                if e.get("_ms", 0) > k: out.ents[-1].pop("items")                # _ms: stage that brings the modules
         out.tile = {t: out.ents[num[e["entity_number"]] - 1] for t, e in self.tile.items() if e["entity_number"] in num}
         out.wires = [[num[a], c, num[b], d] for a, c, b, d in self.wires if a in num and b in num]
         out.powered = True

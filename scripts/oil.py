@@ -175,7 +175,7 @@ def oil_one(refineries=9, heavy=4, light=9, plastic=(4, 4, 5), solid=5, rocket=5
         else: b.machine(A3, x, yn, "rocket-fuel", S, {0: "light"}, items=speed(4)); b.ins(x - 1, yn - 2, N, FAST); b.ins(x, yn - 2, S, LONG)
         x += 3
     b.belt((g + 3, yn - 3), (last, yn - 3)); b.belt((g + 3 + 3 * solid, yn - 4), (last + 1, yn - 4)); b.fuel = (last + 2, yn - 4)
-    b.now = "acid"; hop("heavy", (0, yc - 6), (0, yc - 4)); row("heavy", 0, 0, yc - 7); b.machine(CH, 1, yc - 9, "lubricant", S); b.out["lubricant"] = (2, yc - 12)
+    b.now = "acid"; hop("heavy", (0, yc - 6), (0, yc - 4)); row("heavy", 0, 0, yc - 7); b.machine(CH, 1, yc - 9, "lubricant", S); b.out["lubricant"] = (2, yc - 11)
     b.ports, b.nets = {}, {}
-    b.power("medium-electric-pole"); b.powered = True
+    b.power("medium-electric-pole"); b.powered = True; del b.add
     return b

@@ -48,16 +48,21 @@ class Base:
             for e in S.decode(st["blueprint"])[0].get("entities", []) if st.get("blueprint") else []:
                 b.ents.append(dict(e, entity_number=len(b.ents) + 1)); b.at.append(k)
         # a better piece on the spot of an older one of the same kind replaces it: the old piece takes its name, and swap keeps what was there first
-        kind = lambda n: next((k for k in ("transport-belt", "underground-belt", "splitter", "furnace", "inserter") if n.endswith(k)), None); spot, b.swap, drop = {}, defaultdict(list), set()
+        kind = lambda n: next((k for k in ("transport-belt", "underground-belt", "splitter", "furnace", "inserter", "oil-refinery", "chemical-plant") if n.endswith(k)), "assembler" if n.startswith("assembling-machine") else None); b.mods = defaultdict(list); spot, b.swap, drop = {}, defaultdict(list), set()
         for i, e in enumerate(b.ents):
             q = (e["position"]["x"], e["position"]["y"], kind(e["name"]))
-            if q[2] and q in spot: b.swap[b.at[i]].append((spot[q], b.ents[spot[q]]["name"], e["name"])); b.ents[spot[q]]["name"] = e["name"]; drop.add(i)
+            m = Counter()
+            for x in e.get("items") or []: m[x["id"]["name"]] += len(x["items"].get("in_inventory", []))
+            if m: b.mods[b.at[i]].append((spot[q] if q[2] and q in spot else i, dict(m)))
+            if q[2] and q in spot and b.ents[spot[q]]["name"] == e["name"]: drop.add(i)
+            elif q[2] and q in spot: b.swap[b.at[i]].append((spot[q], b.ents[spot[q]]["name"], e["name"])); b.ents[spot[q]]["name"] = e["name"]; drop.add(i)
             else: spot[q] = i
         b.first = {i: o for l in reversed([b.swap[k] for k in sorted(b.swap)]) for i, o, _ in l}      # piece -> its name when it was placed
         if drop:
             new = {}; keep = [i for i in range(len(b.ents)) if i not in drop]
             for n, i in enumerate(keep): new[i] = n
             b.ents, b.at = [dict(b.ents[i], entity_number=n + 1) for n, i in enumerate(keep)], [b.at[i] for i in keep]
+            b.mods = {k: [(new[i], m) for i, m in l] for k, l in b.mods.items()}
             b.swap = {k: [(new[i], o, n) for i, o, n in l] for k, l in b.swap.items()}; b.first = {new[i]: o for i, o in b.first.items()}
         b.gone = {}                                            # piece -> step that removes it
         where = {(math.floor(e["position"]["x"]), math.floor(e["position"]["y"])): i for i, e in enumerate(b.ents)}

@@ -8,25 +8,25 @@ import base, build, planner as P, realize as Z
 from bplib import *
 from compose import Block
 import math, random
+from collections import defaultdict
 from oil import *
 
 A1, A2, A3 = "assembling-machine-1", "assembling-machine-2", "assembling-machine-3"
 FLUID = {"acid": "acid", "lubricant": "lubricant", "water": "water", "crude": "crude"}
 # assembler, targets a minute, items brought in from other blocks, rows to try, goal lanes, fluids
+GREEN, RED_C = "electronic-circuit", "advanced-circuit"
 SMALL = {
-    "military": (A2, {"military-science-pack": 60}, (), (2, 3, 4), [({"N": "military-science-pack"}, 8)], []),
-    "lds": (A2, {"low-density-structure": 30}, (), (1, 2), [({"N": "low-density-structure"}, 4)], []),
-    "processing": (A2, {"processing-unit": 20}, (), (2, 3, 4, 5), [({"N": "processing-unit"}, 8)], ["acid"]),
-    "frames": (A2, {"flying-robot-frame": 20}, (), (2, 3, 4), [({"N": "flying-robot-frame"}, 8)], ["lubricant"]),
+    "circuits": (A2, {GREEN: 1250}, (), (1, 2, 3), [({"N": GREEN, "S": GREEN}, 8)], []),
+    "robots": (A2, {"construction-robot": 5, "logistic-robot": 5}, (GREEN, RED_C, "flying-robot-frame"), (1, 2), [], []),
+    "purple": (A2, {"production-science-pack": 60}, (GREEN, RED_C), (3, 4, 5, 6), [({"N": "production-science-pack"}, 8)], []),
+    "processing": (A2, {"processing-unit": 88}, (RED_C,), (4, 5, 6, 7), [({"N": "processing-unit"}, 8)], ["acid"]),
+    "lds": (A2, {"low-density-structure": 106}, (), (1, 2), [({"N": "low-density-structure"}, 4)], []),
     "yellow": (A2, {"utility-science-pack": 60}, ("low-density-structure", "processing-unit", "flying-robot-frame"), (1, 2), [({"N": "utility-science-pack"}, 4)], []),
-    "modules": (A2, {"productivity-module": 22}, (), (3, 4, 5), [({"N": "productivity-module"}, 4)], []),
-    "furnaces": (A2, {"electric-furnace": 20}, (), (2, 3), [({"N": "electric-furnace"}, 4)], []),
-    "rails": (A1, {"rail": 300}, (), (1, 2, 3), [({"N": "rail"}, 4)], []),
-    "processing b": (A2, {"processing-unit": 17.5}, (), (2, 3, 4, 5), [({"N": "processing-unit"}, 8)], ["acid"]),      # the rocket a minute: 43 of each part, because modules in the silo add 16 %, and a little more
-    "lds b": (A2, {"low-density-structure": 36}, (), (1, 2), [({"N": "low-density-structure"}, 4)], []),
-    "purple": (A2, {"production-science-pack": 30}, ("rail", "productivity-module", "electric-furnace"), (1, 2), [({"N": "production-science-pack"}, 4)], []),
+    "space": (A2, {"rocket-silo": .05, "cargo-landing-pad": .02, "space-platform-starter-pack": .02}, ("low-density-structure", "processing-unit", "electric-engine-unit"), (2, 3, 4), [], ["water"]),
 }
-
+P.KIND.update({(k, j): A3 for k, j in (("processing", "processing-unit"), ("lds", "low-density-structure"), ("yellow", "utility-science-pack"))})      # these come after purple science, when the fastest assemblers exist
+P.RED |= {"circuits", "processing", "lds", "purple"}
+P.SPREAD.update({"processing": 130, "purple": 130, "space": 130}); P.CIRCUIT_SPARE["processing"] = 1.05; P.KIND["robots", "roboport"] = A2
 
 WHY = None      # a list here collects the broken rules of every trial
 
@@ -41,7 +41,7 @@ def small(name):
     return pickle.load(open(f, "rb"))
 
 
-def _small(name, evals=400, seeds=3):
+def _small(name, evals=400, seeds=4):
     """Lay out one small block. Bounded by a number of trials, so it always gives the same block."""
     asm, targets, extra, rows, goals, fluids = SMALL[name]
     P.STAGES[name] = (asm, targets, tuple(targets)); P.EXTRA[name] = set(extra); ext = P.EXTERNAL | set(extra)
@@ -242,10 +242,14 @@ def advanced(pairs=7):
             b.machine(A2, x + 5, y(3), "copper-cable"); b.ins(x + 5, y(5), z, "fast-inserter")
             b.ins(x + 3, y(3), E, "fast-inserter"); b.ins(x + 7, y(3), W, "fast-inserter")
         b.belt((-1, y(0)), (w - 2, y(0))); b.belt((0, y(6)), (w - 5, y(6)))
-        t = "" if not r else "#2"; ins["copper-plate" + t] = ((-1, y(6)), E, 90 * pairs)
-        ins["electronic-circuit" + t] = ((-1, -1 if not r else 13), S, 90 * pairs); ins["plastic-bar" + t] = ((-1, 1 if not r else 15), N, 90 * pairs)
+        t = "" if not r else "#2"; ins["copper-plate" + t] = ((-1, y(6)), E, 67 * pairs)
+        ins["electronic-circuit" + t] = ((-1, -1 if not r else 13), S, 67 * pairs); ins["plastic-bar" + t] = ((-1, 1 if not r else 15), N, 65 * pairs)
     b.belt((0, 7), (w, 7)); b.power("medium-electric-pole", {i[0] for i in ins.values()}); b.powered = True
-    return Block("advanced", b, ins, {"out0": ((w + 1, 7), E, {"advanced-circuit": 45 * pairs * 2})})
+    for t, e in b.tile.items():
+        if t[1] in (0, 14) and e["name"] == "transport-belt": e["_red"] = 1      # one lane of circuits and one of plastic: red once the machines are fast
+    r = Block("advanced", b, ins, {"out0": ((w + 1, 7), E, {"advanced-circuit": 45 * pairs * 2})})
+    keep = {id(e) for t, e in b.tile.items() if t[0] <= 11 * 4 - 1 or t[1] == 7}; r.wait = {e["entity_number"] for e in b.ents if id(e) not in keep and "pole" not in e["name"]}      # until robots four pairs are enough
+    return r
 
 
 def frames(n=5):
@@ -262,17 +266,80 @@ def frames(n=5):
     for k in range(4): x = 1 + 4 * k; b.machine("chemical-plant", x, 16, "battery", S, items=fill("speed-module", 3, 4)); b.ins(x - 1, 14, N, F); b.ins(x, 14, S, L)
     for x in range(0, 16): pipe("acid", x, 18)
     b.ports, b.nets = {}, {}; b.power("medium-electric-pole"); b.powered = True; b.belt((-2, 6), (-2, 6), last=E)
-    return Block("frames", b, {"electronic-circuit": ((-1, -2), S, 56), "engine-unit": ((-1, 0), N, 28), "steel-plate": ((-1, 5), S, 28), "electronic-circuit#2": ((-1, 13), N, 84), "iron-plate": ((-5, 12), S, 56), "copper-plate": ((-5, 14), N, 56)},
-                 {"out0": ((w + 1, 5), E, {"flying-robot-frame": 28}), "engines": ((w + 1, 6), E, {"electric-engine-unit": 8})}, {"lubricant": [((-2, -3), E)], "acid": [((16, 18), W)]})
+    return Block("frames", b, {"electronic-circuit": ((-1, -2), S, 56), "engine-unit": ((-1, 0), N, 22), "steel-plate": ((-1, 5), S, 28), "electronic-circuit#2": ((-1, 13), N, 84), "iron-plate": ((-5, 12), S, 56), "copper-plate": ((-5, 14), N, 56)},
+                 {"out0": ((w + 1, 5), E, {"flying-robot-frame": 28}), "engines": ((w + 1, 6), E, {"electric-engine-unit": 10})}, {"lubricant": [((-2, -3), E)], "acid": [((16, 18), W)]})
 
 
-def module_chest(b, n=40):
+def module_chest(b, n=8):
     """A chest with productivity modules for the player beside the last module maker: the belt takes all others to purple science."""
-    x, y = max((e["position"]["x"], e["position"]["y"]) for e in b.ents if e.get("recipe") == "productivity-module"); x += 2
-    i = b.add("inserter", x - .5, y - .5, W, control_behavior={"circuit_enabled": True, "circuit_condition": {"first_signal": {"name": "productivity-module"}, "constant": n, "comparator": "<"}})
-    c = b.add("iron-chest", x + .5, y - .5); p = b.add("medium-electric-pole", x + .5, y + 1.5); b.wires.append([c["entity_number"], 1, i["entity_number"], 1])
-    q = min((e for e in b.ents if e["name"] == "medium-electric-pole" and e is not p), key=lambda e: (e["position"]["x"] - x - .5) ** 2 + (e["position"]["y"] - y - 1.5) ** 2); b.wires.append([q["entity_number"], 5, p["entity_number"], 5])
-    return [i, c, p]
+    at = [(e["position"]["x"] - .5, e["position"]["y"] - .5) for e in b.ents if e.get("recipe") == "productivity-module"]
+    x, y, o = next((int(x) + 2 * o, int(y) + r, o) for x, y in at for o in (1, -1) for r in (0, 1, -1) if not {(x + 2 * o, y + r), (x + 3 * o, y + r)} & set(b.tile))
+    i = b.add("inserter", x, y, W if o > 0 else E, control_behavior={"circuit_enabled": True, "circuit_condition": {"first_signal": {"name": "productivity-module"}, "constant": n, "comparator": "<"}})
+    c = b.add("iron-chest", x + o, y); b.wires.append([c["entity_number"], 1, i["entity_number"], 1])
+    assert any("pole" in e["name"] and max(abs(e["position"]["x"] - x - .5), abs(e["position"]["y"] - y - .5)) <= 3 for e in b.ents), "no power for the module chest"
+
+
+def blue_strip(packs=16, engines=5):
+    """Blue science and all engines in one strip: every engine machine hands its engines straight to the pack machine below it. The last ones make the engines for robot frames."""
+    b = BP("Blue science and engines", ["chemical-science-pack", "engine-unit"]); n = packs + engines; w = 3 * n; F, L = "fast-inserter", "long-handed-inserter"
+    b.belt((-12, -6), (-3, -6)); b.belt((-7, 0), (w - 2, 0)); b.belt((-13, 1), (w - 2, 1)); b.belt((0, 11), (3 * packs, 11)); b.belt((-1, 12), (3 * packs - 2, 12)); b.belt((3 * packs + 1, 7), (w, 7))
+    for x, r in ((-10, "iron-gear-wheel"), (-6, "pipe"), (-3, "pipe")): b.machine(A2, x, -3, r); b.ins(x, -5, N, F)
+    b.ins(-11, -5, N, F); b.ins(-10, -1, N, L); b.ins(-9, -1, N, L); b.ins(-6, -1, N, F); b.ins(-3, -1, N, F)
+    for k in range(n):
+        x = 3 * k + 1; b.machine(A2, x, 4, "engine-unit"); b.ins(x - 1, 2, N); b.ins(x, 2, N, L); b.ins(x, 6, N)
+        if k < packs: b.machine(A2, x, 8, "chemical-science-pack"); b.ins(x - 1, 10, S, L); b.ins(x, 10, N)
+    ins = {"iron-plate": ((-13, -6), E, 330), "steel-plate": ((-12, 0), S, 84), "advanced-circuit": ((-1, 11), S, 90), "sulfur": ((-1, 13), N, 30)}
+    b.power("medium-electric-pole", {i[0] for i in ins.values()} | {(w + 1, 7), (3 * packs + 1, 11)}); b.powered = True
+    return Block("blue", b, ins, {"out0": ((3 * packs + 1, 11), E, {"chemical-science-pack": 60}), "engines": ((w + 1, 7), E, {"engine-unit": 24})})
+
+
+AMMO = 3             # stage that makes the first magazines; the rest of the military site comes at stage MILITARY
+MILITARY = 6
+
+
+def military(packs=7, red=4):
+    """Military science and all ammo in one strip. Magazines and red ammo share the belt at y 14, one lane each. It passes the pack machines first;
+    the inserter at its end hands what is left to the ring. The filter of that inserter (b.switch) chooses yellow or red ammo."""
+    b = BP("Military science and ammo", ["military-science-pack", "firearm-magazine"]); w = 3 * packs; F, L = "fast-inserter", "long-handed-inserter"; early = []
+    def first(*l): early.extend(e["entity_number"] for e in l if e)
+    n = len(b.ents); b.belt((-16, 8), (-10, 8)); b.belt((-14, 14), (w, 14))
+    for x in (-14, -11): b.machine(A1, x, 11, "firearm-magazine"); b.ins(x, 9, N, F); b.ins(x, 13, N)
+    flt = lambda i: dict(use_filters=True, filters=[{"index": 1, "name": i, "quality": "normal", "comparator": "="}])
+    b.switch = b.ins(w + 1, 14, W, F, **flt("firearm-magazine"))["entity_number"]; first(*b.ents[n:])
+    b.belt((-9, 8), (-9, 1), (w - 2, 1)); b.belt((0, 6), (w, 6)); b.belt((-2, 11), (-2, 13), (w - 2, 13)); b.belt((-12, 20), (3 * red - 13, 20))
+    b.ug((-4, 0), (-4, 2), S); b.belt((-4, 3), (-4, 8), (-6, 8)); b.machine(A2, -5, 11, "stone-wall"); b.ins(-6, 9, N, F); b.ins(-5, 9, N, F); b.ins(-3, 11, W, F)
+    for k in range(red): x = 3 * k - 10; b.machine(A2, x, 17, "piercing-rounds-magazine"); b.ins(x - 1, 15, N); b.ins(x, 15, S); b.ins(x, 19, S)
+    for k in range(packs):
+        x = 3 * k + 1; b.machine(A2, x, 4, "grenade"); b.ins(x, 2, N, F); b.machine(A2, x, 10, "military-science-pack")
+        b.ins(x, 7, N, L); b.ins(x - 1, 8, S, L); b.ins(x, 12, S); b.ins(x - 1, 12, S, L)
+    ins = {"iron-plate": ((-16, 7), S, 390), "coal": ((-16, 9), N, 300), "stone-brick": ((-4, -1), S, 300), "steel-plate": ((-12, 19), S, 30), "copper-plate": ((-12, 21), N, 60)}
+    n = len(b.ents); b.power("small-electric-pole", {i[0] for i in ins.values()} | {(w + 2, 14), (w + 1, 6)}); b.powered = True; first(*b.ents[n:])
+    r = Block("military", b, ins, {"out0": ((w + 1, 6), E, {"military-science-pack": 60}), "ammo": ((w + 2, 14), E, {"firearm-magazine": 30})})
+    r.wait, r.wait_stage = {e["entity_number"] for e in b.ents} - set(early), MILITARY; r.late = {j: MILITARY for j in ins if j != "iron-plate"}; r.first = {"out0": MILITARY}
+    return r
+
+
+def workshop(modules=400, fast=90, beacons=45):
+    """Speed modules, beacons and the fastest assemblers for the upgrades, into chests that stop when there are enough. The assemblers are made from gears up."""
+    b = BP("Workshop", ["speed-module", "beacon", A3]); m = lambda x, y, r: b.machine(A2, x, y, r); L = "long-handed-inserter"; T = [8, 11, 14, 17, 20]
+    m(0, 0, "iron-gear-wheel"); m(4, -2, A1); m(4, 2, A2); m(8, 2, A3); m(24, -2, "beacon"); m(28, -2, "copper-cable")
+    for x in T: m(x, -2, "speed-module"); b.ins(x, -4, N); b.ins(x, 0, N)
+    b.belt((-3, 2), (-3, -6), (5, -6)); b.belt((30, -5), (3, -5)); b.belt((21, 1), (11, 1)); b.belt((30, 1), (24, 1)); b.belt((-3, 5), (4, 5))
+    for x, y, d, k in ((-2, 0, W, "inserter"), (2, -1, W, "inserter"), (2, 1, W, "inserter"), (4, 0, N, "inserter"), (4, -4, N, "inserter"), (3, -4, N, L), (4, 4, S, "inserter"), (6, 2, W, "inserter"), (10, 1, E, "inserter"), (24, -4, N, "inserter"), (24, 0, S, "inserter"), (26, -2, E, "inserter"), (28, 0, S, "inserter")): b.ins(x, y, d, k)
+    for item, n, c, i in ((A3, fast, (8, 5), (8, 4)), ("speed-module", modules, (12, 3), (12, 2)), ("beacon", beacons, (23, 1), (23, 0))):
+        c = b.add("iron-chest", *c); i = b.ins(*i, N, control_behavior={"circuit_enabled": True, "circuit_condition": {"first_signal": {"name": item}, "constant": n, "comparator": "<"}}); b.wires.append([c["entity_number"], 1, i["entity_number"], 1])
+    ins = {"iron-plate": ((-3, 3), N, 40), "steel-plate": ((-3, 4), S, 3), "electronic-circuit#2": ((-3, 6), N, 10), "electronic-circuit": ((30, -6), S, 45), "advanced-circuit": ((30, -4), N, 48), "copper-plate": ((30, 0), S, 5), "steel-plate#2": ((30, 2), N, 10)}
+    b.power("medium-electric-pole", {i[0] for i in ins.values()} | {(9, 5), (13, 3), (22, 1)}); b.powered = True
+    return Block("workshop", b, ins)
+
+
+def flipped(bl):
+    """The same block, mirrored left to right, for the half of the base that is fed from the east."""
+    r = copy.deepcopy(bl); r.bp.mirror(); f = {E: W, W: E}; m = lambda t: (-t[0] - 1, t[1]); g = lambda d: f.get(d, d)
+    r.ins = {j: (m(t), g(d), q) for j, (t, d, q) in r.ins.items()}; r.outs = {o: (m(t), g(d), q) for o, (t, d, q) in r.outs.items()}
+    r.pipes = {n: [(m(t), g(d)) for t, d in l] for n, l in r.pipes.items()}; r.west = [(j, m(t)) for j, t in r.west]
+    r.box = (-r.box[2] - 1, r.box[1], -r.box[0] - 1, r.box[3]); r.mirrored = not getattr(r, "mirrored", False)
+    return r
 
 
 def beacon_shop(beacons=6, modules=24):
@@ -314,6 +381,49 @@ def silo_boost():
     for x, y in ((-5, -2), (1, -5)): b.add("medium-electric-pole", x, y)
     b.powered = True
     return Block("silo+", b, {"processing-unit": ((-3, -7), S, 33.2), "low-density-structure": ((0, -7), S, 33.2), "rocket-fuel#2": ((3, -7), S, 33.2)})
+
+
+def defer(bl, share):
+    """bl.wait: the pieces that a site does not need while it works at this share of its rate. Machines that hand things to each other stay together; belts that then lead nowhere wait too."""
+    b = bl.bp; T = {t: e["entity_number"] for t, e in b.tile.items()}; ent = {e["entity_number"]: e for e in b.ents}; hands = []; near = defaultdict(set)
+    for t, e in b.tile.items():
+        if "inserter" in e["name"]:
+            d = VEC[e.get("direction", 0)]; k = 2 if "long" in e["name"] else 1; a, z = ((t[0] + s * k * d[0], t[1] + s * k * d[1]) for s in (1, -1)); hands.append((e["entity_number"], a, z))
+            if all("assembling" in b.tile.get(q, {"name": ""})["name"] for q in (a, z)): near[T[a]].add(T[z]); near[T[z]].add(T[a])
+    groups, seen = [], set()
+    for n, e in ent.items():
+        if "assembling" in e["name"] and n not in seen:
+            g = {n}; todo = [n]
+            for q in todo: todo += [z for z in near[q] if z not in g and not g.add(z)]
+            seen |= g; groups.append(g)
+    under = {p if b.tile[p]["type"] == "input" else q: q if b.tile[p]["type"] == "input" else p for _, p, q in b.bsegs}
+    def nxt(t):
+        e = b.tile[t]
+        if t in under: return [under[t]]
+        d = VEC[e.get("direction", 0)]; own = [q for q, v in b.tile.items() if v is e] if "splitter" in e["name"] else [t]
+        return [(q[0] + d[0], q[1] + d[1]) for q in own if "belt" in b.tile.get((q[0] + d[0], q[1] + d[1]), {"name": ""})["name"] or "splitter" in b.tile.get((q[0] + d[0], q[1] + d[1]), {"name": ""})["name"]]
+    belts = [t for t, e in b.tile.items() if "belt" in e["name"] or "splitter" in e["name"]]; go = {t: nxt(t) for t in belts}; back = defaultdict(list)
+    for t, l in go.items(): [back[q].append(t) for q in l]
+    def flood(start, g):
+        s = set(start); todo = list(s)
+        for t in todo: todo += [q for q in g[t] if q not in s and not s.add(q)]
+        return s
+    ends_in = [(t[0] + VEC[d][0], t[1] + VEC[d][1]) for t, d, _ in bl.ins.values()]; ends_out = [(t[0] - VEC[d][0], t[1] - VEC[d][1]) for t, d, _ in bl.outs.values()]; one = lambda q: q in go
+    def waits(off):
+        hold = {h for h, a, z in hands if T.get(a) in off or T.get(z) in off}; live = [(a, z) for h, a, z in hands if h not in hold]
+        fed = flood([t for t in ends_in if one(t)] + [z for a, z in live if one(z)], go); used = flood([t for t in ends_out if one(t)] + [a for a, z in live if one(a)], back); keep = {T[t] for t in fed & used}
+        return off | hold | {T[t] for t in belts} - keep
+    out = set(ends_out); main = [e["recipe"] for e in ent.values() if e.get("recipe") in {j for _, _, q in bl.outs.values() for j in q}]; total = len(main); rate = lambda g: sum(ent[n].get("recipe") in main for n in g); off = set(); left = total
+    while True:
+        c = [(len(waits(off | g)) - len(waits(off)), i) for i, g in enumerate(groups) if not g & off and rate(g) and left - rate(g) >= share * total - .01]
+        if not c: break
+        g = groups[max(c)[1]]; off |= g; left -= rate(g)
+    bl.wait = waits(off); return bl
+
+
+def full_silo():
+    b = silo_boost().bp; b.add("rocket-silo", 0, 0, items=fill("productivity-module", 4, 4))
+    return Block("silo", b, {"processing-unit": ((-3, -7), S, 43.2), "low-density-structure": ((0, -7), S, 43.2), "rocket-fuel": ((3, -7), S, 43.2)})
 
 
 BOILERS = 66          # a red belt of coal feeds this many; half of them run on a yellow one
@@ -371,8 +481,8 @@ def _powered(b): b.power("small-electric-pole"); return b
 
 def ring_entry():
     """Where yellow and red ammo join and enter the defence ring."""
-    b = BP("Ring entry", ["firearm-magazine"]); b.splitter(0, 0, S); b.belt((0, 1), (0, 2), last=S)
-    r = Block("ring entry", b, {"firearm-magazine": ((0, -1), S, 55), "piercing-rounds-magazine": ((1, -1), S, 15)}); r.late = {"piercing-rounds-magazine": 2}
+    b = BP("Ring entry", ["firearm-magazine"]); b.belt((0, 0), (0, 2), last=S)
+    r = Block("ring entry", b, {"firearm-magazine": ((0, -1), S, 30)})
     return r
 
 
@@ -385,7 +495,7 @@ def battery(n=2):
     return Block("battery", b, {"iron-plate": ((-4, -1), S, 22), "copper-plate": ((-4, 1), N, 22)}, {"out": ((3 * n, 1), E, {"battery": 11 * n})}, {"acid": [((-2, 7), E)]})
 
 
-MORE = ((), ("stone-furnace", ">|", "assembling-machine-1", ">|", "pipe-to-ground", ">|", "electric-mining-drill", ">|", "|<", "underground-belt", "<", "transport-belt", ">", "fast-transport-belt", ">|"))      # extra machines of the mall; the south row, because the north one is longer
+MORE = ((), ("stone-furnace", ">|", "assembling-machine-1", ">|", "pipe-to-ground", ">|", "electric-mining-drill", ">|", "|<", "underground-belt", "<", "transport-belt", ">", "fast-transport-belt", ">|", "steel-furnace", ">|", "steel-furnace", ">|"))      # extra machines of the mall; the south row, because the north one is longer
 
 
 def mall(limit=None, more=MORE, makers=3):
@@ -401,6 +511,13 @@ def plain_chests(b):
     return b
 
 
+def oil_site_one():
+    b = oil_one(fill=fill); half = 1480
+    outs = {f"plastic{k}": (t, N, {"plastic-bar": half * n / 13}) for (k, t), n in zip(enumerate(b.plastic), (4, 4, 5))}
+    outs["sulfur"] = (b.sulfur, E, {"sulfur": 40}); outs["fuel"] = (b.fuel, E, {"rocket-fuel": 43.5})
+    return Block("oil", b, {"coal": (b.coal, W, 740), "iron-plate": (b.iron, W, 30)}, outs, {"crude": [((-3, 21), E)], "water": [((-3, 19), E)], "acid": [(b.out["acid"], N)], "lubricant": [(b.out["lubricant"], S)]})
+
+
 def library(log=print, fresh=False):
     f = os.path.join(tempfile.gettempdir(), "goal-blocks.pkl")
     if os.path.exists(f) and not fresh: return pickle.load(open(f, "rb"))
@@ -408,18 +525,15 @@ def library(log=print, fresh=False):
     with mp.get_context("fork").Pool(4) as p: made = p.map(small, SMALL, chunksize=1)
     bad = [(k, m) for k, m in zip(SMALL, made) if isinstance(m, str)]; assert not bad, bad
     lib = dict(zip(SMALL, made))
-    rg, bl = build.science_red_green(), build.science_blue()
-    A, L = "automation-science-pack", "logistic-science-pack"
-    lib["red-green"] = real("red-green", rg, P.groups("start")[2], {"red+green": 120}); lib["blue"] = real("blue", bl, P.groups("blue")[2], {"chemical-science-pack": 60})
-    m = lib["modules"]; m.ins = {j: (t, d, r * 20 / 22) for j, (t, d, r) in m.ins.items()}      # built for 22 because its lanes are uneven, used for 20
-    module_chest(m.bp); lib["modules"] = Block(m.name, m.bp, m.ins, m.outs, m.pipes)
-    lib["oil"], lib["plastic"], lib["mall"] = oil_main(), oil_plastic(), mall()
-    r = build.robot_factory(); lib["robots"] = real("robots", r, P.groups("robots")[2], {}); plain_chests(r.b)
-    lib["robots"].outs["out0"][2]["military-science-pack"] = 60; lib["robots"].outs["out1"][2]["piercing-rounds-magazine"] = 15
-    r = build.rocket_parts(); lib["rocket parts"] = real("rocket parts", r, P.groups("rocket")[2], {"silo parts": 20}); plain_chests(r.b)
-    lib["fuel"], lib["silo"], lib["pad"], lib["ammo"], lib["ring entry"], lib["battery"] = fuel_site(), silo(), pad(), ammo(), ring_entry(), battery()
-    lib["fuel+"] = fuel_boosted()
-    lib["silo+"], lib["plant"], lib["beacons"] = silo_boost(), plant(), beacon_shop()
+    rg = build.science_red_green(); lib["red-green"] = real("red-green", rg, P.groups("start")[2], {"red+green": 120})
+    m = lib["purple"]; module_chest(m.bp); lib["purple"] = Block(m.name, m.bp, m.ins, m.outs, m.pipes)
+    lib["blue"] = blue_strip(); defer(lib["circuits"], .5)
+    lib["advanced"], lib["frames"], lib["workshop"], lib["oil"], lib["mall"] = advanced(), frames(), workshop(), oil_site_one(), mall()
+    lib["pad"], lib["military"], lib["ring entry"], lib["silo"], lib["plant"] = pad(), military(), ring_entry(), full_silo(), plant()
+    plain_chests(lib["robots"].bp); plain_chests(lib["space"].bp)
+    m = lib["robots"]; m.ins = {j: (t, d, r * .8) for j, (t, d, r) in m.ins.items()}      # they are only made until there are enough
+    m = lib["space"]; m.ins = {j: (t, d, r * .4) for j, (t, d, r) in m.ins.items()}
+    for k in ("purple", "processing", "lds", "yellow", "space", "silo"): lib[k] = flipped(lib[k])
     lib["labs"], lib["labs+"] = labs(), labs(head=False)
     for j in ("coal", "stone", "iron-ore"): lib["raw:" + j] = raw(j)
     pickle.dump(lib, open(f, "wb"))

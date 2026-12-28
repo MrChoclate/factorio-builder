@@ -6,7 +6,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import goalbase as G, test_base as T
 from bplib import encode
 
-PACKS = {1: 1, 2: 2, 3: 2, 4: 3, 5: 4, 6: 4, 7: 5, 8: 6, 9: 6, 10: 7, 11: 7}      # colours that a stage has
+ORDER = [p + "-science-pack" for p in ("automation", "logistic", "chemical", "military", "production", "utility", "space")]
+PACKS = {1: 1, 2: 2, 3: 2, 4: 3, 5: 3, 6: 5, 7: 5, 8: 6, 9: 7}      # colours that a stage has
 
 
 def ports(b, stages):
@@ -19,7 +20,7 @@ def ports(b, stages):
         s = stages[{G.RING: last, G.WALL: last + 1}.get(k, k - 1)]
         n = min(k, last); have = {(t, e["_s"]) for t, e in b.tile.items() if t in starts}
         belts = [[j, *(outer[t] if k >= G.RING else t)] for t, j in starts.items() if any(u == t and st <= n for u, st in have)]
-        out.append(dict(id=str(k), string=encode(s.obj()), belts=belts, sinks=[], fluids=[[f.split("#")[0], *t] for f, t in (b.outer_pipes if k >= G.RING else b.wells).items() if n > 3 or "#" in f], packs=T.PACKS[:PACKS[n]]))
+        out.append(dict(id=str(k), string=encode(s.obj()), belts=belts, sinks=[], fluids=[[f.split("#")[0], *t] for f, t in (b.outer_pipes if k >= G.RING else b.wells).items() if n > 3 or "#" in f], packs=ORDER[:PACKS[n]]))
     return out
 
 

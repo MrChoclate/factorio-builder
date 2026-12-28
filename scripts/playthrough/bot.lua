@@ -2,6 +2,7 @@
 local P = helpers.json_to_table(require("plan"))
 local WALK, REACH, CLICK, DRAG, GRAB, DETOUR = 9, 10, 0.35, 0.10, 0.5, 1.3
 local AHEAD = 14
+local JOIN = 12                    -- before this step, belts that join what already runs go down last; later the walk back costs more than it saves
 local CLICKED = {["furnace"]=1,["assembling-machine"]=1,["lab"]=1,["rocket-silo"]=1,["mining-drill"]=1,["boiler"]=1,["generator"]=1,["storage-tank"]=1,["offshore-pump"]=1}
 local ORE = {["iron-ore"]=1,["copper-ore"]=1,["coal"]=1,["stone"]=1}
 local SM = {["iron-plate"]={"iron-ore",1},["copper-plate"]={"copper-ore",1},["stone-brick"]={"stone",2},["steel-plate"]={"iron-plate",5}}
@@ -370,6 +371,7 @@ local function finish(o, j)
     elseif i == "steam-engine" then S.engines = S.engines + n elseif i == "boiler" then S.boilers = S.boilers + n
     elseif i == "pumpjack" then S.jacks = S.jacks + n; f.technologies["oil-processing"].researched = true end
   end
+  for _, x in pairs(o.m or {}) do local e = ent[x[1]]; local v = e and e.valid and e.get_module_inventory(); if v then for i, n in pairs(x[2]) do v.insert{name=i, count=n} end end end
   o.done = true; S.done = S.done + 1; S.od[j] = true
   if o.stop and not S.nocoal then S.nocoal = true; lg("no more coal by hand after step " .. j) end
   while S.k <= #O and O[S.k].done do S.k = S.k + 1 end
@@ -393,7 +395,7 @@ local function act()
   if S.now then                                        -- go on placing the order in hand
     local o = O[S.now]; local best, bd
     local left = S.left
-    for n = 1, #left do local q = E[left[n]]; local d = (q.x-S.x)^2 + (q.y-S.y)^2 + (q.pr or 0)*1e8; if not best or d < bd then best, bd = n, d end end
+    for n = 1, #left do local q = E[left[n]]; local d = (q.x-S.x)^2 + (q.y-S.y)^2 + ((q.pr and S.now < JOIN) and 1e8 or 0); if not best or d < bd then best, bd = n, d end end
     if not best then
       for i, n in pairs(o.v) do add(i, -n); local p = prototypes.entity[i]; spend(n * ((not p or CLICKED[p.type]) and CLICK or DRAG), "placing") end
       for _, k in pairs(o.gone or {}) do local e = ent[k]; if e and e.valid then
