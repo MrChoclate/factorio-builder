@@ -10,7 +10,7 @@ from goalbase import encode
 
 def settings(seed):
     rnd = random.Random(seed)
-    return dict(seed=seed, steps=rnd.choice((10000, 20000)), cols=rnd.choice((2, 2, 3)), gap=rnd.choice((4, 5, 6, 7)), corr=rnd.choice((12, 14, 16, 18)), late=rnd.choice((4, 5, 6, 8)), walk=rnd.choice((.7, 1, 1.5, 2)))
+    return dict(seed=seed, steps=rnd.choice((10000, 20000)), cols=rnd.choice((2, 2, 3)), gap=rnd.choice((4, 5, 6, 7)), corr=rnd.choice((12, 14, 16, 18)), late=rnd.choice((5, 6, 8)), walk=rnd.choice((.7, 1, 1.5, 2)))
 
 
 def change(seed, row):

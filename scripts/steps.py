@@ -14,6 +14,7 @@ steps.json: {"steps": [step, ...]} in building order. A step has
   (top level) start [x, y]: where the first assembler and furnace stand
   (top level) supply  [[item, x, y], ...] belt tiles where ore from the mines, or plates of drill-fed furnaces, come in
   needs        technologies      recipe_first  {recipe: the one to use until it is researched}
+  stop_feeding true: from the end of this step on the player no longer brings coal to the bootstrap
   hand_fed     true: the player carries ingredients to these machines       remove  [[x, y], ...] pieces picked up again
 
 What it charges: a step starts when every material is ready and the player is free; one round past the machines that
@@ -287,6 +288,9 @@ def run(b, rate=60, par=None):
         for i, o, n in b.swap.get(k, []):                      # a faster machine on the spot of an old one
             if n in g.M and live.get(i): s.q[live[i][0]].add(end, (g.M[n]["speed"] - g.M[o]["speed"]) * live[i][1])
             speed[i] = n
+        if st.get("stop_feeding"):                             # nobody brings coal to the burner drills and their furnaces any more
+            for m in b.mach:
+                if m[8] and m[3] == "smelt" and b.at[m[0]] <= k and m[0] not in off: off.add(m[0]); byhand["smelt"] -= 1; s.q["smelt"].add(end, -g.M[m[1]]["speed"] * (1.0 if m[0] in b.drilled else par["hand_share"]))
         for i, q in b.gone.items():
             if q == k and b.ents[i]["name"] in g.M:
                 m = next(m for m in b.mach if m[0] == i); s.q[m[3]].add(end, -g.M[m[1]]["speed"] * (par["hand_share"] if m[8] and i not in b.drilled and m[1] != "lab" else 1.0)); byhand[m[3]] -= m[8]

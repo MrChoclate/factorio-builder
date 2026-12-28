@@ -92,12 +92,13 @@ def mall(limit, more=((), ()), makers=1):
                 cell(x + 1, y, t); x += 3
         return x
 
-    x = line(12 * makers, 4, ["|<", *(["fast-underground-belt", "<"] if extra else []), "underground-belt", "<", "transport-belt", ">", "splitter", *([">", "fast-splitter"] if extra else []), ">|",
+    x = line(12 * makers, 4, [*(["assembling-machine-1", ">", "assembling-machine-2", ">|"] if extra else []), "|<", *(["fast-underground-belt", "<"] if extra else []), "underground-belt", "<", "transport-belt", ">", "splitter", *([">", "fast-splitter"] if extra else []), ">|",
                      "|<", "long-handed-inserter", "<", "inserter", ">", "fast-inserter", ">|"])
     x = line(x, 4, ["electric-mining-drill", ">|", "steam-engine", ">|", "offshore-pump", ">|", "pipe-to-ground", ">|", "gun-turret", ">|", "iron-chest", ">|", *more[0]])
     store(x, 3, x, 2, N, PIPE, use_filters=True, filters=[{"index": 1, "name": PIPE, "quality": "normal", "comparator": "="}])  # loose pipes
     y = 11
-    x2 = line(0, y, ["assembling-machine-1", ">", "assembling-machine-2", ">|", "|<", "lab", "<", "transport-belt",
+    # the west end is first on the steel belt and last on the gear and circuit belts
+    x2 = line(0, y, [*(["steel-furnace", ">|"] if extra else ["assembling-machine-1", ">", "assembling-machine-2", ">|"]), "|<", "lab", "<", "transport-belt",
                      "stone-furnace", ">", "boiler", ">|", "stone-wall", ">|", "steel-chest", ">|", "storage-tank", ">|",
                      "chemical-plant", ">|", "oil-refinery", ">|", "pumpjack", ">|", *more[1]])
     # poles: wood chest and small poles, cable, medium poles, sticks

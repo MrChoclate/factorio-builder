@@ -157,6 +157,7 @@ def document(b, cap=2500, silo=12):
         steps.append(st)
     steps = place_silo(steps, silo, lambda x: x["name"])
     for i, x in enumerate(steps): x["id"] = f"{i + 1:02}"
+    max((x for x in steps if x["stage"] <= 2), key=lambda x: x["id"])["stop_feeding"] = True      # the first real smelters feed the mall now; bringing coal to the bootstrap costs more than it gives
     most = base.limits({k: max(x["materials"].get(k, 0) for x in steps) for k in {k for x in steps for k in x["materials"]}})      # the mall keeps enough of everything for the biggest step
     for x in steps:
         d = json.loads(zlib.decompress(base64.b64decode(x["blueprint"][1:])))
