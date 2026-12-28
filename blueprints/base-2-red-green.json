@@ -31,7 +31,7 @@
  ],
  "steps": [
   "Every step also holds all steps before it, so paste it over what already stands, in the order of the book. Hold Ctrl+Shift when you paste: later steps replace stone furnaces and yellow belts of the smelters by steel furnaces and red belts on the same spot.",
-  "Power: about 34 steam engines in total at the end of this book."
+  "Power: about 35 steam engines in total at the end of this book."
  ],
  "expansion": "Go on with the third book.",
  "inputs": [
@@ -56,6 +56,6 @@
    "where": "west side, belts 1 and 8 of 14 from the north; north side, belt 1 of 4 from the west"
   }
  ],
- "power_kw": 20575,
+ "power_kw": 20817,
  "tested": "in-game"
 }

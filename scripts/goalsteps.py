@@ -122,9 +122,12 @@ def place_silo(l, silo, name):
 
 def stock(ents, most):
     """Set the limits of the mall's chests."""
+    full = []
     for e in ents:
         c = e.get("control_behavior", {}).get("circuit_condition", {}); i = c.get("first_signal", {}).get("name")
-        if i in most and c.get("comparator") == "<" and c["constant"] != 50: e["control_behavior"] = {**e["control_behavior"], "circuit_condition": {**c, "constant": most[i]}}
+        if i in most and c.get("comparator") == "<" and c["constant"] != 50: full.append((e, c, i))
+    chests = Counter(i for _, _, i in full)
+    for e, c, i in full: e["control_behavior"] = {**e["control_behavior"], "circuit_condition": {**c, "constant": math.ceil(most[i] * min(1, 2 / chests[i]))}}      # two full chests of an item are enough
 
 
 def document(b, cap=2500, silo=12):

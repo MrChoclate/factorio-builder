@@ -14,9 +14,9 @@ Builds a whole base from the goal (60 of each science a minute) instead of chang
 | 8. Steps | `goalsteps.py`, `steps.py` | Cuts the base into 28 building steps with their materials, and scores the time to build them; `playthrough/play.py` lets a scripted player build them in the game |
 
     python3 scripts/goalsearch.py OUT --first 25000 --n 68 --jobs 4       # 3 minutes; --from OLD/log.jsonl goes on from an earlier search
-    python3 scripts/goalgame.py FACTORIO_DIR OUT/60044.pkl 1 15 1 30 15 15 1 35 5 70 > GAME_LOG      # minutes per stage; ring and wall come last
-    python3 scripts/goalsteps.py OUT/60044.pkl steps.json && python3 scripts/steps.py steps.json --log
-    python3 scripts/goalpublish.py OUT/60044.pkl GAME_LOG "4 h 37 min"               # writes blueprints/base-*
+    python3 scripts/goalgame.py FACTORIO_DIR OUT/80014.pkl 1 15 1 30 15 15 1 35 5 70 > GAME_LOG      # minutes per stage; ring and wall come last
+    python3 scripts/goalsteps.py OUT/80014.pkl steps.json && python3 scripts/steps.py steps.json --log
+    python3 scripts/goalpublish.py OUT/80014.pkl GAME_LOG "4 h 21 min"               # writes blueprints/base-*
 
 The published base is four books of small steps on one 32-tile grid, the ammo ring with its turrets, and the wall. The blueprint of a step also holds all steps before it, so it is clear where to paste it; its description lists only the new pieces. The first ten steps are the bootstrap (`bootstrap()` in `blocks.py`): burner drills and furnaces, then assemblers fed by hand that make the parts of the mall. The plan assumes that a burner drill may stand anywhere on ore.
 
@@ -34,7 +34,8 @@ The published base is four books of small steps on one 32-tile grid, the ammo ri
 - Play every candidate with `playthrough/play.py` before publishing it. The score does not see an empty lane in the mall, and layouts within 1 % of each other in the score differ by up to 30 minutes in the game.
 - Eight inserters of the bootstrap faced the wrong way and pushed gears and inserters onto the mall's iron belts. The production test passed all the same; only the played game showed it. The correction alone saved 50 minutes.
 - In the mall, bricks (six furnaces) and steel are what refineries, poles and steel furnaces wait for. Order on the belts matters: with the steel furnace maker last on the steel belt, a run took an hour longer.
-- Construction robots for the late steps are not worth it here. Their research ends at 3 h 02 min, and from then on the mall's yellow belts set the pace. With the player's walking and placing cut to 55 % from there, the last piece came 6 minutes earlier, and with it cut to 5 %, 18 minutes earlier. Neither run paid for the roboports. More belt makers in the mall come first.
+- Construction robots for the late steps are not worth it here. Their research ends at 3 h 02 min, and from then on the mall's yellow belts set the pace. With the player's walking and placing cut to 55 % from there, the last piece came 6 minutes earlier, and with it cut to 5 %, 18 minutes earlier. Neither run paid for the roboports.
+- An arm moves only 50 pieces a minute and a long one about 70, so the arms and not the assemblers limited the mall: three belt makers stood full while the player waited for belts. Two arms and two chests behind each yellow belt maker, and three arms in front of the makers of belts, undergrounds and fast belts, saved 16 minutes.
 - The mall needs chests as big as the biggest step and full belts of iron, or the player waits for it (seen in the scripted game run, not in the score).
 - Bigger steps are faster than many small ones once the mall runs, because every step costs a walk. Only the bootstrap gains from tiny steps, since each pair of drill and furnace pays for the next.
 - Gears are the bottleneck of the first hour. One more gear assembler, fed by a belt instead of by hand, brings the mall forward by 15 minutes in the score.

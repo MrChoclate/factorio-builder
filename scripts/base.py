@@ -31,6 +31,9 @@ def limits(count):
     return out
 
 
+BUSY = "transport-belt", "fast-transport-belt", "underground-belt"      # made by the hundred
+
+
 def mall(limit, more=((), ()), makers=1):
     """makers: groups that make gears and circuits for all the others. more: extra machines and links (see line()) for the north and the south row."""
     b = BP("Mall: every building", ["assembling-machine-1", "transport-belt"],
@@ -48,6 +51,9 @@ def mall(limit, more=((), ()), makers=1):
             side = 1 if d > 0 else -1
             b.ins(slot[side], y + 2 * side, S if side > 0 else N, "inserter" if abs(d) == 3 else "long-handed-inserter")
             slot[side] += 1
+        # one arm brings about 70 pieces a minute, too few for these three; both of their items come on one belt
+        if extra and r in BUSY:
+            for q in range(slot[side], x + 2): b.ins(q, y + 2 * side, S if side > 0 else N, "long-handed-inserter")
 
     def store(x, y, ix, iy, src, item, cap=9999, **kw):
         """Chest at x, y filled by an inserter that stops when the chest holds enough."""
@@ -79,7 +85,9 @@ def mall(limit, more=((), ()), makers=1):
         '>|' and '|<' = inserter and chest at an end."""
         for k, t in enumerate(spec):  # ">" chests hold the stock, "<" chests only feed the next assembler
             if t == ">":
-                store(x + 1, y, x, y, W, spec[k - 1]); b.ins(x + 2, y, W); x += 3
+                store(x + 1, y, x, y, W, spec[k - 1]); b.ins(x + 2, y, W)
+                if extra and spec[k - 1] == "transport-belt": store(x + 1, y + 1, x, y + 1, W, spec[k - 1])      # an arm takes out only 50 a minute
+                x += 3
             elif t == "<":
                 store(x + 1, y, x + 2, y, E, spec[k + 1], cap=50); b.ins(x, y, E); x += 3
             elif t == ">|":

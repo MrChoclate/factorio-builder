@@ -43,7 +43,7 @@
   "Every step also holds all steps before it, so paste it over what already stands, in the order of the book. Hold Ctrl+Shift when you paste: later steps replace stone furnaces and yellow belts of the smelters by steel furnaces and red belts on the same spot.",
   "The silo comes last because its concrete and processing units take longest. Place it earlier if you have them.",
   "New belts take 20 to 40 minutes to fill, and the older sciences run slower meanwhile.",
-  "Power: about 196 steam engines in total at the end of this book."
+  "Power: about 197 steam engines in total at the end of this book."
  ],
  "expansion": "Next steps: modules and beacons, then foundries from Vulcanus.",
  "inputs": [
@@ -78,6 +78,6 @@
    "where": "south side, pipe"
   }
  ],
- "power_kw": 119109,
+ "power_kw": 119351,
  "tested": "in-game"
 }
