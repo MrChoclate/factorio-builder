@@ -81,7 +81,7 @@ def cost(site, links):
     wet = [t[1] for f in ("crude", "water") for t in P.get(f, ())]; edge = [max(ys) + 16] if wet and south(ys, wet) else [min(ys) - 28]      # crude and water come from the nearer side
     for f, ts in P.items():                                     # pipes wider than PIPE_SPAN stand still in the game
         u = [t[0] for t in ts]; v = [t[1] for t in ts] + edge * (f in ("crude", "water")); over = max(max(u) - min(u), max(v) - min(v)) - PIPE_SPAN + 12
-        if over > 0: pipe += 300 + 20 * over
+        if over > 0: pipe += 600 + 40 * over
     return L + WALK * far + pipe + .02 * (max(xs) - min(xs)) * (max(ys) - min(ys)) + 2 * (max(ys) - min(ys))
 
 
@@ -89,7 +89,10 @@ def place(fixed, items, ncols, seed=0, steps=6000, gap=6, corr=16, raw=None, lin
     """fixed: items of the first column. items: the rest. raw: function that adds the outside sources to a site.
     start: columns of an earlier layout, as names, to change a little instead of starting afresh."""
     rnd = random.Random(seed); cols = [list(fixed)] + [[] for _ in range(ncols)]
-    for i in items: min(cols[1:], key=lambda c: sum(j.y1 - j.y0 for j in c)).append(i)
+    wide = [i for i in items if i.parts[0][0] == "mall"]          # the mall is so long that it only fits at the east end
+    for i in wide: cols[-1].append(i)
+    for i in items:
+        if i not in wide: min(cols[1:], key=lambda c: sum(j.y1 - j.y0 for j in c)).append(i)
     if start:
         by = {i.parts[0][0]: i for c in cols for i in c}; cols = [[by[k] for k in c] for c in start]; ncols = len(cols) - 1
     hot = 25 if start else 150
@@ -103,6 +106,7 @@ def place(fixed, items, ncols, seed=0, steps=6000, gap=6, corr=16, raw=None, lin
             a = rnd.choice([c for c in q[1:] if c]); i = a.pop(rnd.randrange(len(a))); b = rnd.choice(q[1:]); b.insert(rnd.randint(0, len(b)), i)
         else:
             a, b = rnd.choice([c for c in q[1:] if c]), rnd.choice([c for c in q[1:] if c]); i, j = rnd.randrange(len(a)), rnd.randrange(len(b)); a[i], b[j] = b[j], a[i]
+        if any(i not in q[-1] for i in wide): continue
         c = f(q)
         if c <= cur or rnd.random() < math.exp((cur - c) / T):
             cols, cur = q, c

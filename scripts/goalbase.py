@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Goal-down optimiser: one whole base from the block library, placed, connected and scored.
   python3 scripts/goalbase.py [--seed 0] [--steps 3000] [--cols 3] [--gap 7] [--corr 18] [--out folder]"""
-import json, math, os, pickle, random, sys, time
+import copy, json, math, os, pickle, random, sys, time
 from collections import defaultdict
 from blocks import *
 from compose import *
@@ -25,34 +25,54 @@ BLOCKS = {k: (n, i + 1) for i, (_, d) in enumerate(STEPS) for k, n in d.items()}
 FULL_MALL = 3          # stage that adds the machines of the mall that need steel or bricks, or that no earlier stage uses
 CORE = {"transport-belt", "underground-belt", "splitter", "inserter", "long-handed-inserter", "assembling-machine-1", "electric-mining-drill", "steam-engine", "boiler", "offshore-pump",
         "stone-furnace", "lab", "iron-chest", "small-electric-pole", "copper-cable", "electronic-circuit", "iron-gear-wheel", "pipe"}
+FAST = {"transport-belt": "fast-transport-belt", "underground-belt": "fast-underground-belt", "splitter": "fast-splitter"}
 BASIC = 4              # up to this stage the refineries run on the basic recipe
 RING, WALL = 90, 91  # tags of the ammo ring with its turrets and of the wall around it, blueprints of their own: the wall costs most and can wait for stage 2
 
 
-def pack(want, bins, new=None, tries=3000, seed=0, full=900):
+def pack(want, bins, new=None, tries=3000, seed=0, full=900, fits=None):
     """Give every consumer one source. want: [(stage, rate, key)]; bins: [[stage, capacity, name]] that exist.
-    new(stage, rate): cost of a source made to measure, for smelters. Returns [(bin, [consumers])] with the least cost."""
+    new(consumers): cost of a source made to measure, for smelters; fits(consumers) says whether one source can serve them all (default: full a minute). Returns [(bin, [consumers])] with the least cost."""
     rnd = random.Random(seed); best = None; want = sorted(want, key=lambda w: (w[0], -w[1]))
     for t in range(tries):
         B = [[st, cap, name, []] for st, cap, name in bins]; ok = True
         W = want if not t else sorted(want, key=lambda w: (w[0], -w[1] * rnd.uniform(.4, 1)))
         for st, r, k in W:
-            fit = [b for b in B if b[0] <= st and b[1] - sum(x[1] for x in b[3]) >= r - .5]
+            fit = [b for b in B if b[0] <= st and (fits(b[3] + [(st, r, k)]) if fits else b[1] - sum(x[1] for x in b[3]) >= r - .5)]
             if fit and (not new or rnd.random() < .97): min(fit, key=lambda b: b[1] - sum(x[1] for x in b[3]) + (rnd.random() * 300 if t else 0))[3].append((st, r, k))
             elif new: B.append([st, max(full, r), None, [(st, r, k)]])
             else: ok = False; break
         if not ok: continue
-        c = sum(new(sum(x[1] for x in b[3])) for b in B) if new else 0
+        c = sum(new(b[3]) for b in B) if new else 0
         if best is None or c < best[0]: best = (c, B)
         if not new: break
     if not best: raise ValueError(f"cannot share {want} over {bins}")
     return best[1]
 
 
+class Column:
+    """Size of a smelter column for its users [(stage, rate, (block, input))]. Before stage `red` it has stone furnaces and yellow belts; from then on the
+    same column may get steel furnaces and, for more than one yellow belt, red belts. grow: {user: (stage, rate before it)} of users that grow too."""
+    def __init__(c, item, us, red, grow={}):
+        steel = item == "steel-plate"; per = 7.5 if steel else 37.5 * MADE[item]; belt = 166 if steel else 850 * MADE[item]; c.total = sum(u[1] for u in us)
+        c.load = lambda s: sum(grow[k][1] if k in grow and s < grow[k][0] else r for st, r, k in us if st <= s)
+        stages = range(min(u[0] for u in us), len(STEPS) + 1); early = max([c.load(s) for s in stages if s < red], default=0); can = item != "stone-brick"      # one inserter is too slow for bricks in a steel furnace
+        size = lambda rate, f: 6 * math.ceil(min(24 * per * f, 1.05 * rate) / (6 * per * f) - .01)
+        c.n = max(6, size(early, 1), size(c.total, 2)) if can else size(c.total, 1)
+        c.ok = early <= belt + .5 and c.total <= belt * (2 if can else 1) + .5
+        c.up = next((s for s in stages if s >= red and can and (stages[0] >= red or 1.05 * c.load(s) > per * c.n + .5 or c.load(s) > belt)), None); c.red = c.total > belt + .5
+        c.grow = (c.up, early) if c.up and c.up > stages[0] else None
+        c.cost = c.n + 4 + 3 * c.red
+
+
+def column(item, c, west):
+    b = copy.copy(smelter_block(item, c.n, "steel-furnace" if c.up else "stone-furnace", west)); b.up, b.red = c.up, c.red
+    return b
+
+
 def plan(lib, blocks=BLOCKS, late=99, start=None):
     """Goal down: from the science blocks to plastic, steel, plates and ore. Returns (blocks with stage, links, smelters).
-    late: from this stage on, plates and steel use steel furnaces, so half as many."""
-    furnace = lambda item, st: "steel-furnace" if st >= late and item != "stone-brick" else "stone-furnace"      # one inserter is too slow for bricks in a steel furnace
+    late: from this stage on, smelters may be upgraded in place to steel furnaces and red belts."""
     B = {k: (lib[n], st) for k, (n, st) in blocks.items()}; links, wall = [], []
     lib["mall"].late = {"steel-plate": FULL_MALL, "coal": FULL_MALL, "iron-plate": 2, "iron-plate#gears": 2, "copper-plate": 2, "stone": 2}
     def late_in(k, j):
@@ -82,13 +102,15 @@ def plan(lib, blocks=BLOCKS, late=99, start=None):
                 w = [x for x in w if x is not u]; bins = [b for b in bins if b not in got]; links.append((j, key, "out", u[2][0], u[1], u[2][1]))
         for st, cap, name, us in pack(w, bins): links += [(j, *name, k, r, jj) for _, r, (k, jj) in us]
     # steel: one stack of columns; two of them are joined for a group of users that needs more than one column makes
-    size = lambda rate, st=0: 6 * math.ceil(1.05 * rate / (90 if st >= late else 45) - .01); steel = []
-    half = lambda rate: [rate] if rate <= 171.5 else [rate / 2] * 2
-    for i, (st, _, _, us) in enumerate(pack(wants("steel-plate"), [], lambda rate: sum(size(r) + 1 for r in half(rate)) + 4 * (rate > 171.5), full=343)):
-        rate = sum(u[1] for u in us); src = []
-        for i2, r in enumerate(half(rate)):
+    steel, grow = [], {}; col = lambda us: Column("steel-plate", us, late)
+    for i, (st, _, _, us) in enumerate(pack(wants("steel-plate"), [], lambda us: col(us).cost if col(us).ok else 60 + sum(u[1] for u in us) / 3, fits=lambda us: col(us).ok)):
+        half = 1 if col(us).ok else 2; src = []                 # two columns for a user that needs more than one column makes
+        for i2 in range(half):
+            part = [(u[0], u[1] / half, u[2]) for u in us]; c = col(part); assert c.ok, us; k = f"steel{len(steel)}"
             if i2: st = next(t for t in sorted({u[0] for u in us}) if sum(u[1] for u in us if u[0] <= t) > 164)      # the second column waits until the first one is not enough
-            k = f"steel{len(steel)}"; steel.append((k, smelter_block("steel-plate", size(r, st), furnace("steel-plate", st)), st)); B[k] = (steel[-1][1], st); src.append((k, steel[-1][1].outs["out"][2]["steel-plate"]))
+            b = column("steel-plate", c, False); (j, (t, d, _)), = b.ins.items(); b.ins = {j: (t, d, 5.1 * c.total)}
+            if c.grow: grow[k, j] = (c.grow[0], 5.1 * c.grow[1])
+            steel.append((k, b, st)); B[k] = (b, st); src.append((k, c.total))
         out = src[0][0]; st = us and min(u[0] for u in us)
         if len(src) > 1:
             out = f"hub steel{i}"; B[out] = (hub("steel-plate", 2, [r for _, r in src]), st); links += [("steel-plate", k, "out", out, r, f"steel-plate#{n}") for n, (k, r) in enumerate(src)]
@@ -99,10 +121,10 @@ def plan(lib, blocks=BLOCKS, late=99, start=None):
     for j, item, o in (("iron-plate", "iron-plate", "iron"), ("iron-plate#gears", "iron-plate", "gear iron"), ("copper-plate", "copper-plate", "copper"), ("stone", "stone", "stone")):
         links.append((item, "boot", o, "mall", next(iter(B["boot"][0].outs[o][2].values())), j))
     # plates and bricks: columns made to measure; a full belt keeps 5 % free, because machines at full speed ask for a bit more than the plan
-    for item, y in MADE.items():
-        size = lambda rate, st=0: 6 * math.ceil(min(900 * y, 1.05 * rate) / (37.5 * 6 * y * (2 if "steel" in furnace(item, st) else 1)) - .01)
-        for i, (st, _, _, us) in enumerate(pack([w for w in wants(item) if not w[2][1].startswith("#")], [], lambda rate: size(rate) + 2, full=850 * y)):
-            k = f"{item}{i}"; b = smelter_block(item, size(sum(u[1] for u in us), st), furnace(item, st), True); wall.append((k, b, st)); B[k] = (b, st)
+    for item in MADE:
+        col = lambda us: Column(item, us, late, grow)
+        for i, (st, _, _, us) in enumerate(pack([w for w in wants(item) if not w[2][1].startswith("#")], [], lambda us: col(us).cost, tries=1500, fits=lambda us: col(us).ok)):
+            c = col(us); assert c.ok, (item, us); k = f"{item}{i}"; b = column(item, c, True); wall.append((k, b, st)); B[k] = (b, st)
             links += [(item, k, "out", c, r, j) for _, r, (c, j) in us]
     # coal and stone that do not go to the west wall come from the north
     coal = Item([]) if 0 else None
@@ -134,7 +156,7 @@ def thin(b, site, links, n):
             grid[k] = sorted(ids.values(), key=lambda e: (-(e["position"]["x"] // 4), e["position"]["y"], e["position"]["x"]))
     for s in range(1, n + 1):
         for k, r in demand(B, links, s).items():
-            full = next(iter(site[k][0].outs["out"][2].values())); f = grid[k]
+            bl = site[k][0]; full = next(iter(bl.outs["out"][2].values())) / (2 if bl.up and s < bl.up else 1); f = grid[k]
             want = len(f) if s == n else min(len(f), 4 * math.ceil(len(f) * 1.1 * r / full / 4))
             for e in f[have[k]:want]: e["_s"] = max(s, site[k][3])
             have[k] = max(have[k], want)
@@ -156,6 +178,35 @@ def thin(b, site, links, n):
                 if f and "furnace" in f["name"]: e["_s"] = max(e["_s"], f["_s"])
 
 
+def upgrade(b):
+    """Give the pieces of columns that grow the better version that replaces them: _up = (stage, name)."""
+    B = {k: (v[0], v[3]) for k, v in b.site.items()}; flow = {}; todo = {}
+    better = lambda e, st: e.update(name=FAST[e["name"]]) if e["_s"] >= st else e.update(_up=(st, FAST[e["name"]]))
+    for s in range(1, len(STEPS) + 1):
+        d = demand(B, b.links, s)
+        for i, (p, c) in enumerate(b.net_users):
+            if c.startswith("steel") and 5 * d.get(c, 0) > 880: todo.setdefault(i, s)
+    own = {id(e): t for t, e in b.tile.items()}
+    for e in b.ents:
+        n = e["entity_number"]; k = b.part.get(n)
+        if e["_s"] >= RING or k not in b.site and n not in b.net_of: continue
+        if n in b.net_of:
+            if b.net_of[n] in todo and e["name"] in FAST: better(e, todo[b.net_of[n]])
+            continue
+        bl, x, y, st = b.site[k]
+        if not getattr(bl, "up", None): continue
+        if e["name"] == "steel-furnace":
+            if e["_s"] < bl.up: e.update(name="stone-furnace", _up=(bl.up, "steel-furnace"))
+        elif bl.red and e["name"] in FAST:
+            tx, ty = own[id(e)][0] - x + round(48 * bl.bp_size), own[id(e)][1] - y
+            if not (-3 <= tx <= -1 and 1 <= ty <= 9): better(e, bl.up)      # those tiles carry only coal, which does not double
+
+
+def pieces(b):
+    """(stage, name) of everything that is ever placed."""
+    return [q for e in b.ents for q in [(e["_s"], e["name"]), e.get("_up")] if q]
+
+
 def build_base(lib, seed=0, steps=3000, cols=3, gap=7, corr=18, log=print, blocks=BLOCKS, late=99, start=None):
     t = time.time(); B, links, wall, steel = plan(lib, blocks, late); wall.sort(key=lambda w: w[2])
     one = lambda k: Item([(k, B[k][0], 0, 0, B[k][1])])
@@ -165,7 +216,7 @@ def build_base(lib, seed=0, steps=3000, cols=3, gap=7, corr=18, log=print, block
     raws = []
     for j in ("coal", "stone", "iron-ore"):
         w = [(max(st, getattr(b, "start", {}).get(i, 0)), r, (k, i)) for k, (b, st) in B.items() for i, (_, _, r) in b.ins.items() if i == j]
-        for i, (st, _, _, us) in enumerate(pack(w, [], lambda r: 1 if r <= 900 else 1e6)):
+        for i, (st, _, _, us) in enumerate(pack(w, [], lambda us: 1 if sum(u[1] for u in us) <= 900 else 1e6)):
             raws.append((f"raw {j}{i}", lib["raw:" + j], st)); links += [(j, f"raw {j}{i}", "out", c, r, jj) for _, r, (c, jj) in us]
     def raw(site):
         s = dict(site); y = min(y + b.box[1] for b, x, y, _ in site.values()) - 22; x0 = max(x + b.box[2] for k, (b, x, _, _) in site.items() if k.startswith("iron-plate")) + 6
@@ -199,7 +250,7 @@ def inputs(b):
 def missing(b):
     """Buildings that the base or its surroundings need and that neither the mall nor another block of the base makes."""
     made = {e["recipe"] for e in b.ents if e.get("recipe")}
-    return sorted(({e["name"] for e in b.ents} | set(base.OUTSIDE)) - made - {"burner-mining-drill"})      # the first drills are made by hand
+    return sorted(({n for _, n in pieces(b)} | set(base.OUTSIDE)) - made - {"burner-mining-drill"})      # the first drills are made by hand
 
 
 def wide(b):
@@ -216,10 +267,16 @@ def finish(b, n=len(STEPS)):
     """Power, the mall's stock, then one blueprint per stage; each contains the stages before it. The ring and the wall come last."""
     from collections import Counter
     if not hasattr(b, "outer"):                                # once: a finished base only gets its blueprints again
-        thin(b, b.site, b.links, n)
+        thin(b, b.site, b.links, n); upgrade(b)
         power(b, n, small=FULL_MALL); x0, y0, x1, y1 = b.ring; rx = b.entry
         b.outer, b.outer_pipes = nauvis.ring(b, b.ring, RING, ((rx, y1), (x0, y1), (x0, y0), (x1, y0), (x1, y1), (rx + 2, y1)), "nswe", inputs(b), b.wells)
         b.link("small-electric-pole", only=lambda e: e["_s"] in (1, RING)); b.tag = None
+        for k, (bl, x, y, _) in b.site.items():                # ore belts that turn red are red under the ring too
+            if getattr(bl, "red", False):
+                for _, t in bl.west:
+                    for q in range(x0 - 20, x + t[0]):
+                        e = b.tile.get((q, y + t[1]))
+                        if e and e["_s"] >= RING and e["name"] in FAST and e.get("direction", 0) == E: e["name"] = FAST[e["name"]]
         assert not missing(b), ("the mall does not make", missing(b))
         pad = b.site["pad"]; b.origin = tuple(v - 20 - (v - 20 - p) % 2 for v, p in ((x0, pad[1] + 34), (y0, pad[2] - 3)))      # the game only places the landing pad on even tiles of its grid
     assert not wide(b), ("pipes too wide", wide(b))
@@ -229,7 +286,7 @@ def finish(b, n=len(STEPS)):
     for k in (*range(1, n + 1), RING, WALL):
         s = b.stage(k, {RING: "Goal-down base: ammo ring and turrets", WALL: "Goal-down base: wall"}.get(k) or f"Goal-down base {k}: {STAGES[k]}", only=k >= RING); s.grid, s.origin, s.absolute = (32, 32), b.origin, True
         # chests of the mall hold what this stage and the next one add, plus what is needed around the base
-        limit = base.limits(Counter(e["name"] for e in b.ents if e["_s"] in (k, k + 1) or e["_s"] >= RING and k == 1))
+        limit = base.limits(Counter(n for s, n in pieces(b) if s in (k, k + 1) or s >= RING and k == 1))
         for e in s.ents:
             c = e.get("control_behavior", {}).get("circuit_condition", {}); i = c.get("first_signal", {}).get("name")
             if k < RING and i in limit and c.get("comparator") == "<" and c["constant"] != 50: e["control_behavior"] = {"circuit_enabled": True, "circuit_condition": {**c, "constant": limit[i]}}

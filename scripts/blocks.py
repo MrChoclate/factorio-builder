@@ -250,12 +250,12 @@ def battery(n=2):
     return Block("battery", b, {"iron-plate": ((-4, -1), S, 22), "copper-plate": ((-4, 1), N, 22)}, {"out": ((3 * n, 1), E, {"battery": 11 * n})}, {"acid": [((-2, 7), E)]})
 
 
-MORE = (("|<", "underground-belt", "<", "transport-belt", ">|", "pipe-to-ground", ">|", "electric-mining-drill", ">|", "steel-furnace", ">|"), ("stone-furnace", ">|", "transport-belt", ">|", "assembling-machine-1", ">|"))      # extra machines of the mall
+MORE = (("|<", "underground-belt", "<", "transport-belt", ">", "fast-transport-belt", ">|", "pipe-to-ground", ">|", "electric-mining-drill", ">|", "steel-furnace", ">|"), ("stone-furnace", ">|", "transport-belt", ">|", "assembling-machine-1", ">|"))      # extra machines of the mall
 
 
 def mall(limit=None, more=MORE, makers=3):
     b = base.mall(limit or base.limits({}), more, makers); e = b.ends
-    r = {"iron": ("iron-plate", 200), "gear iron": ("iron-plate#gears", 300), "copper": ("copper-plate", 60), "steel": ("steel-plate", 30), "stone": ("stone", 100), "coal": ("coal", 5)}
+    r = {"iron": ("iron-plate", 300), "gear iron": ("iron-plate#gears", 600), "copper": ("copper-plate", 60), "steel": ("steel-plate", 90), "stone": ("stone", 100), "coal": ("coal", 5)}
     return Block("mall", b, {j: (e[k], E, q) for k, (j, q) in r.items() if k in e})
 
 

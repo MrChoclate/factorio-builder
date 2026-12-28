@@ -40,44 +40,44 @@
   "robotics"
  ],
  "steps": [
-  "Every step also holds all steps before it, so paste it over what already stands, in the order of the book. Only the new pieces are added, and nothing has to be removed.",
+  "Every step also holds all steps before it, so paste it over what already stands, in the order of the book. Hold Ctrl+Shift when you paste: later steps replace stone furnaces and yellow belts of the smelters by steel furnaces and red belts on the same spot.",
   "The silo comes last because its concrete and processing units take longest. Place it earlier if you have them.",
   "New belts take 20 to 40 minutes to fill, and the older sciences run slower meanwhile.",
-  "Power: about 206 steam engines in total at the end of this book."
+  "Power: about 194 steam engines in total at the end of this book."
  ],
  "expansion": "Next steps: modules and beacons, then foundries from Vulcanus.",
  "inputs": [
   {
    "item": "iron-ore",
-   "per_min": 8400,
-   "where": "west side, belts 2, 3, 4, 6, 7, 9, 13, 15, 18, 19 and 21 of 23 from the north; north side, belt 4 of 4 from the west"
+   "per_min": 9090,
+   "where": "west side, belts 2, 4, 9, 10, 11 and 12 of 14 from the north; north side, belt 4 of 4 from the west"
   },
   {
    "item": "copper-ore",
-   "per_min": 5730,
-   "where": "west side, belts 8, 10, 11, 14, 16, 17, 22 and 23 of 23 from the north"
+   "per_min": 5700,
+   "where": "west side, belts 3, 6, 13 and 14 of 14 from the north"
   },
   {
    "item": "stone",
    "per_min": 1470,
-   "where": "west side, belts 5 and 20 of 23 from the north; north side, belt 3 of 4 from the west"
+   "where": "west side, belts 5 and 7 of 14 from the north; north side, belt 3 of 4 from the west"
   },
   {
    "item": "coal",
-   "per_min": 2370,
-   "where": "west side, belts 1 and 12 of 23 from the north; north side, belts 1 and 2 of 4 from the west"
+   "per_min": 2280,
+   "where": "west side, belts 1 and 8 of 14 from the north; north side, belts 1 and 2 of 4 from the west"
   },
   {
    "item": "crude-oil",
-   "per_min": 16200,
+   "per_min": 15100,
    "where": "north side, pipe"
   },
   {
    "item": "water",
-   "per_min": 26500,
+   "per_min": 25900,
    "where": "north side, pipe"
   }
  ],
- "power_kw": 131252,
+ "power_kw": 118518,
  "tested": "in-game"
 }

@@ -3,13 +3,13 @@
 Usage: goalpublish.py <base.pkl> <log of goalgame.py for the same base> <hours, e.g. "4 h 05 min">
 Writes blueprints/base-*.txt and .json, and marks them as tested if the log shows a clean run."""
 import base64, json, os, pickle, re, sys, zlib
-from collections import Counter
+from collections import Counter, defaultdict
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import goalbase as G, goalsteps
 from bplib import encode
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-SAME = "Every step also holds all steps before it, so paste it over what already stands, in the order of the book. Only the new pieces are added, and nothing has to be removed."
+SAME = "Every step also holds all steps before it, so paste it over what already stands, in the order of the book. Hold Ctrl+Shift when you paste: later steps replace stone furnaces and yellow belts of the smelters by steel furnaces and red belts on the same spot."
 row = lambda item, n, where=None: {"item": item, "per_min": n, **({"where": where} if where else {})}
 labs = lambda *p: [row(f"{j}-science-pack", 60, "straight into the labs") for j in p]
 WORDS = {"copper-plate": "copper", "iron-plate": "iron", "stone-brick": "bricks", "steel": "steel", "rg": "red and green science", "labs": "labs", "mall": "mall", "ammo": "ammo", "oil": "oil", "blue": "blue science",
@@ -18,7 +18,7 @@ WORDS = {"copper-plate": "copper", "iron-plate": "iron", "stone-brick": "bricks"
 # stages in a book; the silo stands in the last one, because its materials take longest
 BOOKS = {
  (1,): dict(id="base-1-bootstrap", title="Whole base 1: bootstrap and mall", stage="start", order=1,
-   summary="Starts with one assembler and one furnace: ten tiny steps with burner drills, then the mall. You make nothing by hand. The whole base takes an estimated @T@ to build.",
+   summary="Starts with one assembler and one furnace: ten tiny steps with burner drills, then the mall. You make nothing by hand. On paper the whole base takes @T@; a first run in the game was slower, because the mall ran short.",
    outputs=[row("automation-science-pack", 15, "straight into three labs")], requires=[],
    steps=["Pick a flat place of about @S@ tiles for the whole base with its ring. The blueprints move in steps of 32 tiles, so they all line up by themselves.",
           "Every step also holds all steps before it: paste it over what already stands, and only the new pieces are added. Its description lists the materials of the new pieces; start when you have them all.",
@@ -33,7 +33,7 @@ BOOKS = {
    summary="Adds oil, blue and military science at 60 a minute, robots, roboports and red ammo.",
    outputs=labs("chemical", "military") + [row("construction-robot", 5, "steel chest in the robots block"), row("logistic-robot", 5, "steel chest in the robots block, once the construction robots are stocked"), row("piercing-rounds-magazine", 15, "onto the ammo ring")],
    requires=["chemical-science-pack", "military-science-pack", "oil-processing", "battery", "automation-2", "fast-inserter", "construction-robotics", "logistic-robotics"],
-   steps=["The refineries start on basic oil. Step 17 switches them to advanced oil, which the robots need, so research advanced oil processing before you paste it.", "The base places no roboports: put them where you want robots to work, then drop robots in."], expansion="Go on with the last book."),
+   steps=["The refineries start on basic oil. Step @A@ switches them to advanced oil, which the robots need, so research advanced oil processing before you paste it.", "The base places no roboports: put them where you want robots to work, then drop robots in."], expansion="Go on with the last book."),
  (6, 7, 8, 9, 10): dict(id="base-4-rocket-purple-yellow", title="Whole base 4: rocket silo, purple and yellow science", stage="space", order=1,
    summary="Adds rocket parts, the silo with its landing pad, and purple and yellow science at 60 a minute, without modules or beacons.",
    outputs=labs("production", "utility") + [row("rocket-part", 10, "in the silo"), row("space-science-pack", 60, "from the landing pad into the labs, as fast as your platform sends it")],
@@ -45,7 +45,7 @@ META = {
  G.RING: dict(id="base-ring", title="Whole base: ammo ring", stage="start", order=2,
    summary="Ammo belt with 176 gun turrets around the whole base, with the ore belts and pipes already passing underneath.",
    inputs=[row("firearm-magazine", 55, "from the base, south side; red ammo joins with the third book")], outputs=[], requires=["gun-turret", "logistics"],
-   steps=["Paste it on the same spot as the first book; it lines up by itself.", "Move the ore belts to the underground belts outside the ring."], expansion="Add turrets between the others along the belt."),
+   steps=["Paste it on the same spot as the first book; it lines up by itself.", "Move the ore belts to the underground belts outside the ring.", "The second blueprint of the book is the same ring with red ore belts. Paste it over the first with Ctrl+Shift once the smelters behind it have red belts."], expansion="Add turrets between the others along the belt."),
  G.WALL: dict(id="base-wall", title="Whole base: wall", stage="robots", order=2,
    summary="1,428 wall pieces around the ammo ring. It is separate because it can wait until blue science.",
    inputs=[row("stone-wall", 10, "from the mall; any rate is fine")], outputs=[], requires=["stone-wall"],
@@ -78,25 +78,26 @@ def title(st):
 
 def pages(b, steps, stages):
     """One blueprint per step. Each holds the steps before it too, so that it is clear where to paste it; the recipes and stock limits are those of its stage."""
-    key = lambda e, dx=0, dy=0: (e["name"], e["position"]["x"] - dx, e["position"]["y"] - dy); born = {}; out = []; top = 0
+    spot = lambda e, dx=0, dy=0: (e["position"]["x"] - dx, e["position"]["y"] - dy); born = defaultdict(list); out = []; top = 0      # born: spot -> [(step, name)], more than one if it is upgraded
     for n, st in enumerate(steps):
-        for e in json.loads(zlib.decompress(base64.b64decode(st["blueprint"][1:])))["blueprint"].get("entities", []): born[key(e)] = n
+        for e in json.loads(zlib.decompress(base64.b64decode(st["blueprint"][1:])))["blueprint"].get("entities", []): born[spot(e)].append((n, e["name"]))
         aim = [(x + .5, y + .5) for _, _, x, y in st.get("drills", [])]      # burner drills: the step file keeps them apart
         for e in b.ents:
-            k = key(e, *b.origin)
-            if e["name"] == "burner-mining-drill" and any(abs(u - k[1]) <= 1 and abs(v - k[2]) < 2 for u, v in aim): born[k] = n
+            k = spot(e, *b.origin)
+            if e["name"] == "burner-mining-drill" and any(abs(u - k[0]) <= 1 and abs(v - k[1]) < 2 for u, v in aim): born[k].append((n, e["name"]))
     full = [s.obj()["blueprint"] for s in stages]
-    assert set(born) == {key(e) for e in full[-1]["entities"]}, "the steps do not hold the tested base"
+    assert {(k, l[-1][1]) for k, l in born.items()} == {(spot(e), e["name"]) for e in full[-1]["entities"]}, "the steps do not hold the tested base"
     for n, st in enumerate(steps):
-        top = max(top, st["stage"]); p = dict(full[len(stages) - 1 if n == len(steps) - 1 else top - 1]); num = {}; ents = []
+        top = max(top, st["stage"]); p = dict(full[len(stages) - 1 if n == len(steps) - 1 else top - 1]); num = {}; ents = []; new = 0
         for e in p["entities"]:
-            if born[key(e)] <= n: num[e["entity_number"]] = len(ents) + 1; ents.append({**e, "entity_number": len(ents) + 1})
-        assert n == 0 or sum(born[key(e)] == n for e in ents) == st["pieces"], (st["name"], "misses pieces")
-        p["entities"] = ents; p["wires"] = [[num[a], c, num[z], d] for a, c, z, d in p.get("wires", []) if a in num and z in num]; describe(p, st); out.append({"blueprint": p})
+            now = [q for q in born[spot(e)] if q[0] <= n]
+            if now: num[e["entity_number"]] = len(ents) + 1; ents.append({**e, "entity_number": len(ents) + 1, "name": now[-1][1]}); new += now[-1][0] == n
+        assert new == st["pieces"], (st["name"], "misses pieces", new, st["pieces"])
+        p["entities"] = ents; p["wires"] = [[num[a], c, num[z], d] for a, c, z, d in p.get("wires", []) if a in num and z in num]; describe(p, st, sum(len(l) > 1 and any(q[0] == n for q in l[1:]) for l in born.values())); out.append({"blueprint": p})
     return out
 
 
-def describe(p, st):
+def describe(p, st, better):
     """Name of a step, and as description the materials of its new pieces."""
     name = lambda j: j.replace("-", " ")
     t = ["New in this step: " + ", ".join(f"{n} {name(j)}" for j, n in sorted(st["materials"].items(), key=lambda v: -v[1]) if n) + "."]
@@ -104,6 +105,7 @@ def describe(p, st):
     if drill: t.append("Drills on ore: " + ", ".join(f"{n} {k} on {name(j)}" for j, (n, k) in drill.items()) + ".")
     rest = [f"{n} {name(j)}" for j, n in o.items() if j != "electric-mining-drill"]
     if rest: t.append("Not in the blueprint: " + ", ".join(rest) + ".")
+    if better: t.append(f"{better} pieces replace older ones on the same spot: paste this step with Ctrl+Shift (super force build), or the old pieces stay.")
     p["label"] = f"{st['id']} {title(st)}"; p["description"] = "\n".join(t)
 
 
@@ -126,13 +128,18 @@ def main():
         m = dict(m); steps = [s for s in doc["steps"] if s["stage"] in stages]; book = [every[s["id"]] for s in steps]; last = stages[-1]
         for s in steps:
             o = s.get("outside", {}); drills.update(o.get("electric-mining-drill", {})); engines += o.get("steam-engine", 0); pumps += o.get("pumpjack", 0)
-        m["summary"] = m["summary"].replace("@T@", sys.argv[3]); m["steps"] = [t.replace("@S@", size) for t in m["steps"]]
+        m["summary"] = m["summary"].replace("@T@", sys.argv[3]); m["steps"] = [t.replace("@S@", size).replace("@A@", next(s["id"] for s in doc["steps"] if s["stage"] > G.BASIC)) for t in m["steps"]]
         m["inputs"] = [row(j, n * goalsteps.PER_DRILL, where(b, j, last)) for j, n in drills.items()]
         if pumps: m["inputs"] += [row(j, 100 * round(made[j] / 100 * pumps / sum(s.get("outside", {}).get("pumpjack", 0) for s in doc["steps"])), f"{'north' if b.wells[j][1] < b.ring[1] + 40 else 'south'} side, pipe") for j in made]
         m["steps"] = ([SAME] if stages != (1,) else []) + m["steps"] + [f"Power: about {engines} steam engines in total at the end of this book."]
         book = {"blueprint_book": {"item": "blueprint-book", "label": m["title"], "blueprints": [{**d, "index": i} for i, d in enumerate(book)], "active_index": 0, "version": book[0]["blueprint"]["version"]}}
         write(m, encode(book), st[last - 1].kw())
-    for k, s in zip((G.RING, G.WALL), st[-2:]): write(META[k], encode(s.obj()), s.kw())
+    ring = st[-2].obj(); slow = json.loads(json.dumps(ring))      # the ore belts under the ring turn red with their smelters
+    for e in slow["blueprint"]["entities"]: e["name"] = e["name"].replace("fast-", "") if "belt" in e["name"] else e["name"]
+    slow["blueprint"]["label"] = "Ammo ring"; ring["blueprint"]["label"] = "Ammo ring with red ore belts"
+    if slow != ring:
+        write(META[G.RING], encode({"blueprint_book": {"item": "blueprint-book", "label": META[G.RING]["title"], "blueprints": [{**slow, "index": 0}, {**ring, "index": 1}], "active_index": 0, "version": ring["blueprint"]["version"]}}), st[-2].kw()); st = st[:-2] + st[-1:]
+    for k, s in zip((G.RING, G.WALL)[-(len(st) - len(G.STEPS)):], st[len(G.STEPS):]): write(META[k], encode(s.obj()), s.kw())
     json.dump(tested, open(path, "w"), indent=1)
 
 

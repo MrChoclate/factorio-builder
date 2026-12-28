@@ -44,6 +44,18 @@ class Base:
         for k, st in enumerate(b.steps):
             for e in S.decode(st["blueprint"])[0].get("entities", []) if st.get("blueprint") else []:
                 b.ents.append(dict(e, entity_number=len(b.ents) + 1)); b.at.append(k)
+        # a better piece on the spot of an older one of the same kind replaces it: the old piece takes its name, and swap keeps what was there first
+        kind = lambda n: next((k for k in ("transport-belt", "underground-belt", "splitter", "furnace", "inserter") if n.endswith(k)), None); spot, b.swap, drop = {}, defaultdict(list), set()
+        for i, e in enumerate(b.ents):
+            q = (e["position"]["x"], e["position"]["y"], kind(e["name"]))
+            if q[2] and q in spot: b.swap[b.at[i]].append((spot[q], b.ents[spot[q]]["name"], e["name"])); b.ents[spot[q]]["name"] = e["name"]; drop.add(i)
+            else: spot[q] = i
+        b.first = {i: o for l in reversed([b.swap[k] for k in sorted(b.swap)]) for i, o, _ in l}      # piece -> its name when it was placed
+        if drop:
+            new = {}; keep = [i for i in range(len(b.ents)) if i not in drop]
+            for n, i in enumerate(keep): new[i] = n
+            b.ents, b.at = [dict(b.ents[i], entity_number=n + 1) for n, i in enumerate(keep)], [b.at[i] for i in keep]
+            b.swap = {k: [(new[i], o, n) for i, o, n in l] for k, l in b.swap.items()}; b.first = {new[i]: o for i, o in b.first.items()}
         b.gone = {}                                            # piece -> step that removes it
         where = {(math.floor(e["position"]["x"]), math.floor(e["position"]["y"])): i for i, e in enumerate(b.ents)}
         for k, st in enumerate(b.steps):
@@ -82,7 +94,7 @@ class Base:
                 for o in g.R[rec]["o"]: b.found[o].append((c, x, y))
         b.materials = []
         for k, st in enumerate(b.steps):
-            c = Counter(b.ents[i]["name"] for i in range(len(b.ents)) if b.at[i] == k)
+            c = Counter([b.first.get(i, e["name"]) for i, e in enumerate(b.ents) if b.at[i] == k] + [n for _, _, n in b.swap.get(k, [])])
             for n, v in (st.get("outside") or {}).items(): c[n] += count(v)
             c["burner-mining-drill"] += count(st.get("burner") or {})
             for n, v in (st.get("materials") or {}).items(): c[n] = max(c[n], v)
@@ -199,7 +211,7 @@ def run(b, rate=60, par=None):
     def at(i, here=None):
         l = [q for q in b.found.get(i, []) if q[0] < now_step[0]] if i != "lab" else [(0, m[4], m[5]) for m in b.mach if m[3] == "lab"]
         return min(l, key=lambda q: math.dist(q[1:], here or b.start))[1:] if l else b.start
-    now_step = [0]; off = set()
+    now_step = [0]; off = set(); speed = dict(b.first); live = {}      # speed: name of a piece that is upgraded later, as it stands now
     def learn():
         nonlocal P
         left = {t: g.T[t] for t in s.techs}
@@ -241,9 +253,9 @@ def run(b, rate=60, par=None):
             q = min(l, key=lambda q: math.dist(q, pos)) if l else pos
             pts[round(q[0] / 8), round(q[1] / 8)] = q
         d1, p1 = tour(pts.values(), pos)
-        cells = {}
+        cells = {}; fresh = {i for i, _, _ in b.swap.get(k, [])}
         for i, e in enumerate(b.ents):
-            if b.at[i] == k: cells.setdefault((e["position"]["x"] // par["cell"], e["position"]["y"] // par["cell"]), (e["position"]["x"], e["position"]["y"]))
+            if b.at[i] == k or i in fresh: cells.setdefault((e["position"]["x"] // par["cell"], e["position"]["y"] // par["cell"]), (e["position"]["x"], e["position"]["y"]))
         d2, p2 = tour(cells.values(), p1)
         clicks = sum(c for i, c in need.items() if g.E.get(i) in S.CLICKED); drags = sum(need.values()) - clicks
         away = sum(1 for i, q in b.gone.items() if q == k)
@@ -265,12 +277,16 @@ def run(b, rate=60, par=None):
             if not h and i in off: continue
             if not h and (i in b.hand or n == "lab") and k > b.at[i]: byhand[grp] -= 1; linked[grp] += 1; s.q[grp].add(end, g.M[n]["speed"] * (1 - par["hand_share"]) if n != "lab" and i not in b.drilled else 0.0); continue      # belts take over
             linked[grp] += not h
+            live[i] = (grp, ok)
             if not h and byhand[grp] > 0 and grp != "lab":         # belts feed this now: nobody carries for the hand-fed ones any more
                 for m in b.mach:
                     if m[8] and m[3] == grp and b.at[m[0]] <= k and m[0] not in off and not (grp == "smelt" and m[0] in b.drilled): off.add(m[0]); byhand[grp] -= 1; s.q[grp].add(end, -g.M[m[1]]["speed"] * par["hand_share"])
-            s.activate(grp, end + d / par["belt_speed"], g.M[n]["speed"] * ok * (par["hand_share"] if h and i not in b.drilled and n != "lab" else 1.0))
+            s.activate(grp, end + d / par["belt_speed"], g.M[speed[i] if i in speed else n]["speed"] * ok * (par["hand_share"] if h and i not in b.drilled and n != "lab" else 1.0))
             if h and i not in off: byhand[grp] += 1
             if grp == "refinery" and not s.adv_stage: s.adv_stage = [end]; s.adv = max(end, s.unlock.get("advanced-oil-processing", math.inf))
+        for i, o, n in b.swap.get(k, []):                      # a faster machine on the spot of an old one
+            if n in g.M and live.get(i): s.q[live[i][0]].add(end, (g.M[n]["speed"] - g.M[o]["speed"]) * live[i][1])
+            speed[i] = n
         for i, q in b.gone.items():
             if q == k and b.ents[i]["name"] in g.M:
                 m = next(m for m in b.mach if m[0] == i); s.q[m[3]].add(end, -g.M[m[1]]["speed"] * (par["hand_share"] if m[8] and i not in b.drilled and m[1] != "lab" else 1.0)); byhand[m[3]] -= m[8]

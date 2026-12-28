@@ -3,10 +3,10 @@
 Usage: goalsteps.py base.pkl steps.json [--cap 2500]
 Inside a stage producers come before consumers, so that a step works as soon as it stands. The bootstrap comes first: burner drills and
 furnaces, then the assemblers of the mall that make parts for all the others, fed by hand until their belts arrive."""
-import json, math, os, pickle, sys
+import base64, json, math, os, pickle, sys, zlib
 from collections import Counter, defaultdict
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import goalbase as G
+import base, goalbase as G
 from base import STACK
 from bplib import BP, encode
 
@@ -42,7 +42,9 @@ def stacks(c): return sum(math.ceil(n / STACK.get(k, 100 if "belt" in k or "wall
 def cut(b, cap=2500, ring=False):
     """[(stage, name, entities, hand fed)]"""
     by = defaultdict(lambda: defaultdict(list)); out = []
-    for e in b.ents: by[e["_s"]][group(b, e)].append(e)
+    for e in b.ents:
+        by[e["_s"]][group(b, e)].append(e)
+        if "_up" in e: by[e["_up"][0]][group(b, e)].append({**{k: v for k, v in e.items() if k != "_up"}, "_s": e["_up"][0], "name": e["_up"][1]})      # replaces the piece on the same spot
     for s in sorted(by):
         g = by[s]
         if s >= G.RING and not ring: continue
@@ -125,7 +127,7 @@ def document(b, cap=2500, silo=12):
     for n, (s, names, l, hand) in enumerate(cuts):
         p = BP("Step", ["transport-belt"], ""); p.powered = True; p.grid, p.origin, p.absolute = (32, 32), b.origin, True
         drills = [e for e in l if e["name"] == "burner-mining-drill"]; keep = [e for e in l if e["name"] != "burner-mining-drill"]
-        p.ents = [{**{a: v for a, v in e.items() if a != "_s"}, "entity_number": i + 1} for i, e in enumerate(keep)]
+        p.ents = [{**{a: v for a, v in e.items() if a[0] != "_"}, "entity_number": i + 1} for i, e in enumerate(keep)]
         num = {e["entity_number"]: i + 1 for i, e in enumerate(keep)}; p.wires = [[num[a], c, num[z], d] for a, c, z, d in b.wires if a in num and z in num]
         name = names if isinstance(names, str) else ", ".join(names); st = dict(id=f"{n + 1:02}", name=name, stage=min(s, 90), blueprint=encode(p.obj()), pieces=len(l)); out = defaultdict(Counter); extra = Counter()
         if drills:
@@ -155,6 +157,13 @@ def document(b, cap=2500, silo=12):
         steps.append(st)
     steps = place_silo(steps, silo, lambda x: x["name"])
     for i, x in enumerate(steps): x["id"] = f"{i + 1:02}"
+    most = base.limits({k: max(x["materials"].get(k, 0) for x in steps) for k in {k for x in steps for k in x["materials"]}})      # the mall keeps enough of everything for the biggest step
+    for x in steps:
+        d = json.loads(zlib.decompress(base64.b64decode(x["blueprint"][1:])))
+        for e in d["blueprint"]["entities"]:
+            c = e.get("control_behavior", {}).get("circuit_condition", {}); i = c.get("first_signal", {}).get("name")
+            if i in most and c.get("comparator") == "<" and c["constant"] != 50: c["constant"] = most[i]
+        x["blueprint"] = encode(d)
     supply = [[j, x - ox, y - oy] for (x, y, lane), j in G.supplied(b).items() if lane]
     for k, (bl, x, y, _) in b.site.items():
         if k == "boot": supply += [["iron-plate", x - ox, y + 5 - oy], ["iron-plate", x - ox, y + 17 - oy], ["copper-plate", x - ox, y + 29 - oy], ["stone", x + 11 - ox, y + 33 - oy]]

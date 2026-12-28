@@ -14,11 +14,13 @@ local function paste(k)
   local S = storage; local s = S.s
   for _, e in pairs(s.find_entities_filtered{name="infinity-pipe"}) do e.destroy() end   -- the test's own supplies move outward with the ring
   local before = {}
-  for _, e in pairs(s.find_entities_filtered{force="player"}) do if e.unit_number and e.name ~= "infinity-pipe" and e.name ~= "electric-energy-interface" then before[e.unit_number] = {e, e.name, where(e), e.type=="assembling-machine" and e.get_recipe() and e.get_recipe().name} end end
+  for _, e in pairs(s.find_entities_filtered{force="player"}) do if e.unit_number and e.name ~= "infinity-pipe" and e.name ~= "electric-energy-interface" then before[e.unit_number] = {e, e.name, where(e), e.type=="assembling-machine" and e.get_recipe() and e.get_recipe().name, e.position, e.type} end end
   local inv = game.create_inventory(1); inv.insert("blueprint")
   say("stage", k, "import", inv[1].import_stack(C.stages[k].string), "pieces", inv[1].get_blueprint_entity_count())
-  local g = inv[1].build_blueprint{surface=s, force="player", position={0, 0}, build_mode=defines.build_mode.normal}
+  local g = inv[1].build_blueprint{surface=s, force="player", position={0, 0}, build_mode=defines.build_mode.superforced}
   for pass = 1, 2 do for _, x in pairs(g) do if x.valid then x.silent_revive() end end end
+  local better = 0                                      -- what robots would do with pieces that this stage upgrades
+  for _, e in pairs(s.find_entities_filtered{to_be_upgraded=true}) do if e.valid and e.to_be_upgraded() then e.apply_upgrade(); better = better + 1 end end
   for _, p in pairs(s.find_entities_filtered{name="item-request-proxy"}) do  -- the requested modules, which robots would bring
     for _, q in pairs(p.insert_plan) do for _ = 1, #(q.items.in_inventory or {}) do p.proxy_target.get_module_inventory().insert{name=q.id.name} end end
     p.destroy()
@@ -27,14 +29,18 @@ local function paste(k)
   for i, x in pairs(left) do if i < 6 then say("GHOST LEFT", x.ghost_name, where(x)) end end
   local gone, marked, changed = 0, 0, 0
   for _, b in pairs(before) do
-    if not b[1].valid then gone = gone + 1; if gone < 6 then say("REMOVED", b[2], b[3]) end
+    if not b[1].valid and s.count_entities_filtered{position=b[5], type=b[6]} > 0 then      -- upgraded in place
+    elseif not b[1].valid then gone = gone + 1; if gone < 6 then say("REMOVED", b[2], b[3]) end
     elseif b[1].to_be_deconstructed() or b[1].to_be_upgraded() then marked = marked + 1
     elseif b[4] and b[1].get_recipe() and b[1].get_recipe().name ~= b[4] then changed = changed + 1 end
   end
-  say("stage", k, "new", #g, "ghosts left", #left, "old pieces removed", gone, "marked", marked, "recipes changed", changed)
+  say("stage", k, "new", #g, "ghosts left", #left, "old pieces removed", gone, "marked", marked, "recipes changed", changed, "upgraded", better)
   local n = 0
   for _, e in pairs(s.find_entities_filtered{force="player"}) do if e.type ~= "infinity-pipe" then n = n + 1 end end
   say("stage", k, "pieces on the map", n)
+  local kinds = {}
+  for _, name in pairs{"stone-furnace", "steel-furnace", "transport-belt", "fast-transport-belt", "fast-underground-belt", "fast-splitter"} do kinds[#kinds+1] = name .. " " .. s.count_entities_filtered{name=name} end
+  say("stage", k, table.concat(kinds, ", "))
   S.belts, S.sinks = {}, {}
   for _, b in pairs(C.stages[k].belts) do
     local e = s.find_entities_filtered{type="transport-belt", position={b[2]+.5+C.dx, b[3]+.5+C.dy}}[1]

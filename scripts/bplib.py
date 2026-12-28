@@ -347,8 +347,8 @@ class BP:
         num = {}
         for e in self.ents:
             if e["_s"] == k or (e["_s"] < k and not only):
-                num[e["entity_number"]] = len(num) + 1
-                out.ents.append({**{a: v for a, v in e.items() if a != "_s"}, "entity_number": len(num)})
+                num[e["entity_number"]] = len(num) + 1; up = e.get("_up")      # _up: (stage, name) of the better piece that replaces this one
+                out.ents.append({**{a: v for a, v in e.items() if a[0] != "_"}, "entity_number": len(num), "name": up[1] if up and up[0] <= k else e["name"]})
         out.tile = {t: out.ents[num[e["entity_number"]] - 1] for t, e in self.tile.items() if e["entity_number"] in num}
         out.wires = [[num[a], c, num[b], d] for a, c, b, d in self.wires if a in num and b in num]
         out.powered = True

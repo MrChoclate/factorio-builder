@@ -12,9 +12,10 @@ USES = {  # ingredients taken from the belts
     "pipe-to-ground": (PIPE, IRON), "chemical-plant": (STEEL, GEAR, GC, PIPE), "oil-refinery": (STEEL, GEAR, GC, PIPE, BRICK),
     "storage-tank": (STEEL, IRON), "steel-chest": (STEEL,), "iron-chest": (IRON,), "electric-mining-drill": (IRON, GEAR, GC),
     "offshore-pump": (PIPE, GEAR), "pumpjack": (STEEL, GEAR, GC, PIPE), "steam-engine": (IRON, GEAR, PIPE),
-    "gun-turret": (IRON, GEAR, COPPER), "stone-wall": (BRICK,), "steel-furnace": (STEEL, BRICK)}
+    "gun-turret": (IRON, GEAR, COPPER), "stone-wall": (BRICK,), "steel-furnace": (STEEL, BRICK),
+    "fast-transport-belt": (GEAR,), "fast-underground-belt": (GEAR,), "fast-splitter": (GEAR, GC)}
 A1 = "assembling-machine-1"
-STACK = {"transport-belt": 100, "stone-wall": 100, "pipe": 100, "assembling-machine-1": 50, "assembling-machine-2": 50, "electric-mining-drill": 50,
+STACK = {"transport-belt": 100, "fast-transport-belt": 100, "stone-wall": 100, "pipe": 100, "assembling-machine-1": 50, "assembling-machine-2": 50, "electric-mining-drill": 50,
          "lab": 10, "steam-engine": 10, "chemical-plant": 10, "oil-refinery": 10, "offshore-pump": 20, "pumpjack": 20}
 # stock the mall keeps of buildings that no blueprint contains: ore fields, power, outposts
 OUTSIDE = {"electric-mining-drill": 60, "steam-engine": 48, "boiler": 24, "offshore-pump": 3, "pumpjack": 28, "gun-turret": 10, "stone-wall": 100,
@@ -91,7 +92,7 @@ def mall(limit, more=((), ()), makers=1):
                 cell(x + 1, y, t); x += 3
         return x
 
-    x = line(12 * makers, 4, ["|<", "underground-belt", "<", "transport-belt", ">", "splitter", ">|",
+    x = line(12 * makers, 4, ["|<", *(["fast-underground-belt", "<"] if extra else []), "underground-belt", "<", "transport-belt", ">", "splitter", *([">", "fast-splitter"] if extra else []), ">|",
                      "|<", "long-handed-inserter", "<", "inserter", ">", "fast-inserter", ">|"])
     x = line(x, 4, ["electric-mining-drill", ">|", "steam-engine", ">|", "offshore-pump", ">|", "pipe-to-ground", ">|", "gun-turret", ">|", "iron-chest", ">|", *more[0]])
     store(x, 3, x, 2, N, PIPE, use_filters=True, filters=[{"index": 1, "name": PIPE, "quality": "normal", "comparator": "="}])  # loose pipes
