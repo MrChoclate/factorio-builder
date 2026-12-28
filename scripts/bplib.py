@@ -4,14 +4,14 @@ import numpy as np
 N, E, S, W = 0, 4, 8, 12
 VEC = {N: (0, -1), E: (1, 0), S: (0, 1), W: (-1, 0)}
 OPP = {N: S, S: N, E: W, W: E}
-SIZE = {"assembling-machine-1": 3, "assembling-machine-2": 3, "chemical-plant": 3, "oil-refinery": 5,
+SIZE = {"assembling-machine-1": 3, "assembling-machine-2": 3, "assembling-machine-3": 3, "chemical-plant": 3, "oil-refinery": 5,
         "storage-tank": 3, "stone-furnace": 2, "burner-mining-drill": 2, "steel-furnace": 2, "beacon": 3, "gun-turret": 2, "roboport": 4, "lab": 3, "rocket-silo": 9, "cargo-landing-pad": 8}
 CHEM = [((-1, -2), "in"), ((1, -2), "in"), ((-1, 2), "out"), ((1, 2), "out")]
 PORTS = {"chemical-plant": CHEM,
          "oil-refinery": [((-1, 3), "in"), ((1, 3), "in"), ((-2, -3), "out"), ((0, -3), "out"), ((2, -3), "out")],
-         "assembling-machine-2": [((0, -2), "in")],
+         "assembling-machine-2": [((0, -2), "in")], "assembling-machine-3": [((0, -2), "in")],
          "storage-tank": [((-1, -2), "any"), ((2, 1), "any"), ((1, 2), "any"), ((-2, -1), "any")]}
-KW = {"assembling-machine-1": 75, "assembling-machine-2": 150, "chemical-plant": 210, "oil-refinery": 420, "lab": 60, "rocket-silo": 250,
+KW = {"assembling-machine-1": 75, "assembling-machine-2": 150, "assembling-machine-3": 375, "chemical-plant": 210, "oil-refinery": 420, "lab": 60, "rocket-silo": 250,
       "beacon": 480, "roboport": 100, "inserter": 13, "long-handed-inserter": 18, "fast-inserter": 46}
 POLES = {"medium-electric-pole": (3, 9.0), "small-electric-pole": (2, 7.5)}
 
@@ -59,7 +59,7 @@ class BP:
         """fluids: {port index: net name}"""
         e = self.add(name, x, y, d, recipe=recipe, **kw)
         for i, (p, _) in enumerate(PORTS.get(name, [])):
-            if name == "assembling-machine-2" and not fluids:
+            if name in ("assembling-machine-2", "assembling-machine-3") and not fluids:
                 break
             dx, dy = rot(p, d)
             t = (x + dx, y + dy)

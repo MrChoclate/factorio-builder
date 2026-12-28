@@ -10,7 +10,7 @@ from compose import Block
 import math, random
 from oil import *
 
-A1, A2 = "assembling-machine-1", "assembling-machine-2"
+A1, A2, A3 = "assembling-machine-1", "assembling-machine-2", "assembling-machine-3"
 FLUID = {"acid": "acid", "lubricant": "lubricant", "water": "water", "crude": "crude"}
 # assembler, targets a minute, items brought in from other blocks, rows to try, goal lanes, fluids
 SMALL = {
@@ -26,6 +26,9 @@ SMALL = {
     "lds b": (A2, {"low-density-structure": 36}, (), (1, 2), [({"N": "low-density-structure"}, 4)], []),
     "purple": (A2, {"production-science-pack": 30}, ("rail", "productivity-module", "electric-furnace"), (1, 2), [({"N": "production-science-pack"}, 4)], []),
 }
+
+
+WHY = None      # a list here collects the broken rules of every trial
 
 
 def small(name):
@@ -54,6 +57,7 @@ def _small(name, evals=400, seeds=3):
                 else: s.restore(old)
                 if c < best[0]: best = (c, s.copy())
             s.restore(best[1]); f = s.score(True); st = s.copy()
+            if WHY is not None: WHY.append((f["total"], R, f["why"]))
             if not f["why"]: found.append((f["total"], dict(R=R, rows=st[0], side=[[i, j, v] for (i, j), v in st[1].items()], oside=list(st[2].items()), dir=st[3])))
     found.sort(key=lambda r: r[0]); keep = Z.load, Z.count_plans; Z.load = lambda stage, k=0: found[k][1]; Z.count_plans = lambda stage: len(found)
     try: r = Z.block(name, name, [next(iter(targets))], "", goals, fluids=fluids, tries=15, plans=min(len(found), 6))
@@ -64,11 +68,14 @@ def _small(name, evals=400, seeds=3):
 def real(name, r, need, targets, margin=1.0):
     """Block from a realised plan."""
     total = {}
-    for j in r.inputs: total[j.split("#")[0]] = need[j.split("#")[0]]
+    base_ = lambda j: j.split("#")[0]
+    for j in r.inputs: same = [q for q in r.inputs if base_(q) == base_(j)]; total[j] = need[base_(j)] * r.loads.get(j, 1) / sum(r.loads.get(q, 1) for q in same)      # several belts of an item share its rate
     ins = {j: ((x - 1, y), E, total[j] * margin) for j, (x, y) in r.inputs.items()}
     outs = {f"out{i}": ((x + 1, y), E, {}) for i, (x, y) in enumerate(r.exits)}
     if len(r.exits) == 1: outs["out0"][2].update(targets)
     b = r.b
+    for e in b.ents:
+        if e["name"] == A3: e["items"] = fill("speed-module", 4, 4)
     return Block(name, b, ins, outs, {f: [((x - 1, y), E)] for f, (x, y) in r.pipes.items()})
 
 
@@ -220,6 +227,43 @@ def silo():
     for x, y, d in ((-5, 0, W), (-5, 1, W), (5, 0, E)): b.ins(x, y, d, FAST)
     b.add("medium-electric-pole", -5, 2); b.add("medium-electric-pole", 5, 1)
     return Block("silo", b, {"silo parts": ((-6, 4), N, 20), "rocket-fuel": ((6, -4), S, 12)})
+
+
+def advanced(pairs=7):
+    """All advanced circuits: two rows that share the belt in the middle. Every cable machine stands between two circuit machines and hands them the cable directly."""
+    b = BP("Advanced circuits", ["advanced-circuit"]); w = 11 * pairs; ins = {}
+    for r, up in ((0, 1), (1, -1)):
+        y = lambda k: k if not r else 14 - k                       # the second row is the first one upside down
+        a, z = (N, S) if not r else (S, N)
+        for k in range(pairs):
+            x = 11 * k
+            for c in (x + 1, x + 9):
+                b.machine(A3, c, y(3), "advanced-circuit", items=fill("speed-module", 4, 4)); b.ins(c, y(1), a, "fast-inserter"); b.ins(c, y(5), a, "long-handed-inserter")
+            b.machine(A2, x + 5, y(3), "copper-cable"); b.ins(x + 5, y(5), z, "fast-inserter")
+            b.ins(x + 3, y(3), E, "fast-inserter"); b.ins(x + 7, y(3), W, "fast-inserter")
+        b.belt((-1, y(0)), (w - 2, y(0))); b.belt((0, y(6)), (w - 5, y(6)))
+        t = "" if not r else "#2"; ins["copper-plate" + t] = ((-1, y(6)), E, 90 * pairs)
+        ins["electronic-circuit" + t] = ((-1, -1 if not r else 13), S, 90 * pairs); ins["plastic-bar" + t] = ((-1, 1 if not r else 15), N, 90 * pairs)
+    b.belt((0, 7), (w, 7)); b.power("medium-electric-pole", {i[0] for i in ins.values()}); b.powered = True
+    return Block("advanced", b, ins, {"out0": ((w + 1, 7), E, {"advanced-circuit": 45 * pairs * 2})})
+
+
+def frames(n=5):
+    """Flying robot frames in one strip: electric engines north, batteries south, each on the belt that the frame machines take from. Lubricant comes along the north edge, acid along the south edge."""
+    b = BP("Robot frames", ["flying-robot-frame"]); w = 3 * n; F, L = "fast-inserter", "long-handed-inserter"
+    def pipe(net, x, y): b.pipes[x, y] = (net, set(VEC)); b.add("pipe", x, y)
+    for k in range(3):                                           # electric engines: engines and circuits from the north, past the pipe
+        x = 1 + 5 * k; b.machine(A3, x, 2, "electric-engine-unit", items=fill("speed-module", 4, 4)); b.ins(x - 1, 0, N, F); b.ins(x, 4, N, L)
+        for y, d in ((0, S), (-2, N)): b.pipes[x, y] = ("lubricant", {d}); b.add("pipe-to-ground", x, y, d)
+        b.segs.append((False, (x, -2), (x, 0)))
+    for x in range(-1, 12): pipe("lubricant", x, -3)
+    b.belt((-1, -1), (w - 1, -1)); b.belt((0, 5), (w, 5)); b.belt((-1, 6), (w, 6)); b.belt((-2, 12), (w - 1, 12)); b.belt((-5, 13), (-4, 13)); b.ug((-3, 13), (0, 13), E); b.belt((1, 13), (w - 1, 13))
+    for k in range(n): x = 1 + 3 * k; b.machine(A3, x, 9, "flying-robot-frame", items=fill("speed-module", 4, 4)); b.ins(x - 1, 7, N); b.ins(x, 7, S, L); b.ins(x, 11, S, F)
+    for k in range(4): x = 1 + 4 * k; b.machine("chemical-plant", x, 16, "battery", S, items=fill("speed-module", 3, 4)); b.ins(x - 1, 14, N, F); b.ins(x, 14, S, L)
+    for x in range(0, 16): pipe("acid", x, 18)
+    b.ports, b.nets = {}, {}; b.power("medium-electric-pole"); b.powered = True; b.belt((-2, 6), (-2, 6), last=E)
+    return Block("frames", b, {"electronic-circuit": ((-1, -2), S, 56), "engine-unit": ((-1, 0), N, 28), "steel-plate": ((-1, 5), S, 28), "electronic-circuit#2": ((-1, 13), N, 84), "iron-plate": ((-5, 12), S, 56), "copper-plate": ((-5, 14), N, 56)},
+                 {"out0": ((w + 1, 5), E, {"flying-robot-frame": 28}), "engines": ((w + 1, 6), E, {"electric-engine-unit": 8})}, {"lubricant": [((-2, -3), E)], "acid": [((16, 18), W)]})
 
 
 def module_chest(b, n=40):

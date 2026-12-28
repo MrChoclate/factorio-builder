@@ -297,12 +297,12 @@ class Real:
         for w in want:
             if w[0] in s.ext: ext.setdefault(w[0], []).append(w)
         for j in list(ext):                                              # more than one belt of an item: share the lanes out between belts
-            k = math.ceil(sum(w[3] for w in ext[j]) / 860)
+            k = math.ceil(sum(w[3] for w in ext[j]) / (2.02 * lane()))
             if k > 1:
                 while True:
                     bins = [[0, []] for _ in range(k)]
                     for w in sorted(ext[j], key=lambda w: -w[3]): q = min(bins, key=lambda q: q[0]); q[0] += w[3]; q[1].append(w)
-                    if max(r for r, _ in bins) < 900: break
+                    if max(r for r, _ in bins) < 2.12 * lane(): break
                     k += 1
                     assert k <= len(ext[j]), ("too much for one belt", j)
                 del ext[j]
@@ -352,6 +352,9 @@ def block(stage, label, icons, text, goals, pole="medium-electric-pole", fluids=
                     if b.route(list(fluids), pad=(0, 6, 1, 6)) is None: r.why = ("pipes", b.fail); why.append((k, m, r.why)); continue
                 if not b.powered: b.power(pole); b.powered = True
                 b.check()
+                if stage in RED:
+                    for e in b.ents:
+                        if e["name"] in ("transport-belt", "underground-belt", "splitter"): e["name"] = "fast-" + e["name"]
                 found = lint(b.ents, b.wires, {t: j.split("#")[0] for j, t in r.inputs.items()}, {j: STAGES[stage][1][j] for j in r.sinks if j in STAGES[stage][1]})
                 if found: why.append((k, m, found[0])); break
             except (ValueError, AssertionError, RuntimeError) as e:
