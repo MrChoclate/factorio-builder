@@ -9,7 +9,7 @@
   {
    "item": "firearm-magazine",
    "per_min": 25,
-   "where": "for its own turrets; stops at 1,000 in the hub"
+   "where": "for its own turrets; stops at 1,500 in the hub"
   }
  ],
  "requires": [
@@ -22,7 +22,7 @@
  ],
  "steps": [
   "Launch a space platform starter pack, then paste this on the new platform with the two hubs exactly on top of each other. The hub asks for the parts by itself.",
-  "Add a schedule that returns to Nauvis after each planet. At Nauvis, wait until the hub holds 900 firearm magazines: about 55 minutes the first time, 30 to 40 after a trip. That covers the flight out and back with no other stop.",
+  "Add a schedule that returns to Nauvis after each planet. At Nauvis, wait until the hub holds 1,300 firearm magazines: about 70 minutes the first time, 30 to 45 after a trip. That covers the flight out and back with no other stop. Leaving again without waiting destroys the ship.",
   "It can stay parked at Vulcanus, Fulgora or Gleba: turrets cover the front and both sides, and it makes more ammo than it uses there.",
   "The pumps let fuel through one tick in 24, which halves the fuel for each trip. A lower number in the decider combinator makes the ship faster."
  ],

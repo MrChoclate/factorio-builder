@@ -12,7 +12,7 @@ STOCK = {"iron-ore": 200, "carbon": 200, "ice": 200, "iron-plate": 200, "firearm
 PANELS_FIRST = 8                     # solar panels on the science platform
 PANEL_SPOTS = [(-9 + 3 * i, -11) for i in range(6)] + [(-9 + 3 * i, -14) for i in (2, 3, 1, 4, 0, 5)]
 # the ship
-SHIP_STOCK = {"iron-ore": 200, "carbon": 200, "ice": 200, "iron-plate": 200, "firearm-magazine": 1000}
+SHIP_STOCK = {"iron-ore": 200, "carbon": 200, "ice": 200, "iron-plate": 200, "firearm-magazine": 1500}
 SHIP_CHUNKS = {"metallic": 8, "carbonic": 6, "oxide": 8}  # kept in the hub and on the belt
 BAYS = [(4, 2), (4, 6)]              # 20 more slots each; more can touch these, always on even tiles
 PUMP_EVERY = 24                      # the fuel pumps open one tick in this many: more = slower and less fuel, 1 = always open
@@ -222,10 +222,10 @@ META = {
     "inner-ship": {"title": "Inner planets ship", "stage": "space", "order": 20,
         "summary": "Flies cargo between Nauvis, Vulcanus, Fulgora and Gleba, and makes its own fuel and ammo. It can stay parked at any of them. Two cargo bays give 99 slots.",
         "inputs": [],
-        "outputs": [{"item": "firearm-magazine", "per_min": 25, "where": "for its own turrets; stops at 1,000 in the hub"}],
+        "outputs": [{"item": "firearm-magazine", "per_min": 25, "where": "for its own turrets; stops at 1,500 in the hub"}],
         "requires": ["space-platform-thruster", "efficiency-module", "circuit-network", "physical-projectile-damage-5", "weapon-shooting-speed-5", "inserter-capacity-bonus-2"],
         "steps": ["Launch a space platform starter pack, then paste this on the new platform with the two hubs exactly on top of each other. The hub asks for the parts by itself.",
-                  "Add a schedule that returns to Nauvis after each planet. At Nauvis, wait until the hub holds 900 firearm magazines: about 55 minutes the first time, 30 to 40 after a trip. That covers the flight out and back with no other stop.",
+                  "Add a schedule that returns to Nauvis after each planet. At Nauvis, wait until the hub holds 1,300 firearm magazines: about 70 minutes the first time, 30 to 45 after a trip. That covers the flight out and back with no other stop. Leaving again without waiting destroys the ship.",
                   "It can stay parked at Vulcanus, Fulgora or Gleba: turrets cover the front and both sides, and it makes more ammo than it uses there.",
                   "The pumps let fuel through one tick in 24, which halves the fuel for each trip. A lower number in the decider combinator makes the ship faster."],
         "expansion": "For more cargo, move the two solar panels below the cargo bays further down and add bays there: each one must touch the hub or another bay. It is not strong enough for Aquilo."},
