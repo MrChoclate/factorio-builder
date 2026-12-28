@@ -4,7 +4,7 @@ Ready-to-paste Factorio: Space Age blueprints for each stage of the game, publis
 
 ## Generate and test the blueprints
 
-`python3 scripts/build.py` writes the generated blueprints, and takes about a minute. `python3 scripts/test_ingame.py <factorio dir>` builds them in a headless game and records the ones that pass in `scripts/tested.json`; run `build.py` again afterwards.
+`python3 scripts/build.py` writes the single blocks that the whole base is made from to `scripts/parts/`. They are not on the site. It takes about a minute. `python3 scripts/test_ingame.py <factorio dir>` builds them in a headless game and records the ones that pass in `scripts/tested.json`; run `build.py` again afterwards.
 
 The whole base (`blueprints/base-*`) is made by the goal-down optimiser, see `scripts/GOALDOWN.md`: `goalsearch.py` finds a layout, `goalgame.py` builds it stage by stage in the game, `goalsteps.py` cuts it into small building steps, and `goalpublish.py` writes those as blueprint books.
 

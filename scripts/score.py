@@ -858,7 +858,7 @@ CHECKS = [
 def check(g):
     print("Highest rate by the model, next to the rate the game test requires (all products of a block together)")
     for f, made, got in CHECKS:
-        b = load(g, decode(open(os.path.join(HERE, "..", "blueprints", f + ".txt")).read())[0])
+        b = load(g, decode(open(os.path.join(HERE, "parts", f + ".txt")).read())[0])
         cap = defaultdict(float)
         for (n, k), c in b["groups"].items(): cap[k] += c[1]
         s = Sim(g, [], 60, PARAMS, False, (0, .1, 9, 8))

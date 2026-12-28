@@ -4,7 +4,7 @@ Usage: python3 scripts/test_ingame.py <factorio dir> [minutes] [id ...]
 DRAIN_FROM=50 leaves the robot chests alone for 50 minutes, to check that a full factory restarts."""
 import json, os, re, shutil, subprocess, sys, tempfile
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-BP = os.path.join(ROOT, "blueprints")
+BP = os.path.join(ROOT, "scripts", "parts")
 # belts: item, tile, items per second on each lane (left, right); fluids: name, tile; watch: outputs to count
 CASES = {
  "robot-factory": dict(belts=[], fluids=[], origin=["assembling-machine-2", 2, 4], drain=True, sink_rates=[False, 15],

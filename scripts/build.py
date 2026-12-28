@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Generate every blueprint into ../blueprints. Usage: python3 scripts/build.py"""
+"""Generate the single blocks that the whole base is made from into parts/. They are not on the site. Usage: python3 scripts/build.py"""
 import json, os, random, sys
 from collections import Counter
 from bplib import *
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "blueprints")
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "parts")
 TESTED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tested.json")
 A2, CH, LONG, FAST = "assembling-machine-2", "chemical-plant", "long-handed-inserter", "fast-inserter"
 

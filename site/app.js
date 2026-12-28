@@ -52,7 +52,7 @@ const observer = new IntersectionObserver(entries => entries.forEach(e => {
 }));
 function preview(bp) {
   const c = el('canvas', { role: 'img', ariaLabel: `Layout of ${bp.title}` });
-  pending.set(c, async () => draw(c, (await parts(bp))[0]));
+  pending.set(c, async () => draw(c, (await parts(bp)).at(-1))); // the last step of a book shows it finished
   observer.observe(c);
   return c;
 }
