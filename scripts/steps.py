@@ -29,9 +29,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import score as S
 from flow import trace
 
-# hand_share (part of the time a hand-fed machine really works) and carry_factor were fitted to one game run, the first 14 steps
-# of the compact-bootstrap plan: step 14 at 1:45 in both. The first ten steps are still up to twice too fast.
-HAND = dict(feed=0.35, visit_work=60.0, coal_work=300.0, hand_share=0.2, carry_factor=5.0, visit_walk=1.0, round_work=100.0, belt_speed=1.875, chest_s=300.0, stacks=80, cell=14.0)
+# hand_share (part of the time a hand-fed machine really works), carry_factor, detour and pickup were fitted to two game runs:
+# the 30-step base ends at 5:35 here and 5:37 in the game. Steps 11 to 20 come out up to 24% too slow, the first ten up to 22% too fast.
+HAND = dict(detour=1.7, pickup=2.0, feed=0.35, visit_work=60.0, coal_work=300.0, hand_share=0.2, carry_factor=5.0, visit_walk=1.0, round_work=100.0, belt_speed=1.875, chest_s=300.0, stacks=80, cell=14.0)
 VIRTUAL = ("electric-mining-drill", "burner-mining-drill", "steam-engine", "boiler", "offshore-pump", "pumpjack")
 SM = {"iron-plate": "iron-ore", "copper-plate": "copper-ore", "stone-brick": "stone", "steel-plate": "iron-plate"}
 count = lambda v: sum(v.values()) if isinstance(v, dict) else v

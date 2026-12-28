@@ -39,7 +39,7 @@ def plan(b, r):
         if (x, y) in tile: late.add(tile[x, y])
     ents = []
     for i, e in enumerate(E):
-        q = dict(n=e["name"], x=e["position"]["x"], y=e["position"]["y"], d=e.get("direction", 0))
+        q = dict(n=b.first.get(i, e["name"]), x=e["position"]["x"], y=e["position"]["y"], d=e.get("direction", 0))
         for a in ("type", "filter", "output_priority", "filters", "use_filters", "input_priority", "mirror", "bar"):
             if e.get(a): q[a] = e[a]
         if e.get("recipe"):
@@ -53,6 +53,9 @@ def plan(b, r):
             q["cc"] = cc.get("constant", 100)
             if dst.get(i) in tile: q["to"] = tile[dst[i]]
         ents.append({a: v for a, v in q.items() if v is not None})
+    better = defaultdict(list)                               # step -> pieces that take the spot of an older one
+    for k, l in b.swap.items():
+        for i, _, n in l: ents.append(dict(ents[i], n=n)); better[k].append(len(ents))
     carry = defaultdict(list)
     for k, parts in f.belt.items():
         if g.E[f.ents[k]["name"]] != "transport-belt": continue
@@ -63,7 +66,7 @@ def plan(b, r):
     carry = {i: l[:80] + l[80::max(1, len(l) // 200)] for i, l in carry.items()}
     orders = []
     for k, st in enumerate(b.steps):
-        e = [i + 1 for i in range(len(E)) if b.at[i] == k]; have = Counter(E[i - 1]["name"] for i in e)
+        e = [i + 1 for i in range(len(E)) if b.at[i] == k] + better[k]; have = Counter(ents[i - 1]["n"] for i in e)
         v = {i: math.ceil(n - have[i]) for i, n in b.materials[k].items() if n - have[i] > 0}
         orders.append(dict(e=e, v=v, st=0, at=0, end=round(r["steps"][k]["end"]) if k < len(r["steps"]) else 0, hand=bool(st.get("hand_fed")),
                            drills=[[1 if d[0].startswith("electric") else 0, d[1], d[2], d[3]] for d in st.get("drills") or []], gone=[i + 1 for i, q in b.gone.items() if q == k]))
