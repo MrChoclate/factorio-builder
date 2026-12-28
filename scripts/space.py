@@ -16,7 +16,9 @@ SHIP_STOCK = {"iron-ore": 200, "carbon": 200, "ice": 200, "iron-plate": 200, "fi
 SHIP_CHUNKS = {"metallic": 8, "carbonic": 6, "oxide": 8}  # kept in the hub and on the belt
 BAYS = [(4, 2), (4, 6)]              # 20 more slots each; more can touch these, always on even tiles
 PUMP_EVERY = 24                      # the fuel pumps open one tick in this many: more = slower and less fuel, 1 = always open
-SHIP_PANELS = [(x, y) for x in (-11, 8) for y in (-5, -2)]
+SHIP_PANELS = [(-8, 5), (-8, 8), (-8, 11), (5, 10), (5, 13), (-13, -5), (-13, -2), (-13, 1), (10, 2)]
+COLLECTORS = [-8, -4, 0, 4]          # x of the collectors; at Gleba two do not catch enough metal for the ammo
+GUARDS = [-2, 3, 8]                  # y of the turrets down both sides; long inserters pass the ammo on
 SIDE_GUNS = [((-8, -7), (-6, -6), E), ((5, -7), (4, -6), W), ((-11, -7), (-9, -6), E), ((8, -7), (7, -6), W)]  # gun, its inserter, side it takes from
 RED, GREEN, OUT_GREEN = 1, 2, 4
 F = "space-platform-foundation"
@@ -129,16 +131,20 @@ def ship(p):
     eff = lambda n: modules("efficiency-module", n)
     # front: guns fed by the hub pass magazines on to the guns beside them
     for x in (-5, -3, 0, 2):
-        p.box("gun-turret", x, -7, 2, 2, N); p.box("inserter", x + (1 if x == -5 else 0), -5, 1, 1, S, **only("firearm-magazine"))
+        p.box("gun-turret", x, -7, 2, 2, N); p.box("fast-inserter", x + (1 if x == -5 else 0), -5, 1, 1, S, **only("firearm-magazine"))
     for gun, arm, src in SIDE_GUNS:
-        p.box("gun-turret", *gun, 2, 2, N); p.box("inserter", *arm, 1, 1, src)
-    # two collectors look forward and share a short belt to the hub
-    coll = [p.box("asteroid-collector", x, -12, 3, 3, N, control_behavior={"circuit_set_filters": True}) for x in (-4, 0)]
-    p.floor -= {(x, -12) for x in (-4, -3, -2, 0, 1, 2)}
-    p.box("inserter", -3, -9, 1, 1, N); p.box("inserter", 1, -9, 1, 1, N)
-    p.belt((-3, -8), (-1, -8)); p.belt((1, -8), (0, -8)); p.tile[-1, -8]["direction"] = S; p.belt((-1, -7), (-1, -6))
+        p.box("gun-turret", *gun, 2, 2, N); p.box("fast-inserter", *arm, 1, 1, src)
+    for x in (-10, 8):
+        for y in GUARDS:
+            p.box("gun-turret", x, y, 2, 2, W if x < 0 else E); p.box("long-handed-inserter", x, y - 2, 1, 1, N)
+            p.floor |= {(x, y - 3), (x, y - 1), (x + 1, y - 2)}
+    # the collectors look forward and share a belt to the hub
+    coll = [p.box("asteroid-collector", x, -12, 3, 3, N, control_behavior={"circuit_set_filters": True}) for x in COLLECTORS]
+    p.floor -= {(x + i, -12) for x in COLLECTORS for i in range(3)}
+    for x in COLLECTORS: p.box("inserter", x + 1, -9, 1, 1, N)
+    p.belt((COLLECTORS[0] + 1, -8), (-1, -8)); p.belt((COLLECTORS[-1] + 1, -8), (0, -8)); p.tile[-1, -8]["direction"] = S; p.belt((-1, -7), (-1, -6))
     p.box("fast-inserter", -1, -5, 1, 1, N)
-    p.floor |= {(x, -8) for x in range(-3, 2)} | {(-1, y) for y in range(-12, -5)}
+    p.floor |= {(x, -8) for x in range(COLLECTORS[0] + 1, COLLECTORS[-1] + 2)} | {(-1, y) for y in range(-12, -5)}
     # wanted chunks = limit - (hub + belt), sent to the collectors as filters
     p.tile[-1, -7]["control_behavior"] = {"circuit_read_hand_contents": True, "circuit_contents_read_mode": 2}
     a = p.box("arithmetic-combinator", -1, -11, 1, 2, N, control_behavior={"arithmetic_conditions": {
@@ -148,15 +154,22 @@ def ship(p):
         {"index": i + 1, "name": f"{c}-asteroid-chunk", "quality": "normal", "comparator": "=", "count": n} for i, (c, n) in enumerate(SHIP_CHUNKS.items())]}]}})
     wire = lambda u, i, v, j: p.wires.append([u["entity_number"], i, v["entity_number"], j])
     p.red(p.tile[0, -5]); wire(p.tile[0, -5], RED, p.tile[-1, -7], RED); wire(p.tile[-1, -7], RED, a, RED)
-    wire(a, OUT_GREEN, k, GREEN); wire(k, GREEN, coll[0], GREEN); wire(k, GREEN, coll[1], GREEN)
-    # west: one furnace and the three crushers, each exactly as tall as its two inserters
-    p.box("electric-furnace", -8, -5, 3, 3, items=eff(2)); ore_out(p, -5, -4, W); p.arm(-5, -3, W, "iron-plate")
-    for y, chunk, item in ((-2, "metallic", "iron-ore"), (0, "carbonic", "carbon"), (2, "oxide", "ice")):
-        p.box("crusher", -8, y, 3, 2, E, recipe=f"{chunk}-asteroid-crushing", items=eff(2))
-        p.arm(-5, y, E); p.arm(-5, y + 1, W, item)
-    # east: the other furnace, the ammo assembler and the cargo bays
+    wire(a, OUT_GREEN, k, GREEN); wire(k, GREEN, coll[0], GREEN)
+    for u, v in zip(coll, coll[1:]): wire(u, GREEN, v, GREEN)
+    # each machine is as tall as its two inserters: one takes from the hub, one gives back
+    def crusher(x, y, chunk, item):
+        p.box("crusher", x, y, 3, 2, E, recipe=f"{chunk}-asteroid-crushing", items=eff(2))
+        i, take, give = (-5, E, W) if x < 0 else (4, W, E)
+        p.arm(i, y, take); p.arm(i, y + 1, give, item)
+    p.box(ASSEMBLER, -8, -5, 3, 3, recipe="firearm-magazine", items=eff(2)); p.box("fast-inserter", -5, -4, 1, 1, E); p.arm(-5, -3, W, "firearm-magazine")
+    crusher(-8, -2, "carbonic", "carbon"); crusher(-8, 0, "oxide", "ice"); crusher(5, -2, "metallic", "iron-ore")
+    p.box("electric-furnace", -8, 2, 3, 3, items=eff(2)); ore_out(p, -5, 2, W); p.arm(-5, 3, W, "iron-plate")
     p.box("electric-furnace", 5, -5, 3, 3, items=eff(2)); ore_out(p, 4, -4, E); p.arm(4, -3, E, "iron-plate")
-    p.box(ASSEMBLER, 5, -2, 3, 3, recipe="firearm-magazine", items=eff(2)); p.box("fast-inserter", 4, -2, 1, 1, W); p.arm(4, -1, E, "firearm-magazine")
+    # the third furnace stands outside the turrets; ore goes out and plates come back underground
+    p.box("electric-furnace", 10, -4, 3, 3, items=eff(2)); ore_out(p, 4, 0, E); p.arm(4, 1, E, "iron-plate")
+    p.ug((5, 0), (10, 0), E); p.box("inserter", 10, -1, 1, 1, S)
+    p.box("inserter", 12, -1, 1, 1, N); p.belt((12, 0), (12, 1), (11, 1)); p.ug((10, 1), (5, 1), W)
+    p.floor |= {(x, y) for x in range(5, 13) for y in (0, 1)}
     for x, y in BAYS: p.box("cargo-bay", x, y, 4, 4)
     for x, y in SHIP_PANELS: p.box("solar-panel", x, y, 3, 3)
     # south: long inserters reach over the water pipe; fuel and oxidiser leave on the far side
@@ -207,15 +220,15 @@ META = {
                   "On Nauvis, set the cargo landing pad to request space science packs."],
         "expansion": "The inner planets ship is a separate platform, so this one keeps making science all the time."},
     "inner-ship": {"title": "Inner planets ship", "stage": "space", "order": 20,
-        "summary": "Flies cargo between Nauvis, Vulcanus, Fulgora and Gleba, and makes its own fuel and ammo. Small and cheap, with two cargo bays.",
+        "summary": "Flies cargo between Nauvis, Vulcanus, Fulgora and Gleba, and makes its own fuel and ammo. It can stay parked at any of them. Two cargo bays give 99 slots.",
         "inputs": [],
-        "outputs": [{"item": "firearm-magazine", "per_min": 18, "where": "for its own turrets; stops at 1,000 in the hub"}],
+        "outputs": [{"item": "firearm-magazine", "per_min": 25, "where": "for its own turrets; stops at 1,000 in the hub"}],
         "requires": ["space-platform-thruster", "efficiency-module", "circuit-network", "physical-projectile-damage-5", "weapon-shooting-speed-5", "inserter-capacity-bonus-2"],
         "steps": ["Launch a space platform starter pack, then paste this on the new platform with the two hubs exactly on top of each other. The hub asks for the parts by itself.",
-                  "Add a schedule that returns to Nauvis after each planet. At Nauvis, wait until the hub holds 900 firearm magazines: about 65 minutes the first time, 35 to 45 after a trip.",
-                  "Don't leave it parked at Vulcanus, Fulgora or Gleba: asteroids there use up the ammo.",
+                  "Add a schedule that returns to Nauvis after each planet. At Nauvis, wait until the hub holds 900 firearm magazines: about 55 minutes the first time, 30 to 40 after a trip. That covers the flight out and back with no other stop.",
+                  "It can stay parked at Vulcanus, Fulgora or Gleba: turrets cover the front and both sides, and it makes more ammo than it uses there.",
                   "The pumps let fuel through one tick in 24, which halves the fuel for each trip. A lower number in the decider combinator makes the ship faster."],
-        "expansion": "More cargo bays can touch the two bays on the east side. It is not strong enough for Aquilo."},
+        "expansion": "For more cargo, move the two solar panels below the cargo bays further down and add bays there: each one must touch the hub or another bay. It is not strong enough for Aquilo."},
 }
 
 

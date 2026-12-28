@@ -83,6 +83,9 @@ def body(p, d):
         return layers(p["chargable_graphics"]["picture"], d)
     if t.endswith("-combinator"):
         return layers(p["sprites"], d)
+    if t == "cargo-bay":  # drawn as on a platform
+        parts = [l for part in p["platform_graphics_set"]["picture"] for l in layers(part, d)]
+        return [l for l in parts if not l.get("draw_as_glow")]
     if t == "space-platform-hub":  # one entry per render layer, bottom first
         return [l for part in g["picture"] for l in layers(part, d)]
     if "animation_list" in g:
