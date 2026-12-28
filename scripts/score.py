@@ -8,7 +8,6 @@ science at once. You start with one assembling machine 1 and one stone furnace.
      --rate 60       science packs per minute, of each kind
      --no-placing    building is instant: no walking, no placing by hand or by robots
      --fill          add an ideal block for whatever the target still lacks, so an unfinished base gets a number
-     --trust         every machine works: for a blueprint that is known to work, but gets ore, water or oil from outside
      --json          machine-readable result
      --set K=V       change any number in PARAMS
      --check         compare the model with the rates measured in the game
@@ -47,8 +46,7 @@ PARAMS = dict(
     aim=0.25,              # seconds more for every inserter that does not stand right beside one of the same type and direction
     beside=0.15,           # seconds to place a machine right beside an identical one: the button stays down
     run=0.5,               # seconds more for every straight piece of belt: a new start
-    recipe=1.5,            # seconds to set the recipe of the first machine of a row
-    recipe_copy=0.3,       # seconds to copy it to the next one
+    crooked=1.0,           # seconds more for a machine that stands out of line with the one beside it
     pickup=0.5,            # seconds to take one kind of item out of the mall
     detour=1.3,            # walked distance / straight distance
     robots=50,             # construction robots ordered as soon as the base can make them (0: never)
@@ -251,22 +249,26 @@ def belt_runs(g, ents):
 
 
 def rows_of(g, ents):
-    """(machines right beside an identical one, first machines of a row that need a recipe, machines that get it from their neighbour)"""
-    at, beside, first, copy = defaultdict(set), 0, 0, 0
-    for e in ents:
-        if e["name"] in g.M and g.E.get(e["name"]) != "rocket-silo": at[e["name"], e.get("recipe")].add((e["position"]["x"], e["position"]["y"]))
-    for (_, recipe), l in at.items():
-        for x, y in l:
-            near = any((x - k / 2, y) in l or (x, y - k / 2) in l for k in range(4, 11))
-            beside += near; copy += bool(recipe and near); first += bool(recipe and not near)
-    return beside, first, copy
+    """(machines right beside an identical one, machines out of line with their neighbour of the same size). Beside: at most 2 tiles between them."""
+    at = {(e["position"]["x"], e["position"]["y"]): (tuple(g.size.get(e["name"], (1, 1))), e["name"]) for e in ents if e["name"] in g.M}
+    beside = crooked = 0
+    for (x, y), (size, n) in at.items():
+        line, same, off = False, False, False
+        for i in range(-2 * size[0] - 4, 2 * size[0] + 5):
+            for j in range(-2 * size[1] - 4, 2 * size[1] + 5):
+                o = at.get((x + i / 2, y + j / 2)) if i or j else None
+                if not o or o[0] != size: continue
+                if i == 0 or j == 0: line = True; same = same or o[1] == n and (i or j) < 0
+                elif abs(i / 2) < size[0] or abs(j / 2) < size[1]: off = True
+        beside += same; crooked += off and not line
+    return beside, crooked
 
 
 def handwork(g, ents, p, cell=14.0):
     """Seconds of work by hand on top of putting each piece down: {what: seconds}."""
-    beside, first, copy = rows_of(g, ents)
+    beside, crooked = rows_of(g, ents)
     return dict(turning=rotations(g, ents, cell) * p["rotate"], aiming=inserter_rows(g, ents) * p["aim"], belts=belt_runs(g, ents) * p["run"],
-                recipes=first * p["recipe"] + copy * p["recipe_copy"], beside=beside * (p["beside"] - p["place_click"]))
+                crooked=crooked * p["crooked"], beside=beside * (p["beside"] - p["place_click"]))
 
 
 def local(g, recipe):
@@ -283,9 +285,9 @@ def part(m):
     return 1.0 if m["kind"] == "lab" else min(1.0, m.get("speedlimit", 1.0)) * (m["fed"] if m["fed"] < .97 else 1.0)
 
 
-def load(g, blueprint, label=None, traced=None, trust=False):
+def load(g, blueprint, label=None, traced=None):
     """One blueprint -> what the simulator needs to know about it. This is the slow part; keep the result.
-    trust: every machine works at full speed, for a blueprint that is known to work but gets its ore, water or oil from outside."""
+    Ore, coal, stone, water and crude oil are there wherever a belt or pipe for them starts, also in the middle of the blueprint."""
     ents = blueprint.get("entities", [])
     if blueprint.get("version", 1 << 49) >> 48 < 2:             # Factorio 1.1: 8 directions, other inserter names
         ents = [dict(e, direction=e.get("direction", 0) * 2, name=OLD.get(e["name"], e["name"])) for e in ents]
@@ -296,11 +298,8 @@ def load(g, blueprint, label=None, traced=None, trust=False):
     for e in ents:
         for n, c in modules_in(e).items(): mods[n] += c
     beacons = Counter(e["name"] for e in ents if e["name"] in g.beacon)
-    full = traced or trace(g, ents, blueprint.get("wires"))
-    f = trace(g, ents, blueprint.get("wires"), full.supplied(), False) if mods else full      # what works before the modules are there
-    if trust:
-        full.issues, full.shortages = [], []
-        for m in (*full.mach, *f.mach): m.update(ok=True, fed=1.0, speedlimit=1.0)
+    full = traced or trace(g, ents, blueprint.get("wires"), raw=True)
+    f = trace(g, ents, blueprint.get("wires"), full.supplied(), False, raw=True) if mods else full      # what works before the modules are there
     others = Counter(e["name"] for e in ents if e["name"] not in g.M and e["name"] not in g.beacon)
     mach, groups, dead = [], {}, Counter()
     for m in f.mach:
@@ -329,7 +328,7 @@ def load(g, blueprint, label=None, traced=None, trust=False):
                 basic="basic-oil-processing" in {m[1] for m in mach}, advanced="advanced-oil-processing" in {m[1] for m in mach},
                 upgrade=upgrade,
                 mall=(sum(p[0] for p in mall) / len(mall), sum(p[1] for p in mall) / len(mall)) if len(mall) > 5 else None,
-                ents=ents, skipped=skipped, trust=trust,
+                ents=ents, skipped=skipped,
                 keys={(e["name"], e["position"]["x"], e["position"]["y"]) for e in ents})
 
 
@@ -613,7 +612,7 @@ class Sim:
         return items
 
     def place(s, items, dist, walk, ready, now, more=0.0):
-        """Walking and placing; more: turning, aiming, recipes and so on, seconds per piece, by hand only. Robots take over when they are faster."""
+        """Walking and placing; more: turning, aiming, belts and so on, seconds per piece, by hand only. Robots take over when they are faster."""
         if not s.placing: return ready, False
         p = s.par; clicks = drags = 0.0
         for i, c in items.items():
@@ -889,9 +888,7 @@ def score(g, loaded, rate=60, placing=True, fill=False, par=None, policies=POLIC
         if b["issues"] or b["shortages"] or dead: trouble.append(dict(label=b["label"], issues=b["issues"], shortages=b["shortages"], dead=dead))
     runs = [Sim(g, st, rate, p, placing, x, fill).run() for x in policies]
     r = min(runs, key=lambda r: (r["score"], r["silo"], r["together"][1], -len(r["together"][0])))
-    made = [e["max_rate"] for e in r["sciences"].values() if e["max_rate"] > 1]
-    made = [m for m in made if m > max(made) / 4]           # not the odd pack for the mall
-    return dict(r, connections=trouble, trust=any(b["trust"] for b in loaded), per_rate=r["person_h"] * rate / min(made) if made else math.inf, made=len(made), skipped=dict(sum((b["skipped"] for b in loaded), Counter())))
+    return dict(r, connections=trouble, skipped=dict(sum((b["skipped"] for b in loaded), Counter())))
 
 
 # ---------------------------------------------------------------- report
@@ -909,8 +906,7 @@ def report(r, rate):
     out.append(f"  rocket silo researched {hm(r['silo'])}   all sciences at {rate:g}/min {hm(r['base'])}")
     if r["score"] == math.inf and r["together"][0]:
         out.append(f"  reached: {', '.join(p.split('-')[0] for p in r['together'][0])} together at {rate:g}/min after {hm(r['together'][1])}")
-    if r["trust"]: out.append("Connections: not checked, every machine is taken to work (--trust)")
-    elif not r["connections"]: out.append("Connections: every machine is powered, fed and emptied; no belt lane is overloaded")
+    if not r["connections"]: out.append("Connections: every machine is powered, fed and emptied; no belt lane is overloaded")
     for c in r["connections"]:
         out.append(f"Broken in {c['label']}: " + (", ".join(f"{n}x {i}" for i, n in c["dead"].items()) + " do nothing" if c["dead"] else "see below"))
         out += [f"  - {t}" for t in (c["issues"] + c["shortages"])[:8]] + ([f"  - and {len(c['issues'] + c['shortages']) - 8} more"] if len(c["issues"] + c["shortages"]) > 8 else [])
@@ -925,7 +921,6 @@ def report(r, rate):
         out.append(f"  {s['label'][:27]:27} {hm(s['start']):>6} {hm(s['end']):>6}  " + ", ".join(f"{name(a)} {c:.0%}" for a, c in s["limits"]) + ("" if s["complete"] else "  (not finished)"))
     out.append(f"  {'Research':27} {'0:00':>6} {'':>6}  " + ", ".join(f"{name(a)} {c:.0%}" for a, c in r["research_limits"]))
     out.append(f"Power {r['power_mw']} MW ({r['boilers']} boilers), mining {r['mining']}/min. Walking and placing by hand {r['person_h']:.1f} h, robots from {hm(r['robots_at'])}.")
-    if r["made"]: out.append(f"By hand per {rate:g} packs/min of the {r['made']} sciences it makes: {r['per_rate']:.1f} h")
     if r["skipped"]: out.append("Left out, not from this planet: " + ", ".join(f"{c}x {i}" for i, c in r["skipped"].items()))
     for a, b in r["modules_at"]: out.append(f"Modules and beacons: made and placed from {hm(a)} to {hm(b)}")
     if r["stuck"]: out.append("Blocked: " + "; ".join(f"{a} needs {name(b)}" for a, b in r["stuck"].items()))
@@ -970,7 +965,7 @@ def main(a):
         i += 1
     if not files: return print(__doc__)
     t0 = time.perf_counter()
-    loaded = [load(g, b, trust="--trust" in a) for f in files for b in decode(open(f).read())]
+    loaded = [load(g, b) for f in files for b in decode(open(f).read())]
     t1 = time.perf_counter()
     r = score(g, loaded, rate, "--no-placing" not in a, "--fill" in a, par)
     t2 = time.perf_counter()

@@ -16,6 +16,7 @@ LEFT = {N: W, E: N, S: E, W: S}
 SMELT = ["iron-plate", "copper-plate", "stone-brick", "steel-plate"]
 EDGE = 3                # a belt or pipe counts as an outside connection when it starts at most this far from the border
 ALL = -1
+RAW = "iron-ore", "copper-ore", "coal", "stone", "water", "crude-oil"
 
 
 def rot(x, y, d):
@@ -34,8 +35,8 @@ def modules_in(e):
 
 
 class Flow:
-    def __init__(s, g, ents, wires=None, supply=None, modules=True, busy=False):
-        s.g, s.ents, s.supply, s.busy = g, ents, supply, busy
+    def __init__(s, g, ents, wires=None, supply=None, modules=True, busy=False, raw=False):
+        s.g, s.ents, s.supply, s.busy, s.raw = g, ents, supply, busy, raw
         s.bit, s.items = {}, []
         s.up, s.down, s.where, s.cap = [], [], [], []       # per node
         s.issues, s.tile = [], {}
@@ -629,6 +630,11 @@ class Flow:
         for v in s.opennet:
             x = want[v] & ~inside
             if x: have[v] |= x; s.outer[v] = x
+        if s.raw:
+            raw = sum(s.b(i) for i in RAW)
+            for v in range(1, n):
+                x = want[v] & raw
+                if x and not s.up[v]: have[v] |= x; s.outer[v] = s.outer.get(v, 0) | x
         s.spread(have, list(s.outer))
         s.have = have
         left = [m for m in s.mach if m["kind"] != "lab"]
@@ -937,7 +943,8 @@ class Flow:
         return f"; {i} stops at {l[0]}" if l else ""
 
 
-def trace(g, ents, wires=None, supply=None, modules=True, busy=False):
+def trace(g, ents, wires=None, supply=None, modules=True, busy=False, raw=False):
     """supply: what comes in where, {(x, y, 0 or 1 for the lane): item}, from supplied() of an earlier version. Without it, it is worked out.
-    busy: ask for every product that leaves at full speed at once, instead of what the machines inside ask for."""
-    return Flow(g, ents, wires, supply, modules, busy)
+    busy: ask for every product that leaves at full speed at once, instead of what the machines inside ask for.
+    raw: raw materials come in wherever a belt or pipe that wants them starts, also far from the border."""
+    return Flow(g, ents, wires, supply, modules, busy, raw)

@@ -370,7 +370,7 @@ def main(a):
     if r["missing"]: print("Short for the target (have/need): " + ", ".join(f"{k} {v:.0%}" for k, v in r["missing"].items()))
     print(f"{len(b.mach)} machines, {sum(m[6] == math.inf for m in b.mach)} never fed, {sum(b.at[m[0]] < m[6] < math.inf for m in b.mach)} fed only in a later step than their own")
     if "--log" in a:
-        for x in r["steps"]: print(f"{x['step'] + 1:4} {str(x['name'])[:34]:34} ready {hm(x['ready'])} ({x['why']}) start {hm(x['start'])} end {hm(x['end'])}  {x['pieces']:.0f} pieces, walk {x['walking']:.0f} s, place {x['placing']:.0f} s, turn {x['turning']:.0f} s, aim {x['aiming']:.0f} s, belts {x['belts']:.0f} s, recipes {x['recipes']:.0f} s, carry {x['carry']:.0f} s")
+        for x in r["steps"]: print(f"{x['step'] + 1:4} {str(x['name'])[:34]:34} ready {hm(x['ready'])} ({x['why']}) start {hm(x['start'])} end {hm(x['end'])}  {x['pieces']:.0f} pieces, walk {x['walking']:.0f} s, place {x['placing']:.0f} s, turn {x['turning']:.0f} s, aim {x['aiming']:.0f} s, belts {x['belts']:.0f} s, crooked {x['crooked']:.0f} s, carry {x['carry']:.0f} s")
     print(f"Read in {t1 - t0:.1f} s, scored in {(t2 - t1) * 1000:.0f} ms.")
 
 
