@@ -356,7 +356,7 @@ local function think()
     if not m.h and m.e.get_recipe() and m.e.get_item_count("wood") < 25 then job{what="feed", m=m, give={wood=need("wood", 50)}, name="wood", x=m.x, y=m.y} end
   end
   for _, m in pairs(S.by.smelt or {}) do
-    if m.dr and not seen[m] and m.e.get_fuel_inventory() and m.e.get_fuel_inventory().get_item_count() < 3 then
+    if m.dr and not S.nocoal and not seen[m] and m.e.get_fuel_inventory() and m.e.get_fuel_inventory().get_item_count() < 3 then
       seen[m] = true; local c = need("coal", 15); if c > 0 then job{what="feed", m=m, give={coal=c}, name="refuel", x=m.x, y=m.y} end
     end
   end
@@ -370,6 +370,7 @@ local function finish(o, j)
     elseif i == "pumpjack" then S.jacks = S.jacks + n; f.technologies["oil-processing"].researched = true end
   end
   o.done = true; S.done = S.done + 1; S.od[j] = true
+  if o.stop and not S.nocoal then S.nocoal = true; lg("no more coal by hand after step " .. j) end
   while S.k <= #O and O[S.k].done do S.k = S.k + 1 end
   -- a machine counts as connected when every order up to its last piece is placed
   local c = 0; while c < #O and O[c+1].done do c = c + 1 end
@@ -429,7 +430,10 @@ local function act()
   for _, j in ipairs(jobs) do if not j.skip and not (j.direct and (j.what == 'take' and not j.h.hand or j.what == 'belt')) and (not only or j.res or j.what == 'ore') and (S.bad[j.key] or 0) < game.tick then local c = (j.x and math.max(0, dist(j.x, j.y) - REACH)/7 or 0) + (j.h and 8/math.min(j.h.n, 8) - 1 or 0) + j.pri*0.3 + j.rank*0.1; if not bc or c < bc then best, bc = j, c end end end
   if not best then S.idle2 = (S.idle2 or 0) + 0.5; spend(0.5, "waiting"); return end
   S.idle2 = math.max(0, (S.idle2 or 0) - 5)
-  if best.x then walk(best.x, best.y) end; S.dirty = true; local moved = best.what == "ore" and 1 or 0      -- ore: infinite and everywhere, so it is at hand
+  local w0 = S.used.walking or 0
+  if best.x then walk(best.x, best.y) end; S.dirty = true
+  if best.name == "refuel" then S.coal = (S.coal or 0) + (S.used.walking or 0) - w0; S.coals = (S.coals or 0) + 1 end
+  local moved = best.what == "ore" and 1 or 0      -- ore: infinite and everywhere, so it is at hand
   if best.what == "ore" then
     local n = math.min(best.n, math.floor(S.hand)); S.hand = S.hand - n; add(best.i, n); spend(GRAB, "taking")
   elseif best.what == "take" then
@@ -591,7 +595,7 @@ script.on_event(defines.events.on_tick, function(ev)
   if t % 18000 == 0 and t > 0 then
     local st = f.get_item_production_statistics(s); local l = {}
     for _, p in ipairs(PACKS) do local n = st.get_input_count(p); l[#l+1] = string.format("%.0f", (n - (S.rates[p] or 0))/5); S.rates[p] = n end
-    lg(string.format("RATE %s | nil " .. (S.nbad or 0) .. " | orders %d/%d pieces %d machines %d | ore %d hand %d belt %d | kW %d load %.2f | drills %d+%d | %s | time: %s", table.concat(l, " "), S.done, #O, S.placed, #S.mach, S.mined, S.hand, S.belt, S.supply or 0, S.load or 0, S.drills, S.burners, f.current_research and f.current_research.name or "-", names()))
+    lg(string.format("RATE %s | nil " .. (S.nbad or 0) .. " | orders %d/%d pieces %d machines %d | ore %d hand %d belt %d | kW %d load %.2f | drills %d+%d | %s | coal by hand %d times, %d s of walking | time: %s", table.concat(l, " "), S.done, #O, S.placed, #S.mach, S.mined, S.hand, S.belt, S.supply or 0, S.load or 0, S.drills, S.burners, f.current_research and f.current_research.name or "-", S.coals or 0, S.coal or 0, names()))
     if S.done < 14 then local z = {}; for _, m in pairs(S.by.smelt or {}) do if m.dr then local o = m.e.get_output_inventory()[1]; local i = m.e.get_inventory(defines.inventory.crafter_input)[1]; local u = m.e.get_fuel_inventory()[1]
       z[#z+1] = string.format("%s %d>%s%d f%d s%d", m.dr:sub(1, 2), i.valid_for_read and i.count or 0, o.valid_for_read and o.name:sub(1, 2) or "", o.valid_for_read and o.count or 0, u.valid_for_read and u.count or 0, m.e.status) end end; lg("  furnaces " .. table.concat(z, ", ")) end
     if O[S.k] and S.done > 10 then
