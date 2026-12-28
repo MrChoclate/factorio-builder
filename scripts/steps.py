@@ -30,10 +30,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import score as S
 from flow import trace
 
-# hand_share (part of the time a hand-fed machine really works), carry_factor, detour and pickup were fitted to two game runs:
-# the 30-step base ends at 5:39 here and 5:37 in the game, and all but the first eleven steps are within 8%. coal_visit: seconds to refuel one furnace and its drill.
-# Two later game runs with a mall that no longer clogs: all sciences 4:42 here against about 4:55, and 5:09 against about 5:00. A new fit gained nothing.
-HAND = dict(coal_visit=2.0, detour=2.5, pickup=10.0, feed=0.35, visit_work=60.0, coal_work=300.0, hand_share=0.2, carry_factor=2.0, visit_walk=1.0, round_work=100.0, belt_speed=1.875, chest_s=300.0, stacks=80, cell=14.0)
+# hand_share (part of the time a hand-fed machine really works), carry_factor, detour, pickup and coal_visit (seconds to refuel one
+# furnace and its drill) were fitted to game runs. The 37-step base ends step 28 at 4:05 here and 4:16 in the game, and the last
+# piece at 5:58 and 5:36; two older 28-step bases end within 4%. The score does not see an empty lane in the mall.
+HAND = dict(coal_visit=2.0, detour=1.8, pickup=3.0, feed=0.35, visit_work=60.0, coal_work=300.0, hand_share=0.2, carry_factor=1.0, visit_walk=1.0, round_work=100.0, belt_speed=1.875, chest_s=300.0, stacks=80, cell=14.0)
 VIRTUAL = ("electric-mining-drill", "burner-mining-drill", "steam-engine", "boiler", "offshore-pump", "pumpjack")
 SM = {"iron-plate": "iron-ore", "copper-plate": "copper-ore", "stone-brick": "stone", "steel-plate": "iron-plate"}
 count = lambda v: sum(v.values()) if isinstance(v, dict) else v
