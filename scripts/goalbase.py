@@ -15,19 +15,20 @@ STEPS = [("bootstrap and mall", {"mall": "mall"}),
          ("ammo", {"military": "military", "ring": "ring entry"}),
          ("blue science", {"circuits": "circuits", "advanced": "advanced", "blue": "blue", "oil": "oil"}),
          ("robots", {"frames": "frames", "robots": "robots"}),
-         ("purple and military science, workshop", {"purple": "purple", "workshop": "workshop"}),
+         ("purple and military science, workshop", {"purple": "purple", "workshop": "workshop", "circuits2": "circuits2"}),
          ("fastest assemblers and modules", {}),
          ("yellow science", {"processing": "processing", "lds": "lds", "yellow": "yellow", "space": "space"}),
          ("one rocket a minute", {"silo": "silo"})]
 STAGES = {i + 1: name for i, (name, _) in enumerate(STEPS)}
 BLOCKS = {k: (n, i + 1) for i, (_, d) in enumerate(STEPS) for k, n in d.items()}
+FIRST = {"iron": .15, "copper": .5, "stone": 1}            # part of the mall's plates that its first smelters make; the player builds them with parts from the bootstrap
 FULL_MALL = 3          # stage that adds the machines of the mall that need steel or bricks, or that no earlier stage uses
 CORE = {"transport-belt", "underground-belt", "splitter", "inserter", "long-handed-inserter", "assembling-machine-1", "electric-mining-drill", "steam-engine", "boiler", "offshore-pump",
         "stone-furnace", "lab", "iron-chest", "small-electric-pole", "copper-cable", "electronic-circuit", "iron-gear-wheel", "pipe"}
 FAST = {"transport-belt": "fast-transport-belt", "underground-belt": "fast-underground-belt", "splitter": "fast-splitter"}
 ROCKET = 9             # stage of the silo
-EAST = {"purple", "processing", "lds", "yellow", "space", "silo"}      # sites of the right half, whose plates come from the east edge
-SLOW = {"circuits": .5, "advanced": .37}      # share of their full rate that these sites work at before that
+EAST = {"purple", "processing", "lds", "yellow", "space", "silo"} | ({"circuits2"} if os.environ.get("EAST2") else set())      # sites of the right half, whose plates come from the east edge
+SLOW = {"circuits": .6, "advanced": .37}      # share of their full rate that these sites work at before that
 FASTER = 7             # stage that turns assemblers into the fastest ones and brings modules and beacons to the early sites
 ITERS = 200            # rounds of the belt router
 load = lambda s: 0.55 if s < 6 else 0.8      # share of their full power that the machines take in a stage, with some spare: 0.47 and 0.70 were measured in the game. Drills take all of theirs
@@ -128,10 +129,10 @@ def plan(lib, blocks=BLOCKS, late=6, start=None, mix=0):
     """Goal down: from the science blocks to plastic, steel, plates and ore. Returns (blocks with stage, links, smelters).
     late: from this stage on, smelters may be upgraded in place to steel furnaces and red belts."""
     B = {k: (lib[n], st) for k, (n, st) in blocks.items()}; links, wall = [], []
-    lib["mall"].late = {"steel-plate": FULL_MALL, "coal": FULL_MALL, "iron-plate": 2, "iron-plate#gears": 2, "copper-plate": 2, "stone": 2}
+    lib["mall"].late = {"steel-plate": FULL_MALL, "stone-brick": FULL_MALL, "iron-plate": 1, "iron-plate#gears": 1, "copper-plate": 1, "stone": 1}
     def late_in(k, j):
         l = getattr(B[k][0], "late", {}).get(j)
-        if k in ("mall", "military") and l: return l
+        if k in ("mall", "military", "advanced") and l: return l
         return min((st for b, st in B.values() for o in b.outs.values() if j in o[2]), default=0) if l else 0      # labs and ring start before all of their inputs exist
     for k, (b, st) in B.items(): b.start = {j: late_in(k, j) for j in getattr(b, "late", {})}
     def wants(item): return [(max(st, late_in(k, j)), r, (k, j)) for k, (b, st) in B.items() for j, (t, d, r) in b.ins.items() if j.split("#")[0] == item]
@@ -173,7 +174,7 @@ def plan(lib, blocks=BLOCKS, late=6, start=None, mix=0):
         for i2 in range(half):
             part = [(u[0], u[1] / half, u[2]) for u in us]; c = col(part); assert c.ok, us; k = f"steel{len(steel)}"
             if i2: st = next(t for t in sorted({u[0] for u in us}) if sum(u[1] for u in us if u[0] <= t) > 164)      # the second column waits until the first one is not enough
-            b = column("steel-plate", c, False); (j, (t, d, _)), = b.ins.items(); b.ins = {j: (t, d, 5.1 * c.total)}
+            b = column("steel-plate", c, True); (j, (t, d, _)), = b.ins.items(); b.ins = {j: (t, d, 5.1 * c.total)}
             if east(us[0][2][0]): b = eastern(b); side[k] = True
             if c.grow: grow[k, j] = (c.grow[0], 5.1 * c.grow[1])
             steel.append((k, b, st)); B[k] = (b, st); src.append((k, c.total))
@@ -182,10 +183,8 @@ def plan(lib, blocks=BLOCKS, late=6, start=None, mix=0):
             out = f"hub steel{i}"; B[out] = (hub("steel-plate", 2, [r for _, r in src]), st); B[out] = (flipped(B[out][0]) if east(us[0][2][0]) else B[out][0], st); links += [("steel-plate", k, "out", out, r, f"steel-plate#{n}") for n, (k, r) in enumerate(src)]
         links += [("steel-plate", out, "out", c, r, j) for _, r, (c, j) in us]
     steel.sort(key=lambda q: (q[2], q[0]))
-    # bootstrap: burner drills and furnaces beside the mall feed it until the real smelters stand
+    # bootstrap: burner drills and furnaces outside the base; the player carries what they make
     B["boot"] = (bootstrap(), 1)
-    for j, item, o in (("iron-plate", "iron-plate", "iron"), ("iron-plate#gears", "iron-plate", "gear iron"), ("copper-plate", "copper-plate", "copper"), ("stone", "stone", "stone")):
-        links.append((item, "boot", o, "mall", next(iter(B["boot"][0].outs[o][2].values())), j))
     # plates and bricks: columns made to measure; a full belt keeps 5 % free, because machines at full speed ask for a bit more than the plan
     for item in MADE:
         col = lambda us: Column(item, us, late, grow)
@@ -200,16 +199,16 @@ def plan(lib, blocks=BLOCKS, late=6, start=None, mix=0):
 def demand(B, links, stage):
     """Items a minute that every smelter column has to make once the blocks up to a stage run: {column: rate}."""
     out = {}; use = defaultdict(list); ore = {k: next(iter(b.outs["out"][2].items())) for k, (b, _) in B.items() if b.name.startswith("smelter ")}
-    for _, k, o, c, r, j in links: use[k].append((c, r))
+    for _, k, o, c, r, j in links: use[k].append((c, r, getattr(B[c][0], "start", {}).get(j, 0)))
     def rate(k):
         """What block k passes on: smelters and hubs only as much as their users take, everything else its full rate."""
-        if k not in out: out[k] = sum(part(c, r) for c, r in use[k])
+        if k not in out: out[k] = sum(part(k, c, r) for c, r, st in use[k] if st <= stage)
         return out[k]
-    def part(c, r):
+    def part(k, c, r):
         if B[c][1] > stage: return 0
         if c.startswith("steel"): return 5 * rate(c)
         if c.startswith("hub"): n = sum(1 for _, k, o, q, _, _ in links if q == c and B[k][1] <= stage); return rate(c) / n
-        return r
+        return r * (FIRST[k.split("-")[0]] if c == "mall" and stage == 1 else 1)
     return {k: rate(k) for k in ore if B[k][1] <= stage}
 
 
@@ -277,11 +276,9 @@ def pieces(b):
 
 def build_base(lib, seed=0, steps=3000, cols=3, gap=5, corr=14, mix=0, log=print, blocks=BLOCKS, late=6, start=None):
     t = time.time(); B, links, wall, steel = plan(lib, blocks, late, mix=mix); wall.sort(key=lambda w: w[2]); half = lambda l, h: [w for w in l if w[1].half == h]
-    one = lambda k: Item([(k, B[k][0], 0, 0, B[k][1])]); fixed, items = {}, []
+    one = lambda k: Item([(k, B[k][0], 0, 0, B[k][1])]); wall = sorted(wall + steel, key=lambda w: w[2]); fixed, items = {}, []      # all smelting stands in two lines, one at each edge
     for h in ("west", "east"):
         fixed[h] = [turn(stack([(k, flipped(b) if h == "east" else b, st) for k, b, st in half(wall, h)], True), h == "east", B)]
-        l = half(steel, h)
-        if l: S = turn(stack([(k, flipped(b) if h == "east" else b, st) for k, b, st in l]), h == "east", B); q = S.parts[-1]; B[q[0]] = (q[1], q[4]); items.append(S)
     raws = []
     for j in ("coal", "stone", "iron-ore"):
         w = [(max(st, getattr(b, "start", {}).get(i, 0)), r, (k, i)) for k, (b, st) in B.items() for i, (_, _, r) in b.ins.items() if i == j]
@@ -289,7 +286,7 @@ def build_base(lib, seed=0, steps=3000, cols=3, gap=5, corr=14, mix=0, log=print
         for part in ("north", "west", "east"):
             for st, _, _, us in pack([x for x in w if edge(x) == part], [], lambda us: 1 if sum(u[1] for u in us) <= 900 else 1e6):
                 n = f"raw {j}{sum(r[0].startswith('raw ' + j) for r in raws)}"; raws.append((n, lib[("raw west:" if part == "west" else "raw:") + j], st, part)); links += [(j, n, "out", c, r, jj) for _, r, (c, jj) in us]
-    done = {w[0] for w in wall + steel} | {i.parts[-1][0] for i in items} | {"labs", "ring", "mall", "boot"}
+    done = {w[0] for w in wall} | {i.parts[-1][0] for i in items} | {"labs", "ring", "mall", "boot"}
     items += [one(k) for k in B if k not in done] + [Item([("labs", lib["labs"], 0, 0, blocks["labs"][1]), ("labs+", lib["labs+"], 15, 0, blocks["blue"][1]), ("pad", lib["pad"], 0, 0, blocks["silo"][1])])]
     def raw(site):
         s = dict(site); all_ = list(s.values()); x0, x1 = min(x + b.box[0] for b, x, _, _ in all_), max(x + b.box[2] for b, x, _, _ in all_); low = max(y + b.box[3] for b, x, y, _ in all_)
@@ -350,7 +347,7 @@ def power_need(b, s, drills=True):
         if k and e.get("_ms", 0) <= s and e["name"] != "beacon": k *= 1 + sum({"speed-module": .5, "productivity-module": .4}[q["id"]["name"]] * len(q["items"]["in_inventory"]) for q in e.get("items", ()))
         return k
     kw = sum(kw(e) for e in b.ents if e["_s"] <= s)
-    return kw * load(s) + 90 * sum(math.ceil(r / goalsteps.PER_DRILL) for r in goalsteps.ores(b, s, False).values()) if s > 1 and drills else kw * load(s)
+    return kw * load(s) + 90 * sum(math.ceil(r / goalsteps.PER_DRILL) for r in goalsteps.ores(b, s, False).values()) if drills else kw * load(s)
 
 
 def energize(b, n):

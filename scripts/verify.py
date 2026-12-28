@@ -18,10 +18,6 @@ NOTE = "belt", "inserter"
 def supply(b, k):
     """What comes in where up to a stage; the burner drills of the bootstrap drop ore into furnaces, which are fed like by a belt."""
     born = {t: e["_s"] for t, e in b.tile.items()}; out = {q: j for q, j in G.supplied(b).items() if born.get(q[:2], 99) <= k}
-    if "boot" in b.site:
-        _, x, y, _ = b.site["boot"]
-        for j, u, v in (("iron-plate", 0, 5), ("iron-plate", 0, 17), ("copper-plate", 0, 29), ("stone", 11, 33)):
-            for lane in (0, 1): out[x + u, y + v, lane] = j
     return out
 
 
@@ -37,8 +33,8 @@ def beacons(ents):
 
 def check(g, b, stages, k):
     """[(kind, text)] of the faults of stage k, and [text] of what is only slow."""
-    s = stages[k - 1]; boot = {(e["position"]["x"], e["position"]["y"]) for e in b.ents if b.part.get(e["entity_number"]) == "boot" and "belt" not in e["name"] and "pole" not in e["name"]}
-    keep = [e for e in s.ents if (e["position"]["x"], e["position"]["y"]) not in boot]; num = {e["entity_number"]: i + 1 for i, e in enumerate(keep)}      # the player feeds the bootstrap by hand; only its belts count
+    s = stages[k - 1]; boot = {(e["position"]["x"], e["position"]["y"]) for e in b.ents if b.part.get(e["entity_number"]) == "boot" and "pole" not in e["name"]}
+    keep = [e for e in s.ents if (e["position"]["x"], e["position"]["y"]) not in boot]; num = {e["entity_number"]: i + 1 for i, e in enumerate(keep)}      # the player feeds and empties the bootstrap by hand
     ents = [{**e, "entity_number": num[e["entity_number"]]} for e in keep]; f = flow.trace(g, ents, [[num[a], c, num[z], d] for a, c, z, d in s.wires if a in num and z in num], supply(b, k)); bad = list(f.issues) + list(beacons(s.ents)); slow = list(f.shortages)
     kinds = Counter(); 
     for m in f.mach:

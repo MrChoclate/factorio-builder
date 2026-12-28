@@ -5,7 +5,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from PIL import Image, ImageDraw, ImageFont
 import goalbase
 
-NAMES = {"rg": "red + green", "robots": "robots", "silo": "silo", "pad": "landing pad", "military": "military, ammo", "blue": "blue, engines", "circuits": "green circuits", "advanced": "advanced circuits", "oil": "oil, plastic, rocket fuel", "processing": "processing units",
+NAMES = {"rg": "red + green", "robots": "robots", "silo": "silo", "pad": "landing pad", "military": "military, ammo", "blue": "blue, engines", "circuits": "green circuits", "circuits2": "green circuits", "advanced": "advanced circuits", "oil": "oil, plastic, rocket fuel", "processing": "processing units",
          "lds": "low density", "purple": "purple", "yellow": "yellow", "frames": "frames", "workshop": "workshop", "space": "silo parts", "labs": "labs", "mall": "mall", "plant": "power plant", "steel": "steel", "boot": "bootstrap"}
 STAGE = {1: (226, 160, 70), 2: (214, 200, 90), 3: (190, 140, 110), 4: (92, 168, 226), 5: (110, 130, 220), 6: (226, 110, 120), 7: (240, 150, 170), 8: (190, 120, 220), 9: (160, 90, 190), 10: (150, 205, 120), 11: (90, 200, 190), goalbase.RING: (200, 200, 200), goalbase.WALL: (130, 130, 130)}
 

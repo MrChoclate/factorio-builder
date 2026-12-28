@@ -46,33 +46,33 @@
   "New belts take 20 to 40 minutes to fill, and the older sciences run slower meanwhile.",
   "The step with the fastest assemblers and modules replaces assemblers on the same spot. The workshop makes them: take them from its chests, and put the modules in by hand if you have no robots.",
   "All ammo comes from the military site: the belt passes the science first, and what is left goes to the ring. To switch the ring to red ammo, paste the small blueprint \"Ring: red ammo\" of the ring book over the military site. It changes the filter of one inserter; the yellow ammo on the ring is used up by itself.",
-  "The power plant is part of the steps: 230 steam engines at the end of this book, on coal from the east side."
+  "The power plant is part of the steps: 231 steam engines at the end of this book, on coal from the east side."
  ],
  "expansion": "Go on with the last book.",
  "inputs": [
   {
    "item": "iron-ore",
-   "per_min": 10980,
-   "where": "west side, belts 2, 4, 5 and 6 of 10 from the north; north side, belt 3 of 5 from the west; east side, belts 2, 3, 5, 6 and 11 of 14 from the north"
+   "per_min": 10920,
+   "where": "west side, belts 2, 4, 5 and 7 of 10 from the north; north side, belt 3 of 4 from the west; east side, belts 2, 3, 5, 8 and 10 of 14 from the north"
   },
   {
    "item": "copper-ore",
-   "per_min": 8040,
-   "where": "west side, belts 3 and 7 of 10 from the north; east side, belts 7, 8, 9 and 10 of 14 from the north"
+   "per_min": 8250,
+   "where": "west side, belts 3 and 6 of 10 from the north; east side, belts 6, 7, 9 and 11 of 14 from the north"
   },
   {
    "item": "coal",
-   "per_min": 6060,
-   "where": "west side, belts 1 and 9 of 10 from the north; north side, belts 1, 2 and 5 of 5 from the west; east side, belts 1, 12, 13 and 14 of 14 from the north"
+   "per_min": 6300,
+   "where": "west side, belt 1 of 10 from the north; north side, belts 1 and 2 of 4 from the west; east side, belts 1, 12, 13 and 14 of 14 from the north"
   },
   {
    "item": "stone",
-   "per_min": 1770,
-   "where": "west side, belts 8 and 10 of 10 from the north; north side, belt 4 of 5 from the west; east side, belt 4 of 14 from the north"
+   "per_min": 2010,
+   "where": "west side, belts 8, 9 and 10 of 10 from the north; north side, belt 4 of 4 from the west; east side, belt 4 of 14 from the north"
   },
   {
    "item": "water",
-   "per_min": 41400,
+   "per_min": 41760,
    "where": "east side, pipe, for the power plant"
   },
   {
@@ -86,6 +86,6 @@
    "where": "north side, pipe"
   }
  ],
- "power_kw": 133233,
+ "power_kw": 133509,
  "tested": "calculated"
 }

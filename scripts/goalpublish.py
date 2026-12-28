@@ -12,23 +12,23 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 SAME = "Every step also holds all steps before it, so paste it over what already stands, in the order of the book. Hold Ctrl+Shift when you paste: later steps replace stone furnaces and yellow belts of the smelters by steel furnaces and red belts on the same spot."
 row = lambda item, n, where=None: {"item": item, "per_min": n, **({"where": where} if where else {})}
 labs = lambda *p: [row(f"{j}-science-pack", 60, "straight into the labs") for j in p]
-WORDS = {"copper-plate": "copper", "iron-plate": "iron", "stone-brick": "bricks", "steel": "steel", "rg": "red and green science", "labs": "labs", "mall": "mall", "oil": "oil", "blue": "blue science", "circuits": "green circuits", "advanced": "advanced circuits",
+WORDS = {"copper-plate": "copper", "iron-plate": "iron", "stone-brick": "bricks", "steel": "steel", "rg": "red and green science", "labs": "labs", "mall": "mall", "oil": "oil", "blue": "blue science", "circuits": "green circuits", "circuits2": "green circuits", "advanced": "advanced circuits",
          "military": "military science and ammo", "robots": "robots", "purple": "purple science", "processing": "processing units", "frames": "robot frames", "lds": "low density structure", "yellow": "yellow science", "pad": "landing pad", "silo": "rocket silo",
          "workshop": "workshop for modules, beacons and fast assemblers", "space": "silo parts and concrete"}
 # stages in a book; the silo stands in the last step, because its materials take longest
 ROCKETS = (9,)          # the book with the last stage; the silo step is in it too
 BOOKS = {
  (1,): dict(id="base-1-bootstrap", title="Whole base 1: bootstrap and mall", stage="start", order=1,
-   summary="Starts with one assembler and one furnace: ten tiny steps with burner drills, then the mall. You make nothing by hand. The estimated time to build the whole base is @T@.",
+   summary="Starts with one assembler and one furnace: ten tiny steps with burner drills, whose products you collect by hand, then the first smelters on electric drills and the mall. The estimated time to build the whole base is @T@.",
    outputs=[row("automation-science-pack", 15, "straight into three labs")], requires=[],
    steps=["Pick a flat place of about @S@ tiles for the whole base with its ring. The blueprints move in steps of 32 tiles, so they all line up by themselves.",
           "Every step also holds all steps before it: paste it over what already stands, and only the new pieces are added. Its description lists the materials of the new pieces; start when you have them all.",
-          "The burner drills need ore under them. The ones on coal, and the first two on stone, are not in the blueprint, because they can stand on any patch. The bootstrap stands outside the ammo ring on the west side, where the ore comes in, so put that side on your ore; otherwise mine the ore elsewhere and carry it to the furnaces. Its belts pass under the ring into the mall.",
+          "The burner drills need ore under them. The ones on coal, and the first two on stone, are not in the blueprint, because they can stand on any patch. The bootstrap stands outside the ammo ring on the west side, where the ore comes in, so put that side on your ore; otherwise mine the ore elsewhere and carry it to the furnaces. No belt leads from it into the base: collect its plates and parts by hand.",
           "The first boilers need coal on the belt from the east side: three drills are enough for this book.",
           "Put the parts into the five assemblers of the bootstrap by hand until their belts arrive, and wood in the chest beside the small pole assembler."],
    expansion="Go on with the second book: nothing has to be removed."),
  (2, 3): dict(id="base-2-red-green", title="Whole base 2: red and green science, ammo", stage="start", order=2,
-   summary="Smelters on electric drills, red and green science at 60 a minute, 60 labs, steel, and yellow ammo for the ring from the first two machines of the military site.",
+   summary="More smelters, red and green science at 60 a minute, 60 labs, steel, and yellow ammo for the ring from the first two machines of the military site.",
    outputs=labs("automation", "logistic") + [row("firearm-magazine", 40, "south side, where the ammo ring starts")],
    requires=["automation", "logistics", "electronics", "steel-processing", "electric-energy-distribution-1", "logistic-science-pack"], steps=[], expansion="Go on with the third book."),
  (4, 5): dict(id="base-3-blue-robots", title="Whole base 3: blue science and robots", stage="robots", order=1,
@@ -58,7 +58,7 @@ META = {
    steps=["Paste it on the same spot as the first book; it lines up by itself.", "Move the ore belts to the underground belts outside the ring.", "The second blueprint of the book is the same ring with red ore belts. Paste it over the first with Ctrl+Shift once the smelters behind it have red belts."], expansion="Add turrets between the others along the belt."),
  G.WALL: dict(id="base-wall", title="Whole base: wall", stage="robots", order=2,
    summary="@N@ wall pieces around the ammo ring. It is separate because it can wait until blue science.",
-   inputs=[row("stone-wall", 10, "from the mall; any rate is fine")], outputs=[], requires=["stone-wall"],
+   inputs=[row("stone-wall", 10, "from the chest at the military site; any rate is fine")], outputs=[], requires=["stone-wall"],
    steps=["Paste it on the same spot, after the ammo ring.", "Each side has a gap so that you can walk out."], expansion="Double it where attacks are heavy."),
 }
 

@@ -17,7 +17,8 @@ class Item:
 def stack(items, west=False):
     """Smelters on top of each other. The coal line enters at the top: from the west edge, or as a normal input.
     items: [(key, block, stage)]; coal runs from top to bottom, so stages must not go down."""
-    parts = [(k, bl, 0, 11 * i, st) for i, (k, bl, st) in enumerate(items)]
+    parts, y = [], 0
+    for k, bl, st in items: parts.append((k, bl, 0, y, st)); y += bl.box[3] + 1
     left = min(p[1].box[0] for p in parts); parts = [(k, b, left - b.box[0], y, st) for k, b, _, y, st in parts]
     cx = left + (7 if west else 4); b = BP("coal line", []); b.add("underground-belt", cx, -2, S, type="input"); rate = sum(65 * p[1].bp_size for p in parts)
     if west: b.belt((left, -3), (cx, -3), last=S)
@@ -115,7 +116,10 @@ def shuffled(item, rnd):
     """A stack with two rows of the same stage swapped: the coal line runs from early to late rows."""
     p = list(item.parts); pairs = [(i, j) for i in range(len(p) - 1) for j in range(i) if p[i][4] == p[j][4]]
     if not pairs: return item
-    i, j = rnd.choice(pairs); (a, b, x, y, s), (c, d, u, v, t) = p[i], p[j]; p[i], p[j] = (c, d, u, y, t), (a, b, x, v, s); return Item(p)
+    i, j = rnd.choice(pairs); (a, b, x, y, s), (c, d, u, v, t) = p[i], p[j]; p[i], p[j] = (c, d, u, y, t), (a, b, x, v, s); y = 0
+    rows = [q for q in p if not q[0].endswith(" coal")]; out = []
+    for k, b, x, _, s in rows: out.append((k, b, x, y, s)); y += b.box[3] + 1      # steel columns are one tile higher
+    return Item(out + [q for q in p if q[0].endswith(" coal")])
 
 
 def place(fixed, items, ncols, seed=0, steps=6000, gap=6, corr=16, raw=None, links=(), start=None, last=()):
