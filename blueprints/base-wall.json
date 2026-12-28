@@ -3,12 +3,12 @@
  "title": "Whole base: wall",
  "stage": "robots",
  "order": 2,
- "summary": "1,548 wall pieces around the ammo ring. It is separate because it can wait until blue science.",
+ "summary": "1,508 wall pieces around the ammo ring. It is separate because it can wait until blue science.",
  "inputs": [
   {
    "item": "stone-wall",
    "per_min": 10,
-   "where": "from the mall; any rate is fine"
+   "where": "from the chest at the military site; any rate is fine"
   }
  ],
  "outputs": [],

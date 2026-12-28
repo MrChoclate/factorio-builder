@@ -70,7 +70,7 @@ def cut(b, cap=2500, ring=False):
         cur = None
         for k, l, hand, _ in parts:
             if not l: continue
-            if cur and not hand and not (s == 2 and not plates(k) and any(map(plates, cur[1]))) and not cur[3] and len(cur[2]) + len(l) <= cap and stacks(Counter(e["name"] for e in cur[2] + l)) <= 70: cur[1].append(k); cur[2].extend(l)
+            if cur and not hand and not (s <= 2 and not plates(k) and any(map(plates, cur[1]))) and not cur[3] and len(cur[2]) + len(l) <= cap and stacks(Counter(e["name"] for e in cur[2] + l)) <= 70: cur[1].append(k); cur[2].extend(l)
             else: cur = [s, [k], list(l), hand]; out.append(cur)
         for fast in (True, False):
             l = sorted(ups[s, fast], key=lambda e: (e["position"]["y"] // 12, e["position"]["x"]))
@@ -88,7 +88,7 @@ def ores(b, s, plant=True):
     for j, p, _, c, r, i in b.links:
         if p.startswith("raw ") and max(B[c][1], getattr(B[c][0], "start", {}).get(i, 0)) <= s: out[p, j] = out.get((p, j), 0) + r
     for k, (bl, _, _, st) in b.site.items():                     # coal for the columns from the west edge
-        if k.endswith(" coal") and bl.west and st <= s: out[k, "coal"] = sum(r / 900 * 65 for q, r in d.items() if B[q][0].west and getattr(B[q][0], "half", "west") == getattr(bl, "half", "west"))
+        if k.endswith(" coal") and bl.west and st <= s: out[k, "coal"] = sum(r / {"smelter steel-plate": 180, "smelter stone-brick": 450}.get(B[q][0].name, 900) * 65 for q, r in d.items() if getattr(B[q][0], "half", "west") == getattr(bl, "half", "west"))
     if plant and s in b.boilers: out["plant", "coal"] = 27 * b.boilers[s]
     return out
 
@@ -179,7 +179,7 @@ def document(b, cap=2500, silo=99):
         if s <= last:
             for (k, ore), r in need[s].items():                   # drills come with the step that brings their belt, or with the first of a later stage that needs more
                 c = math.ceil(r / PER_DRILL)
-                if s > 1 and c > pulled[k, ore] and (b.site[k][3] < s or any(q == k for q in (names if not isinstance(names, str) else [names]))):
+                if not hand and c > pulled[k, ore] and (b.site[k][3] < s or any(q == k for q in (names if not isinstance(names, str) else [names]))):
                     out["electric-mining-drill"][ore] += c - pulled[k, ore]; pulled[k, ore] = c
         ref = sum(e["name"] == "oil-refinery" for e in l)
         if ref and "fastest assemblers and modules" not in names: out["pumpjack"] = 2 * ref

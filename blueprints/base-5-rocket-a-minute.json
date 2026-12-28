@@ -30,33 +30,33 @@
  "steps": [
   "Every step also holds all steps before it, so paste it over what already stands, in the order of the book. Hold Ctrl+Shift when you paste: later steps replace stone furnaces and yellow belts of the smelters by steel furnaces and red belts on the same spot.",
   "Four productivity modules go into the silo, two speed modules into each beacon, and speed modules into the machines for rocket fuel; put them in by hand if you have no robots.",
-  "The power plant is part of the steps: 242 steam engines at the end of this book, on coal from the east side."
+  "The power plant is part of the steps: 243 steam engines at the end of this book, on coal from the east side."
  ],
  "expansion": "Next step: better modules, and foundries from Vulcanus.",
  "inputs": [
   {
    "item": "iron-ore",
-   "per_min": 10980,
-   "where": "west side, belts 2, 4, 5 and 6 of 10 from the north; north side, belt 3 of 5 from the west; east side, belts 2, 3, 5, 6 and 11 of 14 from the north"
+   "per_min": 10920,
+   "where": "west side, belts 2, 4, 5 and 7 of 10 from the north; north side, belt 3 of 4 from the west; east side, belts 2, 3, 5, 8 and 10 of 14 from the north"
   },
   {
    "item": "copper-ore",
-   "per_min": 8040,
-   "where": "west side, belts 3 and 7 of 10 from the north; east side, belts 7, 8, 9 and 10 of 14 from the north"
+   "per_min": 8250,
+   "where": "west side, belts 3 and 6 of 10 from the north; east side, belts 6, 7, 9 and 11 of 14 from the north"
   },
   {
    "item": "coal",
-   "per_min": 6210,
-   "where": "west side, belts 1 and 9 of 10 from the north; north side, belts 1, 2 and 5 of 5 from the west; east side, belts 1, 12, 13 and 14 of 14 from the north"
+   "per_min": 6450,
+   "where": "west side, belt 1 of 10 from the north; north side, belts 1 and 2 of 4 from the west; east side, belts 1, 12, 13 and 14 of 14 from the north"
   },
   {
    "item": "stone",
-   "per_min": 1770,
-   "where": "west side, belts 8 and 10 of 10 from the north; north side, belt 4 of 5 from the west; east side, belt 4 of 14 from the north"
+   "per_min": 2010,
+   "where": "west side, belts 8, 9 and 10 of 10 from the north; north side, belt 4 of 4 from the west; east side, belt 4 of 14 from the north"
   },
   {
    "item": "water",
-   "per_min": 43560,
+   "per_min": 43920,
    "where": "east side, pipe, for the power plant"
   },
   {
@@ -70,6 +70,6 @@
    "where": "north side, pipe"
   }
  ],
- "power_kw": 140922,
+ "power_kw": 141510,
  "tested": "calculated"
 }

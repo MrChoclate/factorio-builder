@@ -48,6 +48,8 @@ def plan(b, r):
         if i in product: q["s"] = product[i]
         if i in mach: c, h = mach[i]; q["c"] = 10 ** 6 if h or c == math.inf else c + 1; q["h"] = i in hand or None
         if i in late: q["pr"] = 1
+        w = S.facing(g, e)
+        if w is not None: q["f"] = w
         cc = (e.get("control_behavior") or {}).get("circuit_condition")
         if cc:
             q["cc"] = cc.get("constant", 100)

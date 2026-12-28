@@ -75,17 +75,20 @@ class Base:
         b.hand = {i for i in range(len(b.ents)) if b.steps[b.at[i]].get("hand_fed")}
         main = b.keep
         sup = {(x, y, lane): i for i, x, y in doc.get("supply", []) for lane in (0, 1)} or None      # what comes in where, else flow.py guesses it
-        b.f = trace(g, [b.ents[i] for i in main], None, sup); b.main = main
+        held = {}                                              # modules that each piece holds in the end; dict form, as flow.py also reads it
+        for k in sorted(b.mods):
+            for i, m in b.mods[k]: held[i] = m
+        b.f = trace(g, [dict(b.ents[i], items=held.get(i, {})) for i in main], None, sup); b.main = main
         if doc.get("sized"):                                   # every site of a planned base is as big as its users need; the check asks all stocks for full speed at once and would starve the sciences
             for m in b.f.mach:
                 if (m["recipe"] or "").endswith("science-pack") and m["ok"]: m["fed"] = 1.0
-        b.connect()
+        b.connect(); share = b.boosts(held)
         b.mach = []                                            # (piece, name, recipe, group, x, y, step it counts from, delay, by hand)
         for m in b.f.mach:
             i = main[m["ent"]]; c, d = b.conn[m["ent"]]
             byhand = (i in b.hand or m["kind"] == "lab") and c > b.at[i]
             if byhand: b.mach.append((i, m["name"], b.recipe(m), b.group(m), m["x"], m["y"], b.at[i], 0.0, True, 1.0))
-            if c < math.inf or not byhand: b.mach.append((i, m["name"], b.recipe(m), b.group(m), m["x"], m["y"], c, d, False, S.part(m)))
+            if c < math.inf or not byhand: b.mach.append((i, m["name"], b.recipe(m), b.group(m), m["x"], m["y"], c, d, False, share(m, c)))
         for i in sorted(b.gone):
             e = b.ents[i]
             if e["name"] in g.M:
@@ -115,6 +118,27 @@ class Base:
     def recipe(b, m): return None if m["kind"] in ("furnace", "lab") else m["recipe"]
     def group(b, m):
         return "smelt" if m["kind"] == "furnace" else "lab" if m["kind"] == "lab" else "silo" if m["kind"] == "rocket-silo" else S.group_of(b.g, m["recipe"]) if m["recipe"] else None
+
+    def boosts(b, held):
+        """Modules and beacons often come in a later step than the machine. b.boost: step -> [(piece, share of its plain speed from then on)];
+        returns share(machine, step). A machine that its arms or belts hold back in the end is not held back at a lower speed."""
+        f, g = b.f, b.g; plain = lambda m: m["speed"] / g.M[m["name"]]["speed"] * m["prod"]
+        most = {m["ent"]: S.part(m) * plain(m) for m in f.mach}; b.boost, was = {}, {m["ent"]: min(1.0, most[m["ent"]]) for m in f.mach}; first = dict(was)
+        final, ents, powered = [(m["speed"], m["prod"], m["power"]) for m in f.mach], f.ents, f.powered; now = {}
+        for k in sorted(b.mods):
+            now.update(b.mods[k])
+            f.ents = [dict(e, items=now.get(b.main[j], {})) for j, e in enumerate(ents)]
+            f.powered = {j for j in powered if ents[j]["name"] not in g.beacon or b.at[b.main[j]] <= k}
+            f.effects(True)
+            for m in f.mach:
+                j = m["ent"]; v = min(plain(m), most[j]) if S.part(m) else 0.0
+                if abs(v - was[j]) > 1e-9: b.boost.setdefault(k, []).append((b.main[j], v)); was[j] = v
+        f.ents, f.powered = ents, powered
+        for m, (m["speed"], m["prod"], m["power"]) in zip(f.mach, final): pass
+        at = defaultdict(list)
+        for k in sorted(b.boost):
+            for i, v in b.boost[k]: at[i].append((k, v))
+        return lambda m, c: next((v for k, v in reversed(at[b.main[m["ent"]]]) if k <= c), first[m["ent"]])
 
     def connect(b):
         """For every machine the first step after which all its ingredients can reach it: a shortest path where a path is as late as its last piece."""
@@ -270,9 +294,10 @@ def run(b, rate=60, par=None):
             if b.at[i] == k or i in fresh: cells.setdefault((e["position"]["x"] // par["cell"], e["position"]["y"] // par["cell"]), (e["position"]["x"], e["position"]["y"]))
         d2, p2 = tour(cells.values(), p1)
         clicks = sum(c for i, c in need.items() if g.E.get(i) in S.CLICKED); drags = sum(need.values()) - clicks
+        new = [e for i, e in enumerate(b.ents) if b.at[i] == k or i in fresh]; turns, rows = S.rotations(g, new, par["cell"]), S.inserter_rows(g, new)
         away = sum(1 for i, q in b.gone.items() if q == k)
-        t = dict(carry=carry, walking=(d1 + max(0, d2 - par["reach"])) * walk, taking=len(need) * par["pickup"], placing=clicks * par["place_click"] + (drags + away) * par["place_drag"])
-        start = max(ready, P + carry); end = start + t["walking"] + t["taking"] + t["placing"]
+        t = dict(carry=carry, walking=(d1 + max(0, d2 - par["reach"])) * walk, taking=len(need) * par["pickup"], placing=clicks * par["place_click"] + (drags + away) * par["place_drag"], turning=turns * par["rotate"], aiming=rows * par["aim"])
+        start = max(ready, P + carry); end = start + t["walking"] + t["taking"] + t["placing"] + t["turning"] + t["aiming"]
         for a, c in t.items(): spent[a] += c
         spent["waiting"] += max(0.0, ready - P - carry); s.blame["steps"][why if ready > P + carry else "player"] += end - P
         out = dict(st.get("outside") or {}); el, bu = count(out.get("electric-mining-drill", 0)), count(st.get("burner") or {}) + count(out.get("burner-mining-drill", 0))
@@ -300,6 +325,9 @@ def run(b, rate=60, par=None):
         for i, o, n in b.swap.get(k, []):                      # a faster machine on the spot of an old one
             if n in g.M and live.get(i): s.q[live[i][0]].add(end, (g.M[n]["speed"] - g.M[o]["speed"]) * live[i][1])
             speed[i] = n
+        for i, v in b.boost.get(k, []):                        # modules or a beacon for machines that already stand
+            if live.get(i) and abs(v - live[i][1]) > 1e-9:
+                n = speed.get(i, b.ents[i]["name"]); s.q[live[i][0]].add(end, g.M[n]["speed"] * (v - live[i][1])); live[i] = (live[i][0], v)
         if st.get("stop_feeding"):                             # nobody brings coal to the burner drills and their furnaces any more
             for m in b.mach:
                 if m[8] and m[3] == "smelt" and b.at[m[0]] <= k and m[0] not in off: off.add(m[0]); byhand["smelt"] -= 1; s.q["smelt"].add(end, -g.M[m[1]]["speed"] * (1.0 if m[0] in b.drilled else par["hand_share"]))
@@ -342,7 +370,7 @@ def main(a):
     if r["missing"]: print("Short for the target (have/need): " + ", ".join(f"{k} {v:.0%}" for k, v in r["missing"].items()))
     print(f"{len(b.mach)} machines, {sum(m[6] == math.inf for m in b.mach)} never fed, {sum(b.at[m[0]] < m[6] < math.inf for m in b.mach)} fed only in a later step than their own")
     if "--log" in a:
-        for x in r["steps"]: print(f"{x['step'] + 1:4} {str(x['name'])[:34]:34} ready {hm(x['ready'])} ({x['why']}) start {hm(x['start'])} end {hm(x['end'])}  {x['pieces']:.0f} pieces, walk {x['walking']:.0f} s, place {x['placing']:.0f} s, carry {x['carry']:.0f} s")
+        for x in r["steps"]: print(f"{x['step'] + 1:4} {str(x['name'])[:34]:34} ready {hm(x['ready'])} ({x['why']}) start {hm(x['start'])} end {hm(x['end'])}  {x['pieces']:.0f} pieces, walk {x['walking']:.0f} s, place {x['placing']:.0f} s, turn {x['turning']:.0f} s, aim {x['aiming']:.0f} s, carry {x['carry']:.0f} s")
     print(f"Read in {t1 - t0:.1f} s, scored in {(t2 - t1) * 1000:.0f} ms.")
 
 

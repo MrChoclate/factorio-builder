@@ -329,20 +329,23 @@ class BP:
             if ca == 5 and a in num and b in num: root[find(num[a])] = find(num[b])
         dist = lambda a, b: ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** .5
         reach = lambda a, b: min(POLES[poles[a]["name"]][1], POLES[poles[b]["name"]][1] if b in poles else POLES[kind][1])
-        added = 0
+        added = 0; blocked = set()                              # pairs with no free tile between them: another way round has to do
         while len({find(p) for p in poles}) > 1:
             pts = sorted(poles); xy = np.array(pts, float); names = {}
             comp = np.array([names.setdefault(find(p), len(names)) for p in pts])
             D = (xy[:, None, 0] - xy[None, :, 0]) ** 2 + (xy[:, None, 1] - xy[None, :, 1]) ** 2     # closest two poles of different networks
             D[comp[:, None] == comp[None, :]] = np.inf
-            i, j = divmod(int(np.argmin(D)), len(pts)); a, b = pts[i], pts[j]; d = dist(a, b)
+            if blocked:
+                at = {p: n for n, p in enumerate(pts)}
+                for p, q in blocked: D[at[p], at[q]] = D[at[q], at[p]] = np.inf
+            i, j = divmod(int(np.argmin(D)), len(pts)); assert D[i, j] < np.inf, ("no room for a pole near", pts[i], pts[j]); a, b = pts[i], pts[j]; d = dist(a, b)
             if d <= reach(a, b):
                 self.wires.append([poles[a]["entity_number"], 5, poles[b]["entity_number"], 5]); root[find(a)] = find(b)
                 continue
             R = reach(a, (None,)); r = int(R)
             t = min((dist((a[0] + i, a[1] + j), b), (a[0] + i, a[1] + j)) for i in range(-r, r + 1) for j in range(-r, r + 1)
                     if i * i + j * j <= R * R and (a[0] + i, a[1] + j) not in self.tile and (a[0] + i, a[1] + j) not in self.keepout)[1]
-            assert dist(t, b) < d, ("no room for a pole near", a, b)
+            if dist(t, b) >= d: blocked.add((a, b)); continue
             poles[t] = self.add(kind, *t); root[t] = t; added += 1
             self.wires.append([poles[a]["entity_number"], 5, poles[t]["entity_number"], 5]); root[t] = find(a)
         return added

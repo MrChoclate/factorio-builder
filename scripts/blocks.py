@@ -16,7 +16,7 @@ FLUID = {"acid": "acid", "lubricant": "lubricant", "water": "water", "crude": "c
 # assembler, targets a minute, items brought in from other blocks, rows to try, goal lanes, fluids
 GREEN, RED_C = "electronic-circuit", "advanced-circuit"
 SMALL = {
-    "circuits": (A2, {GREEN: 1250}, (), (1, 2, 3), [({"N": GREEN, "S": GREEN}, 8)], []),
+    "circuits": (A2, {GREEN: 635}, (), (1, 2, 3), [({"N": GREEN, "S": GREEN}, 8)], []),      # one site for all of them would need more copper than a red belt carries
     "robots": (A2, {"construction-robot": 5, "logistic-robot": 5}, (GREEN, RED_C, "flying-robot-frame"), (1, 2), [], []),
     "purple": (A2, {"production-science-pack": 60}, (GREEN, RED_C), (3, 4, 5, 6), [({"N": "production-science-pack"}, 8)], []),
     "processing": (A2, {"processing-unit": 88}, (RED_C,), (4, 5, 6, 7), [({"N": "processing-unit"}, 8)], ["acid"]),
@@ -28,6 +28,7 @@ P.KIND.update({(k, j): A3 for k, j in (("processing", "processing-unit"), ("lds"
 P.RED |= {"circuits", "processing", "lds", "purple"}
 P.SPREAD.update({"processing": 130, "purple": 130, "space": 130}); P.CIRCUIT_SPARE["processing"] = 1.05; P.KIND["robots", "roboport"] = A2
 
+EAST2 = bool(os.environ.get("EAST2"))
 WHY = None      # a list here collects the broken rules of every trial
 
 
@@ -93,15 +94,17 @@ def smelter_block(item, n=24, furnace="stone-furnace", west=False):
     full = n / 24 * (2 if furnace == "steel-furnace" else 1)
     rate = {"steel-plate": 180, "stone-brick": 450}.get(item, 900) * full; ore = {"steel-plate": "iron-plate", "stone-brick": "stone"}.get(item, item.replace("plate", "ore"))
     b = smelter(n, furnace); x = -(2 * n + 6)
-    if west: b.belt((x - 2, 4), (x, 4))
-    bl = Block("smelter " + item, b, {} if west else {ore: ((x, 4), E, 900 * full)}, {"out": ((0, 5), E, {item: rate})}); bl.bp_size = n / 24
-    bl.west = [(ore, (x - 2, 4))] if west else []
+    if west and item == "steel-plate": b.belt((0, 11), (x - 2, 11), (x - 2, 4), (x, 4))      # in line with the others: its plates come from the base, on a belt below the column to the side where the others get their ore
+    elif west: b.belt((x - 2, 4), (x, 4))
+    inside = west and item == "steel-plate"
+    bl = Block("smelter " + item, b, {ore: ((1, 11), W, 900 * full)} if inside else {} if west else {ore: ((x, 4), E, 900 * full)}, {"out": ((0, 5), E, {item: rate})}); bl.bp_size = n / 24
+    bl.west = [(ore, (x - 2, 4))] if west and not inside else []
     return bl
 
 
 def bootstrap(n=10):
     """The first base, small enough to reach everything with a few steps: burner drills that drop ore straight into stone furnaces,
-    assemblers for the first parts, labs with red science, and belt makers. Fuel comes by hand; later its belts feed the mall.
+    assemblers for the first parts, labs with red science, and belt makers. Fuel comes by hand; no belt leaves it: the player collects its plates and parts.
     b.drills: [(ore, tile the ore drops on)]; b.order: {entity number: building step}."""
     b = BP("Bootstrap", ["burner-mining-drill"]); b.drills = []; b.order = {}; D = "burner-mining-drill"
     def at(k, e): b.order[e["entity_number"]] = k
@@ -131,14 +134,12 @@ def bootstrap(n=10):
         x = 11 + 2 * i
         for e, t in ((b.add(D, x, 31, S), (x + 1, 33)), (b.add(D, x, 34), (x, 33))): at(7, e); b.drills.append(("stone", t))
     b.belt((11, 33), (end, 33))
-    # it stands outside the ammo ring, where the ore is: its belts pass under the wall, the turrets and the ammo belt, as nauvis.ring() does for the ore
+    # it stands outside the ammo ring, where the ore is: the player carries what it makes; only a power line passes the wall
     w = nauvis.WALL_LAYERS; b.ring = R = end + 8 + w
-    for y in (5, 17, 29, 33): b.add("transport-belt", end + 1, y, E); b.ug((end + 2, y), (R - 5, y), E); b.ug((R - 4, y), (R + 1, y), E); b.add("transport-belt", R + 2, y, E)
     b.poles += [(R - 5, 16), (R + 2, 16)]
     b.poles = [p for p in dict.fromkeys(b.poles) if p not in b.tile]; b.power("small-electric-pole")
-    out = lambda y, item, r: ((R + 3, y), E, {item: r})
     b.room = {(x, y) for x in range(9, 21) for y in range(22, 29)} - set(b.tile)      # for the assembler and the furnace that the game starts with; no belt may pass here
-    return Block("bootstrap", b, {}, {"gear iron": out(5, "iron-plate", 60 * n // 2), "iron": out(17, "iron-plate", 60 * n // 2), "copper": out(29, "copper-plate", 120), "stone": out(33, "stone", 120)})
+    return Block("bootstrap", b)
 
 
 def hub(item, k, rate):
@@ -255,7 +256,7 @@ def advanced(pairs=7):
     for t, e in b.tile.items():
         if t[1] in (0, 14) and e["name"] == "transport-belt": e["_red"] = 1      # one lane of circuits and one of plastic: red once the machines are fast
     r = Block("advanced", b, ins, {"out0": ((w + 1, 7), E, {"advanced-circuit": 45 * pairs * 2})})
-    keep = {id(e) for t, e in b.tile.items() if t[0] <= 11 * 4 - 1 or t[1] == 7}; r.wait = {e["entity_number"] for e in b.ents if id(e) not in keep and "pole" not in e["name"]}      # until robots four pairs are enough
+    r.wait = {e["entity_number"] for t, e in b.tile.items() if t[1] > 7 and "pole" not in e["name"]}; r.late = dict.fromkeys((j for j in ins if j.endswith("#2")), 6)      # until robots the first row is enough; the second one gets its circuits from the second site
     return r
 
 
@@ -319,8 +320,9 @@ def military(packs=7, red=4):
     for k in range(packs):
         x = 3 * k + 1; b.machine(A2, x, 4, "grenade"); b.ins(x, 2, N, F); b.machine(A2, x, 10, "military-science-pack")
         b.ins(x, 7, N, L); b.ins(x - 1, 8, S, L); b.ins(x, 12, S); b.ins(x - 1, 12, S, L)
-    ins = {"iron-plate": ((-16, 7), S, 390), "coal": ((-16, 9), N, 300), "stone-brick": ((-4, -1), S, 300), "steel-plate": ((-12, 19), S, 30), "copper-plate": ((-12, 21), N, 60)}
+    ins = {"iron-plate": ((-16, 7), S, 390), "coal": ((-16, 9), N, 300), "stone-brick": ((-4, -1), S, 390), "steel-plate": ((-12, 19), S, 30), "copper-plate": ((-12, 21), N, 60)}
     n = len(b.ents); b.power("small-electric-pole", {i[0] for i in ins.values()} | {(w + 2, 14), (w + 1, 6)}); b.powered = True; first(*b.ents[n:])
+    c = b.add("iron-chest", w, 13); i = b.ins(w - 1, 13, W, control_behavior={"circuit_enabled": True, "circuit_condition": {"first_signal": {"name": "stone-wall"}, "constant": 1600, "comparator": "<"}}); b.wires.append([c["entity_number"], 1, i["entity_number"], 1])
     r = Block("military", b, ins, {"out0": ((w + 1, 6), E, {"military-science-pack": 60}), "ammo": ((w + 2, 14), E, {"firearm-magazine": 30})})
     r.wait, r.wait_stage = {e["entity_number"] for e in b.ents} - set(early), MILITARY; r.late = {j: MILITARY for j in ins if j != "iron-plate"}; r.first = {"out0": MILITARY}
     return r
@@ -503,7 +505,7 @@ def battery(n=2):
 
 
 def mall(limit=None):
-    b = the_mall.mall(limit); r = {"iron": ("iron-plate", 300), "gear iron": ("iron-plate#gears", 840), "copper": ("copper-plate", 100), "steel": ("steel-plate", 150), "stone": ("stone", 420), "coal": ("coal", 20)}
+    b = the_mall.mall(limit); r = {"iron": ("iron-plate", 300), "gear iron": ("iron-plate#gears", 840), "copper": ("copper-plate", 270), "steel": ("steel-plate", 130), "stone": ("stone", 60), "brick": ("stone-brick", 210)}
     return Block("mall", b, {j: (b.ends[k], E, q) for k, (j, q) in r.items()})
 
 
@@ -530,7 +532,7 @@ def library(log=print, fresh=False):
     lib = dict(zip(SMALL, made))
     rg = build.science_red_green(); lib["red-green"] = real("red-green", rg, P.groups("start")[2], {"red+green": 120})
     m = lib["purple"]; module_chest(m.bp); lib["purple"] = Block(m.name, m.bp, m.ins, m.outs, m.pipes)
-    lib["blue"] = blue_strip(); defer(lib["circuits"], .5)
+    lib["blue"] = blue_strip(); lib["circuits2"] = flipped(lib["circuits"]) if EAST2 else Block("circuits2", *(getattr(lib["circuits"], a) for a in ("bp", "ins", "outs", "pipes")))
     lib["advanced"], lib["frames"], lib["workshop"], lib["oil"], lib["mall"] = advanced(), frames(), workshop(), oil_site_one(), mall()
     lib["pad"], lib["military"], lib["ring entry"], lib["silo"], lib["plant"] = pad(), military(), ring_entry(), full_silo(), plant()
     plain_chests(lib["robots"].bp); plain_chests(lib["space"].bp)
