@@ -3,7 +3,7 @@
  "title": "Whole base: ammo ring",
  "stage": "start",
  "order": 2,
- "summary": "Ammo belt with 176 gun turrets around the whole base, with the ore belts and pipes already passing underneath.",
+ "summary": "Ammo belt with 190 gun turrets around the whole base, with the ore belts and pipes already passing underneath.",
  "inputs": [
   {
    "item": "firearm-magazine",

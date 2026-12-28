@@ -53,11 +53,11 @@ BOOKS = {
 }
 META = {
  G.RING: dict(id="base-ring", title="Whole base: ammo ring", stage="start", order=2,
-   summary="Ammo belt with 176 gun turrets around the whole base, with the ore belts and pipes already passing underneath.",
+   summary="Ammo belt with 190 gun turrets around the whole base, with the ore belts and pipes already passing underneath.",
    inputs=[row("firearm-magazine", 55, "from the base, south side; switch to red with the small blueprint of this book")], outputs=[], requires=["gun-turret", "logistics"],
    steps=["Paste it on the same spot as the first book; it lines up by itself.", "Move the ore belts to the underground belts outside the ring.", "The second blueprint of the book is the same ring with red ore belts. Paste it over the first with Ctrl+Shift once the smelters behind it have red belts."], expansion="Add turrets between the others along the belt."),
  G.WALL: dict(id="base-wall", title="Whole base: wall", stage="robots", order=2,
-   summary="1,428 wall pieces around the ammo ring. It is separate because it can wait until blue science.",
+   summary="1,544 wall pieces around the ammo ring. It is separate because it can wait until blue science.",
    inputs=[row("stone-wall", 10, "from the mall; any rate is fine")], outputs=[], requires=["stone-wall"],
    steps=["Paste it on the same spot, after the ammo ring.", "Each side has a gap so that you can walk out."], expansion="Double it where attacks are heavy."),
 }
