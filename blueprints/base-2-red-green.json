@@ -30,20 +30,20 @@
   "logistic-science-pack"
  ],
  "steps": [
-  "Every step also holds all steps before it, so paste it over what already stands, in the order of the book. Hold Ctrl+Shift when you paste: later steps replace stone furnaces and yellow belts of the smelters by steel furnaces and red belts on the same spot.",
-  "Power: about 31 steam engines in total at the end of this book."
+  "Every step also holds all steps before it, so paste it over what already stands, in the order of the book. Only the new pieces are added, and nothing has to be removed.",
+  "Power: about 27 steam engines in total at the end of this book."
  ],
  "expansion": "Go on with the third book.",
  "inputs": [
   {
    "item": "iron-ore",
-   "per_min": 2040,
-   "where": "west side, belts 2, 9 and 10 of 14 from the north"
+   "per_min": 1320,
+   "where": "west side, belts 2, 3 and 13 of 23 from the north"
   },
   {
    "item": "copper-ore",
    "per_min": 210,
-   "where": "west side, belt 3 of 14 from the north"
+   "where": "west side, belt 14 of 23 from the north"
   },
   {
    "item": "stone",
@@ -52,10 +52,10 @@
   },
   {
    "item": "coal",
-   "per_min": 390,
-   "where": "west side, belts 1 and 8 of 14 from the north; north side, belt 1 of 4 from the west"
+   "per_min": 450,
+   "where": "west side, belts 1 and 12 of 23 from the north; north side, belt 1 of 4 from the west"
   }
  ],
- "power_kw": 19464,
+ "power_kw": 17742,
  "tested": "in-game"
 }
