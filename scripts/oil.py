@@ -158,13 +158,13 @@ def oil_one(refineries=9, heavy=4, light=9, plastic=(4, 4, 5), solid=5, rocket=5
     b.belt((sx, yc - 7), (sx + 4, yc - 7)); b.sulfur = (sx + 5, yc - 7); b.iron = (ax + 5, yc - 8)
     # plastic: coal on the near belt, plastic on the far one, which leaves north
     # Each group drops on two belts that meet, so that the belt leaving north is full on both lanes.
-    x = px; b.plastic = []; end = px + 3 * sum(plastic) - 1; row("petroleum", sx + 5, end - 1, yc + 2)
+    x = px; b.plastic = []; end = px + 4 * sum(plastic) - 2; row("petroleum", sx + 5, end - 1, yc + 2)
     for k, n in enumerate(plastic):
-        m = n - n // 2; mid = x + 3 * m - 1
+        m = n - n // 2; mid = x + 4 * m - 2
         for i in range(n):
-            b.now = f"plastic {k}.{i}"; b.machine(CH, x, yc, "plastic-bar", S); b.ins(x - 1, yc - 2, N, FAST); b.ins(x, yc - 2, S, LONG); b.ins(x + 1, yc - 2, S, LONG); x += 3
-        b.now = f"plastic {k}.0"; b.belt((mid - 3 * m + 1, yc - 4), (mid - 1, yc - 4))
-        if n > 1: b.belt((x - 2, yc - 4), (mid + 1, yc - 4))
+            b.now = f"plastic {k}.{i}"; b.machine(CH, x, yc, "plastic-bar", S); b.ins(x - 1, yc - 2, N, FAST); b.ins(x, yc - 2, S, LONG); b.ins(x + 1, yc - 2, S, LONG); x += 4      # a tile between them for a small pole: three arms fill the whole side
+        b.now = f"plastic {k}.0"; b.belt((mid - 4 * m + 2, yc - 4), (mid - 1, yc - 4))
+        if n > 1: b.belt((x - 3, yc - 4), (mid + 1, yc - 4))
         b.add("transport-belt", mid, yc - 4, N); b.plastic.append((mid, yc - 5))
     b.now = "base"; b.belt((end, yc - 3), (px - 1, yc - 3)); b.coal = (end + 1, yc - 3)
     # rocket fuel: both gases are cracked elsewhere, so light oil alone feeds it
@@ -177,5 +177,5 @@ def oil_one(refineries=9, heavy=4, light=9, plastic=(4, 4, 5), solid=5, rocket=5
     b.belt((g + 3, yn - 3), (last, yn - 3)); b.belt((g + 3 + 3 * solid, yn - 4), (last + 1, yn - 4)); b.fuel = (last + 2, yn - 4)
     b.now = "acid"; hop("heavy", (0, yc - 6), (0, yc - 4)); row("heavy", 0, 0, yc - 7); b.machine(CH, 1, yc - 9, "lubricant", S); b.out["lubricant"] = (2, yc - 11)
     b.ports, b.nets = {}, {}
-    b.power("medium-electric-pole"); b.powered = True; del b.add
+    b.power("small-electric-pole"); b.powered = True; del b.add
     return b

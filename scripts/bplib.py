@@ -317,7 +317,7 @@ class BP:
         k = 1 if ax else 0
         return not any(sax == ax and p[k] == a[k] and not (hi[1 - k] < p[1 - k] or lo[1 - k] > q[1 - k]) for sax, p, q in self.bsegs)
 
-    def link(self, kind="medium-electric-pole", only=lambda e: True):
+    def link(self, kind="small-electric-pole", only=lambda e: True):
         """Join all power networks (of the poles picked by `only`), adding poles where the gap is too wide."""
         poles = {(round(e["position"]["x"] - .5), round(e["position"]["y"] - .5)): e for e in self.ents if e["name"] in POLES and only(e)}
         root = {p: p for p in poles}
@@ -388,6 +388,8 @@ class BP:
         return b
 
     # --- power -------------------------------------------------------------
+    grouping = True                                          # off: inserters stay where the layout put them
+
     def group_arms(self, avoid=(), rounds=6):
         """Slide inserters along the side of their machine until those of one kind and direction stand side by side, across neighbouring machines too:
         whoever places them by hand draws them in one go, and the gaps are free for poles. An arm keeps its machine and its belt. Call it before power()."""
@@ -449,7 +451,7 @@ class BP:
             del self.ents[n:], self.wires[wires:]; self.tile = dict(tile)
             for e in self.ents: e["position"] = dict(spot[e["entity_number"]])
         for turn in range(3):
-            if turn < 2: self.group_arms(set(avoid) | held)
+            if turn < 2 and self.grouping: self.group_arms(set(avoid) | held)
             try: return self._power(kind, avoid)
             except (RuntimeError, AssertionError):
                 if turn == 2: raise

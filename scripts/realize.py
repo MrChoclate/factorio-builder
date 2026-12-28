@@ -22,7 +22,8 @@ def inserters(rate, far, out=False, room=3):
 
 
 class Real:
-    def __init__(s, stage, plan, label, icons, text=""):
+    def __init__(s, stage, plan, label, icons, text="", loose=False):
+        """loose: a free tile between machines whose arms fill a whole side, so that small poles reach them."""
         gs, s.count, _ = groups(stage)
         s.stage, s.sinks = stage, STAGES[stage][2]
         s.ext = EXTERNAL | EXTRA.get(stage, set())
@@ -32,7 +33,15 @@ class Real:
         s.lay, s.b = lay, BP(label, icons, text)
         s.W = s.f["width"]
         s.pipes = {}     # fluid -> tile where it enters
-        s.assign()
+        s.assign(); s.step = {}
+        if loose:
+            full = lambda i, r: any(sum(q[1] for q in s.plan_side(i, p, {j: q for (pp, j), q in s.lane.items() if pp == p})) == 3 for p in (r, r + 1) if s.takes(i, p) or s.gives(i, p))
+            for r in range(s.R):
+                more = 0
+                for i in sorted((i for i, q in s.f["row"].items() if q == r), key=lambda i: s.f["start"][i]):
+                    s.f["start"][i] += more
+                    if s.g[i].item not in ("electronic-circuit", "roboport") and full(i, r): s.step[i] = 4; more += s.g[i].n
+                s.W = max(s.W, s.f["width"] + more)
 
     # which item goes on which belt and lane of each pair: (pair, item) -> [(belt 0/1, lane "N"/"S")]
     def assign(s):
@@ -159,7 +168,7 @@ class Real:
             if g.item == "roboport":
                 s.roboport(i, r, x, use); continue
             for k in range(g.n):
-                cx, d = x + 3 * k, 0
+                cx, d = x + s.step.get(i, 3) * k, 0
                 fl = None
                 if g.fluid:
                     up = s.fluid_side(i) == r
@@ -336,9 +345,10 @@ def block(stage, label, icons, text, goals, pole="medium-electric-pole", fluids=
     """Build every saved plan of a stage and return the cheapest one that can be wired up (size plus building cost)."""
     best, why = None, []
     for k in range(min(plans, count_plans(stage))):
-        for m, poles_first in [(m, False) for m in margins] + [(margins[0], True)] * bool(fluids):
+        for loose in ((False, True) if pole.startswith("small") else (False,)):
+          for m, poles_first in [(m, False) for m in margins] + [(margins[0], True)] * bool(fluids):
             try:
-                r = Real(stage, load(stage, k), label, icons, text)
+                r = Real(stage, load(stage, k), label, icons, text, loose)
                 if [w for w in r.f["why"] if stage != "purple" or w[0] not in ("upstream", "poles", "lane")]: break   # purple reached 60 a minute in the game in spite of it
                 b = r.build()
                 if not r.surround(goals, m, tries): why.append((k, m, "belts", b.fail)); continue

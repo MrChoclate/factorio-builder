@@ -6,6 +6,7 @@ and realize.py. The library takes about two minutes to build and is kept in goal
 import copy, functools, os, zlib, pickle, sys, tempfile
 import base, build, mall as the_mall, nauvis, planner as P, realize as Z
 from bplib import *
+POLE = "small-electric-pole"      # wood costs nothing; medium poles need steel and copper
 from compose import Block
 import math, random
 from collections import defaultdict
@@ -61,7 +62,7 @@ def _small(name, evals=400, seeds=4):
             if WHY is not None: WHY.append((f["total"], R, f["why"]))
             if not f["why"]: found.append((f["total"], dict(R=R, rows=st[0], side=[[i, j, v] for (i, j), v in st[1].items()], oside=list(st[2].items()), dir=st[3])))
     found.sort(key=lambda r: r[0]); keep = Z.load, Z.count_plans; Z.load = lambda stage, k=0: found[k][1]; Z.count_plans = lambda stage: len(found)
-    try: r = Z.block(name, name, [next(iter(targets))], "", goals, fluids=fluids, tries=15, plans=min(len(found), 6))
+    try: r = Z.block(name, name, [next(iter(targets))], "", goals, pole=POLE, fluids=fluids, tries=15, plans=min(len(found), 6))
     finally: Z.load, Z.count_plans = keep
     return real(name, r, need, targets)
 
@@ -198,7 +199,7 @@ def oil_main(advanced=True):
         if b.route(list(order)): break
     else: raise AssertionError(b.fail)
     b.belt((-4, 1), (-4, 1), last=W); b.splitter(-5, 1, W); b.ents[-1].update(filter={"name": "sulfur", "quality": "normal", "comparator": "="}, output_priority="left")
-    b.belt((27, 0), (22, 0)); b.power("medium-electric-pole")
+    b.belt((27, 0), (22, 0)); b.power(POLE)
     return Block("oil", b, {"coal": ((-4, 0), E, 106), "iron-plate": ((26, 1), N, 15), "copper-plate": ((26, -1), S, 15)},
                  {"plastic": ((-6, 1), W, {"plastic-bar": 212}), "sulfur": ((-6, 2), W, {"sulfur": 43}), "battery": ((22, 1), E, {"battery": 22})},
                  {"lubricant": [((24, 7), W)], "acid": [((24, 9), W)], "crude": [((23, 23), W)], "water": [((23, 25), W)]})
@@ -217,25 +218,17 @@ def oil_plastic(advanced=True, n=3, light=3):
         for x in (2, 9, 16): b.machine(REF, x, yr, "advanced-oil-processing" if advanced else "basic-oil-processing", fluids={0: "water", 1: "crude", 2: "heavy", 3: "light", 4: "petroleum"})
         b.port((22, yr + 3), E, "crude"); b.port((22, yr + 5), E, "water"); shut(b); return b, yr
     b, yr = make(2, 6, 2); assert b.route(["crude", "water", "heavy", "light", "petroleum"], pad=(3, 3, 3, 0)), b.fail   # shortest of 250 random tries
-    b.power("medium-electric-pole")
+    b.power(POLE)
     return Block("plastic", b, {"coal": ((-4, 0), E, 175)}, {"plastic": ((-4, 1), W, {"plastic-bar": 351})}, {"crude": [((23, yr + 3), W)], "water": [((23, yr + 5), W)]})
 
 
 def fuel_site():
     """The published rocket fuel site; coal and iron enter on one belt, one lane each."""
-    b = build.fuel(); b.power("medium-electric-pole"); b.belt((-9, 0), (-4, 0))
+    b = build.fuel(); b.power(POLE); b.belt((-9, 0), (-4, 0))
     for e in b.ents:                                           # one plain plant cracks too little: light oil backs up, the refineries slow down and petroleum gas runs short
         if e.get("recipe") == "light-oil-cracking": e["items"] = fill("speed-module", 3, 4)
     return Block("fuel", b, {"coal": ((-8, -1), S, 60), "iron-plate": ((-8, 1), N, 2)}, {"plastic": ((-4, 1), W, {"plastic-bar": 100}), "fuel": ((36, 0), E, {"rocket-fuel": 12})},
                  {"lubricant": [((38, 7), W)], "acid": [((38, 9), W)], "crude": [((38, 23), W)], "water": [((38, 25), W)]})
-
-
-def silo():
-    """The rocket silo between two belts: structures and processing units to the west, rocket fuel to the east."""
-    b = BP("Silo", ["rocket-silo"]); b.add("rocket-silo", 0, 0, items=fill("productivity-module", 4, 4)); b.belt((-6, 3), (-6, -3)); b.belt((6, -3), (6, 3))
-    for x, y, d in ((-5, 0, W), (-5, 1, W), (5, 0, E)): b.ins(x, y, d, FAST)
-    b.add("medium-electric-pole", -5, 2); b.add("medium-electric-pole", 5, 1)
-    return Block("silo", b, {"silo parts": ((-6, 4), N, 20), "rocket-fuel": ((6, -4), S, 12)})
 
 
 def advanced(pairs=7):
@@ -253,7 +246,7 @@ def advanced(pairs=7):
         b.belt((-1, y(0)), (w - 2, y(0))); b.belt((0, y(6)), (w - 5, y(6)))
         t = "" if not r else "#2"; ins["copper-plate" + t] = ((-1, y(6)), E, 67 * pairs)
         ins["electronic-circuit" + t] = ((-1, -1 if not r else 13), S, 67 * pairs); ins["plastic-bar" + t] = ((-1, 1 if not r else 15), N, 65 * pairs)
-    b.belt((0, 7), (w, 7)); b.power("medium-electric-pole", {i[0] for i in ins.values()}); b.powered = True
+    b.belt((0, 7), (w, 7)); b.power(POLE, {i[0] for i in ins.values()}); b.powered = True
     for t, e in b.tile.items():
         if t[1] in (0, 14) and e["name"] == "transport-belt": e["_red"] = 1      # one lane of circuits and one of plastic: red once the machines are fast
     r = Block("advanced", b, ins, {"out0": ((w + 1, 7), E, {"advanced-circuit": 45 * pairs * 2})})
@@ -274,7 +267,7 @@ def frames(n=5):
     for k in range(n): x = 1 + 3 * k; b.machine(A3, x, 9, "flying-robot-frame", items=fill("speed-module", 4, 4)); b.ins(x, 7, N); b.ins(x - 1, 7, S, L); b.ins(x, 11, S, F)
     for k in range(4): x = 1 + 4 * k; b.machine("chemical-plant", x, 16, "battery", S, items=fill("speed-module", 3, 4)); b.ins(x - 1, 14, N, F); b.ins(x, 14, S, L)
     for x in range(0, 16): pipe("acid", x, 18)
-    b.ports, b.nets = {}, {}; b.power("medium-electric-pole"); b.powered = True; b.belt((-2, 6), (-2, 6), last=E)
+    b.ports, b.nets = {}, {}; b.grouping = False; b.power(POLE); b.powered = True; b.belt((-2, 6), (-2, 6), last=E)      # moved arms would leave one machine without motors
     return Block("frames", b, {"electronic-circuit": ((-1, -2), S, 56), "engine-unit": ((-1, 0), N, 22), "steel-plate": ((-1, 5), S, 28), "electronic-circuit#2": ((-1, 13), N, 84), "iron-plate": ((-5, 12), S, 56), "copper-plate": ((-5, 14), N, 56)},
                  {"out0": ((w + 1, 5), E, {"flying-robot-frame": 28}), "engines": ((w + 1, 6), E, {"electric-engine-unit": 10})}, {"lubricant": [((-2, -3), E)], "acid": [((16, 18), W)]})
 
@@ -285,7 +278,8 @@ def module_chest(b, n=8):
     x, y, o = next((int(x) + 2 * o, int(y) + r, o) for x, y in at for o in (1, -1) for r in (0, 1, -1) if not {(x + 2 * o, y + r), (x + 3 * o, y + r)} & set(b.tile))
     i = b.add("inserter", x, y, W if o > 0 else E, control_behavior={"circuit_enabled": True, "circuit_condition": {"first_signal": {"name": "productivity-module"}, "constant": n, "comparator": "<"}})
     c = b.add("iron-chest", x + o, y); b.wires.append([c["entity_number"], 1, i["entity_number"], 1])
-    assert any("pole" in e["name"] and max(abs(e["position"]["x"] - x - .5), abs(e["position"]["y"] - y - .5)) <= 3 for e in b.ents), "no power for the module chest"
+    if not any("pole" in e["name"] and max(abs(e["position"]["x"] - x - .5), abs(e["position"]["y"] - y - .5)) <= 2 for e in b.ents):
+        b.add(POLE, *next((x + i, y + j) for i in range(-2, 3) for j in range(-2, 3) if (x + i, y + j) not in b.tile)); b.link(POLE)
 
 
 def blue_strip(packs=16, engines=5):
@@ -298,7 +292,7 @@ def blue_strip(packs=16, engines=5):
         x = 3 * k + 1; b.machine(A2, x, 4, "engine-unit"); b.ins(x - 1, 2, N); b.ins(x, 2, N, L); b.ins(x, 6, N)
         if k < packs: b.machine(A2, x, 8, "chemical-science-pack"); b.ins(x - 1, 10, S, L); b.ins(x, 10, N)
     ins = {"iron-plate": ((-13, -6), E, 330), "steel-plate": ((-12, 0), S, 84), "advanced-circuit": ((-1, 11), S, 90), "sulfur": ((-1, 13), N, 30)}
-    b.power("medium-electric-pole", {i[0] for i in ins.values()} | {(w + 1, 7), (3 * packs + 1, 11)}); b.powered = True
+    b.power(POLE, {i[0] for i in ins.values()} | {(w + 1, 7), (3 * packs + 1, 11)}); b.powered = True
     return Block("blue", b, ins, {"out0": ((3 * packs + 1, 11), E, {"chemical-science-pack": 60}), "engines": ((w + 1, 7), E, {"engine-unit": 24})})
 
 
@@ -339,7 +333,7 @@ def workshop(modules=400, fast=90, beacons=45):
     for item, n, c, i in ((A3, fast, (8, 5), (8, 4)), ("speed-module", modules, (12, 3), (12, 2)), ("beacon", beacons, (23, 1), (23, 0))):
         c = b.add("iron-chest", *c); i = b.ins(*i, N, control_behavior={"circuit_enabled": True, "circuit_condition": {"first_signal": {"name": item}, "constant": n, "comparator": "<"}}); b.wires.append([c["entity_number"], 1, i["entity_number"], 1])
     ins = {"iron-plate": ((-3, 3), N, 40), "steel-plate": ((-3, 4), S, 3), "electronic-circuit#2": ((-3, 6), N, 10), "electronic-circuit": ((30, -6), S, 45), "advanced-circuit": ((30, -4), N, 48), "copper-plate": ((30, 0), S, 5), "steel-plate#2": ((30, 2), N, 10)}
-    b.power("medium-electric-pole", {i[0] for i in ins.values()} | {(9, 5), (13, 3), (22, 1)}); b.powered = True
+    b.power(POLE, {i[0] for i in ins.values()} | {(9, 5), (13, 3), (22, 1)}); b.powered = True
     return Block("workshop", b, ins)
 
 
@@ -362,8 +356,7 @@ def beacon_shop(beacons=6, modules=24):
     for item, n, (cx, cy), (x, y, d) in (("beacon", beacons, (-4, 5), (-4, 4, N)), ("speed-module", modules, (7, 2), (6, 2, W))):
         c = b.add("iron-chest", cx, cy); i = b.ins(x, y, d, control_behavior={"circuit_enabled": True, "circuit_condition": {"first_signal": {"name": item}, "constant": n, "comparator": "<"}})
         b.wires.append([c["entity_number"], 1, i["entity_number"], 1])
-    for x, y in ((2, 2), (-6, 1), (2, -3), (-5, -4), (2, 7), (6, 1), (-2, 2)): b.add("medium-electric-pole", x, y)
-    b.link(); b.powered = True
+    b.power(POLE); b.powered = True
     return Block("beacons", b, {"copper-plate": ((-7, -6), S, 60), "iron-plate": ((-7, -4), N, 40), "steel-plate": ((-7, 2), E, 4), "copper-plate#2": ((4, 11), W, 30), "plastic-bar": ((2, 11), E, 9)})
 
 
@@ -388,7 +381,7 @@ def silo_boost():
     for x in (-8, 8):
         for y in (-3, 0, 3): b.add("beacon", x, y, items=fill("speed-module", 2, 1))
     for x in (-3, 0, 3): b.add("transport-belt", x, -6, S); b.ins(x, -5, N, FAST)
-    for x, y in ((-5, -2), (1, -5), (-5, 2), (5, -2), (5, 2)): b.add("medium-electric-pole", x, y)      # each beacon needs one; before, four of them were dark
+    b.power(POLE, {(x, y) for x in range(-4, 5) for y in range(-4, 5)} | {(-5, 0), (-5, 1), (5, 0), (-6, 3), (6, 3)} | {(s, y) for s in (-6, 6) for y in range(-4, 5)})      # room for the silo and its belts
     b.powered = True
     return Block("silo+", b, {"processing-unit": ((-3, -7), S, 33.2), "low-density-structure": ((0, -7), S, 33.2), "rocket-fuel#2": ((3, -7), S, 33.2)})
 
@@ -501,7 +494,7 @@ def battery(n=2):
     for i in range(n):
         x = 1 + 3 * i; b.machine(CH, x, 4, "battery", S, {0: "acid"}); b.ins(x - 1, 2, N, LONG); b.ins(x, 2, S)
     b.port((-1, 7), W, "acid"); shut(b); assert b.route(["acid"]), b.fail
-    b.power("medium-electric-pole")
+    b.power(POLE)
     return Block("battery", b, {"iron-plate": ((-4, -1), S, 22), "copper-plate": ((-4, 1), N, 22)}, {"out": ((3 * n, 1), E, {"battery": 11 * n})}, {"acid": [((-2, 7), E)]})
 
 
