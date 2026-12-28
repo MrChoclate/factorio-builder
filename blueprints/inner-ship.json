@@ -3,31 +3,29 @@
  "title": "Inner planets ship",
  "stage": "space",
  "order": 20,
- "summary": "Flies cargo between Nauvis, Vulcanus, Fulgora and Gleba, and makes its own fuel and ammo.",
+ "summary": "Flies cargo between Nauvis, Vulcanus, Fulgora and Gleba, and makes its own fuel and ammo. Small and cheap, with two cargo bays.",
  "inputs": [],
  "outputs": [
   {
    "item": "firearm-magazine",
-   "per_min": 37,
+   "per_min": 18,
    "where": "for its own turrets; stops at 1,000 in the hub"
-  },
-  {
-   "item": "space-science-pack",
-   "per_min": 45,
-   "where": "in the hub; stops at 100 in stock"
   }
  ],
  "requires": [
   "space-platform-thruster",
+  "efficiency-module",
+  "circuit-network",
   "physical-projectile-damage-5",
   "weapon-shooting-speed-5",
   "inserter-capacity-bonus-2"
  ],
  "steps": [
-  "Paste it on a new platform or on the science platform, with the hubs on top of each other.",
-  "Add a schedule that returns to Nauvis after each planet. At Nauvis, wait until the hub holds 900 firearm magazines; the first fill takes about 35 minutes.",
-  "Don't leave it parked at Vulcanus, Fulgora or Gleba: asteroids there use up the ammo."
+  "Launch a space platform starter pack, then paste this on the new platform with the two hubs exactly on top of each other. The hub asks for the parts by itself.",
+  "Add a schedule that returns to Nauvis after each planet. At Nauvis, wait until the hub holds 900 firearm magazines: about 65 minutes the first time, 35 to 45 after a trip.",
+  "Don't leave it parked at Vulcanus, Fulgora or Gleba: asteroids there use up the ammo.",
+  "The pumps let fuel through one tick in 24, which halves the fuel for each trip. A lower number in the decider combinator makes the ship faster."
  ],
- "expansion": "Space is free on both sides for more turrets, and behind the furnaces for cargo bays. It is not strong enough for Aquilo.",
+ "expansion": "More cargo bays can touch the two bays on the east side. It is not strong enough for Aquilo.",
  "tested": "in-game"
 }
