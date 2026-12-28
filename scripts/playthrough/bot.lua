@@ -1,9 +1,9 @@
 -- A scripted player builds the base from one assembler and one furnace. Everything it uses is crafted by real machines.
 local P = helpers.json_to_table(require("plan"))
-local WALK, REACH, CLICK, DRAG, GRAB, DETOUR, TURN, AIM = 9, 10, 0.35, 0.10, 0.5, 1.3, 2, 0.25
+local WALK, REACH, CLICK, DRAG, GRAB, DETOUR, TURN = 9, 10, 0.35, 0.10, 0.5, 1.3, 2
 local AHEAD = 14
 local JOIN = 12                    -- before this step, belts that join what already runs go down last; later the walk back costs more than it saves
-local CLICKED = {["furnace"]=1,["assembling-machine"]=1,["lab"]=1,["rocket-silo"]=1,["mining-drill"]=1,["boiler"]=1,["generator"]=1,["storage-tank"]=1,["offshore-pump"]=1}
+local CLICKED = {["furnace"]=1,["assembling-machine"]=1,["lab"]=1,["rocket-silo"]=1,["mining-drill"]=1,["boiler"]=1,["generator"]=1,["storage-tank"]=1,["offshore-pump"]=1,["underground-belt"]=1,["splitter"]=1}
 local ORE = {["iron-ore"]=1,["copper-ore"]=1,["coal"]=1,["stone"]=1}
 local SM = {["iron-plate"]={"iron-ore",1},["copper-plate"]={"copper-ore",1},["stone-brick"]={"stone",2},["steel-plate"]={"iron-plate",5}}
 local S, s, f                      -- state, surface, force (S lives in storage)
@@ -419,10 +419,8 @@ local function act()
       finish(o, S.now); S.now = nil; return
     end
     local k = left[best]; local q = E[k]; walk(q.x, q.y); add(q.n, -1); put(k); S.placed = S.placed + 1
-    if q.f then if S.turned and S.turned ~= q.f then spend(TURN, "turning") end; S.turned = q.f end
-    if prototypes.entity[q.n].type == "inserter" then local l = S.lastin      -- inserters side by side, of the same type and direction, go down in one drag
-      if not (l and l[1] == q.n and l[2] == q.d and math.abs(l[3] - q.x) + math.abs(l[4] - q.y) < 1.1) then spend(AIM, "aiming") end; S.lastin = {q.n, q.d, q.x, q.y} end      -- pieces in reach that face the same way go down first
-    spend(CLICKED[prototypes.entity[q.n].type] and CLICK or DRAG, "placing"); left[best] = left[#left]; left[#left] = nil
+    if q.f then if S.turned and S.turned ~= q.f then spend(TURN, "turning") end; S.turned = q.f end      -- pieces in reach that face the same way go down first
+    spend((CLICKED[prototypes.entity[q.n].type] and CLICK or DRAG) + (o.more or 0), "placing"); left[best] = left[#left]; left[#left] = nil
     return
   end
   if game.tick - S.stick > 60 or S.dirty then stock(); S.dirty = false; S.taken = {} end
