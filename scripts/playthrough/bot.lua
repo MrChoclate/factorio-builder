@@ -27,7 +27,7 @@ local function setup()
   s.generate_with_lab_tiles = true; s.request_to_generate_chunks({(P.box[1]+P.box[3])/2, (P.box[2]+P.box[4])/2}, math.ceil(math.max(P.box[3]-P.box[1], P.box[4]-P.box[2])/64) + 2); s.force_generate_chunk_requests(); s.always_day = true
   s.create_global_electric_network()
   local S = {x=P.SA[1], y=P.SA[2], inv={}, busy=0, used={}, k=1, done=0, hand=0, belt=0, crude=0, drills=0, burners=0, engines=0, boilers=0, jacks=0,
-    placed=0, mach={}, bymach={}, chests={}, orders={}, ti=0, scan={}, tick=0, conn=0, wait={}, trig={}, taken={}, grabbed=0}
+    placed=0, mach={}, bymach={}, chests={}, ports={}, robots={}, air={}, orders={}, ti=0, scan={}, tick=0, conn=0, wait={}, trig={}, taken={}, grabbed=0}
   storage.S = S
   S.eei = s.create_entity{name="electric-energy-interface", position={P.box[1]-20, P.box[2]-20}, force="player"}
   S.eei.electric_buffer_size = 1e9; S.eei.power_usage = 0
@@ -60,12 +60,14 @@ local function put(k)
   local q = E[k]
   local a = {name=q.n, position={q.x,q.y}, direction=q.d, force="player", type=q.type, create_build_effect_smoke=false, raise_built=false, mirror=q.mirror}
   -- a better piece of the same kind takes the spot of an older one and keeps what that holds; the old piece comes back to the hand
-  local old = s.find_entities_filtered{position={q.x,q.y}, radius=0.1, type=prototypes.entity[q.n].type, force="player"}[1]
+  local old = s.find_entities_filtered{position={q.x,q.y}, radius=0.1, type=q.n == "passive-provider-chest" and "container" or prototypes.entity[q.n].type, force="player"}[1]
   if old and old.name ~= q.n then
     local ok, on = nil, old.name; for j, x in pairs(ent) do if x == old then ok = j; break end end
     local m0; for _, m in pairs(S.mach) do if m.e == old then m0 = m; break end end
     a.fast_replace = true; a.spill = false
+    local box = old.type == "container"; local bar = box and old.get_inventory(defines.inventory.chest).get_bar()
     local e = s.create_entity(a)
+    if e and box then e.get_inventory(defines.inventory.chest).set_bar(bar); for j, x in pairs(S.chests) do if not x.valid or x == old then S.chests[j] = e; break end end end
     if not e then lg("CANNOT REPLACE " .. on .. " by " .. q.n .. " " .. q.x .. "," .. q.y); return end
     if old.valid then old.destroy() end
     ent[k] = e; S.ent[k] = e; if ok then ent[ok] = e; S.ent[ok] = e end
@@ -86,8 +88,10 @@ local function put(k)
   if q.input_priority then e.splitter_input_priority = q.input_priority end
   if q.filters then e.use_filters = true; for i, x in pairs(q.filters) do e.set_filter(x.index or i, x.name) end end
   if q.cc then S.valves[#S.valves+1] = {e, q.to, q.cc, q.filters and q.filters[1] and q.filters[1].name} end
-  if q.bar and e.type == "container" then e.get_inventory(defines.inventory.chest).set_bar(q.bar + 1) end
-  if e.type == "container" then S.chests[#S.chests+1] = e end
+  local box = e.type == "container" or e.type == "logistic-container"
+  if q.bar and box then e.get_inventory(defines.inventory.chest).set_bar(q.bar + 1) end
+  if box then S.chests[#S.chests+1] = e end
+  if e.type == "roboport" then S.ports[#S.ports+1] = {q.x, q.y} end
   register(k, e)
 end
 
@@ -378,6 +382,7 @@ local function finish(o, j)
     elseif i == "pumpjack" then S.jacks = S.jacks + n; f.technologies["oil-processing"].researched = true end
   end
   for _, x in pairs(o.m or {}) do local e = ent[x[1]]; local v = e and e.valid and e.get_module_inventory(); if v then for i, n in pairs(x[2]) do v.insert{name=i, count=n} end end end
+  for _ = 1, o.robots or 0 do S.robots[#S.robots+1] = game.tick end      -- the tick at which each robot is free again
   o.done = true; S.done = S.done + 1; S.od[j] = true
   if o.stop and not S.nocoal then S.nocoal = true; lg("no more coal by hand after step " .. j) end
   while S.k <= #O and O[S.k].done do S.k = S.k + 1 end
@@ -402,6 +407,7 @@ local function act()
     local o = O[S.now]; local best, bd
     local left = S.left
     for n = 1, #left do local q = E[left[n]]; local d = (q.x-S.x)^2 + (q.y-S.y)^2; d = d + (d > REACH^2 and 1e4 or q.f and S.turned and q.f ~= S.turned and 1e3 or 0) + ((q.pr and S.now < JOIN) and 1e8 or 0); if not best or d < bd then best, bd = n, d end end
+    if not best and #S.air > 0 then spend(0.5, "robots"); return end
     if not best then
       for i, n in pairs(o.v) do add(i, -n); local p = prototypes.entity[i]; spend(n * ((not p or CLICKED[p.type]) and CLICK or DRAG), "placing") end
       for _, k in pairs(o.gone or {}) do local e = ent[k]; if e and e.valid then
@@ -487,6 +493,28 @@ local function act()
   if moved == 0 then S.bad[best.key] = game.tick + 3600; S.nbad = (S.nbad or 0) + 1 end
 end
 
+-- construction robots bring the pieces in reach of a roboport, one each, from the mall; the player starts at the other end of the list
+local function fly()
+  local t = game.tick
+  for i = #S.air, 1, -1 do local a = S.air[i]; if a[1] <= t then put(a[2]); S.placed = S.placed + 1; S.flown = (S.flown or 0) + 1; table.remove(S.air, i) end end
+  if not S.now or not S.ports[1] or not S.left then return end
+  local home = S.ports[1]; local n = #S.left
+  for i, free in ipairs(S.robots) do
+    if free <= t then
+      while n > 0 do
+        local k = S.left[n]; local q = E[k]; local ok
+        for _, p in ipairs(S.ports) do if math.max(math.abs(q.x - p[1]), math.abs(q.y - p[2])) < 52 then ok = true; break end end
+        if ok and q.n ~= "roboport" then
+          local way = math.sqrt((q.x - home[1])^2 + (q.y - home[2])^2) / 3.6 / (1 + f.worker_robots_speed_modifier) * 60
+          add(q.n, -1); S.air[#S.air+1] = {t + way + 60, k}; S.robots[i] = t + way * 2.3 + 60; S.left[n] = S.left[#S.left]; S.left[#S.left] = nil; n = n - 1; break
+        end
+        n = n - 1
+      end
+      if n <= 0 then return end
+    end
+  end
+end
+
 local function flow_in()                               -- every 4 ticks: ore, power, oil
   local rate = 0.5 + 0.2125*S.burners + 0.5*S.drills - 0.45*S.boilers*(S.load or 0)
   S.rate = rate; local x = math.max(0, rate)*4/60
@@ -524,9 +552,10 @@ script.on_event(defines.events.on_tick, function(ev)
   if not S then S = storage.S; f = game.forces.player; s = game.surfaces.base; ent = S.ent; for j in pairs(S.od) do O[j].done = true end end
   local t = ev.tick
   if t % 4 == 0 then flow_in() end
+  if t % 15 == 0 then fly() end
   if t % 30 == 0 then
     for _, v in pairs(S.valves) do
-      local c = v[2] and ent[v[2]+1]; if c and c.type == "container" and v[1].valid then v[1].disabled_by_script = c.get_inventory(defines.inventory.chest).get_item_count(v[4]) >= v[3] end
+      local c = v[2] and ent[v[2]+1]; if c and (c.type == "container" or c.type == "logistic-container") and v[1].valid then v[1].disabled_by_script = c.get_inventory(defines.inventory.chest).get_item_count(v[4]) >= v[3] end
     end
     if t % 60 == 0 then
       -- power: a tenth of a second at a time is plenty
@@ -613,7 +642,7 @@ script.on_event(defines.events.on_tick, function(ev)
   if t % 18000 == 0 and t > 0 then
     local st = f.get_item_production_statistics(s); local l = {}
     for _, p in ipairs(PACKS) do local n = st.get_input_count(p); l[#l+1] = string.format("%.0f", (n - (S.rates[p] or 0))/5); S.rates[p] = n end
-    lg(string.format("RATE %s | nil " .. (S.nbad or 0) .. " | orders %d/%d pieces %d machines %d | ore %d hand %d belt %d | kW %d load %.2f | drills %d+%d | %s | coal by hand %d times, %d s of walking | time: %s", table.concat(l, " "), S.done, #O, S.placed, #S.mach, S.mined, S.hand, S.belt, S.supply or 0, S.load or 0, S.drills, S.burners, f.current_research and f.current_research.name or "-", S.coals or 0, S.coal or 0, names()))
+    lg(string.format("RATE %s | nil " .. (S.nbad or 0) .. " | orders %d/%d pieces %d machines %d | ore %d hand %d belt %d | kW %d load %.2f | drills %d+%d | %s | coal by hand %d times, %d s of walking | flown %d | time: %s", table.concat(l, " "), S.done, #O, S.placed, #S.mach, S.mined, S.hand, S.belt, S.supply or 0, S.load or 0, S.drills, S.burners, f.current_research and f.current_research.name or "-", S.coals or 0, S.coal or 0, S.flown or 0, names()))
     if S.done < 14 then local z = {}; for _, m in pairs(S.by.smelt or {}) do if m.dr then local o = m.e.get_output_inventory()[1]; local i = m.e.get_inventory(defines.inventory.crafter_input)[1]; local u = m.e.get_fuel_inventory()[1]
       z[#z+1] = string.format("%s %d>%s%d f%d s%d", m.dr:sub(1, 2), i.valid_for_read and i.count or 0, o.valid_for_read and o.name:sub(1, 2) or "", o.valid_for_read and o.count or 0, u.valid_for_read and u.count or 0, m.e.status) end end; lg("  furnaces " .. table.concat(z, ", ")) end
     if O[S.k] and S.done > 10 then
@@ -631,7 +660,7 @@ script.on_event(defines.events.on_tick, function(ev)
         z[#z+1] = (r and r.name or "-") .. " s" .. m.e.status .. " [" .. table.concat(q, " ") .. "]" end end; lg("  machines " .. table.concat(z, ", "))
       z = {}; for _, j in pairs(jobs or {}) do z[#z+1] = j.key .. (j.direct and " direct" or "") .. (j.skip and " skip" or "") .. ((S.bad[j.key] or 0) > t and " bad" or "") end; lg("  jobs " .. table.concat(z, "; "):sub(1, 600)) end
     local h = O[S.k]; if h then local z = {}; for i, n in pairs(wants(h)) do if (S.inv[i] or 0) < n then z[#z+1] = i .. " " .. (S.inv[i] or 0) .. "/" .. n end end; local iv = {}; for i, n in pairs(S.inv) do if n > 0 then iv[#iv+1] = n .. " " .. i end end
-      local cr = S.starter.e.get_recipe(); lg("  has " .. table.concat(iv, ", "):sub(1, 900)); lg("  starter " .. (cr and cr.name or "-") .. " status " .. S.starter.e.status .. " wait " .. #S.wait .. " jobs " .. #(jobs or {})); lg("  head order " .. S.k .. " lacks " .. table.concat(z, ", ")) end
+      local cr = S.starter.e.get_recipe(); lg("  has " .. table.concat(iv, ", "):sub(1, 900)); lg("  starter " .. (cr and cr.name or "-") .. " status " .. S.starter.e.status .. " wait " .. #S.wait .. " jobs " .. #(jobs or {})); lg("  head order " .. S.k .. " lacks " .. table.concat(z, ", ")); local y = {}; if O[S.k] then for i, n in pairs(wants(O[S.k])) do local h = (S.inv[i] or 0) + (S.stock and S.stock[i] and S.stock[i].n or 0); if h < n then y[#y+1] = i .. " " .. h .. "/" .. n end end end; lg("  not even in the mall: " .. table.concat(y, ", ")) end
   end
 end)
 script.on_event(defines.events.on_research_finished, function(ev)

@@ -5,7 +5,7 @@ Usage: schedule.py base.pkl [out.pkl] [--rounds 60] [--seed 0]"""
 import copy, functools, gc, os, pickle, random, sys, time
 from multiprocessing import Pool
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import goalsteps, score as S, steps
+import goalsteps, robotnet, score as S, steps
 
 EMPTY = {"move": {}, "break": [], "join": []}
 
@@ -23,9 +23,17 @@ def times(plan):
 def change(plan, rnd):
     p = copy.deepcopy(plan)
     for _ in range(rnd.choice((1, 1, 2, 3))):
-        s = rnd.choice(list(B.parts)); k = f"{s}:{rnd.choice(B.parts[s])}" if B.parts[s] else None
+        s = rnd.choice([q for q in B.parts if q != "ports"]); k = f"{s}:{rnd.choice(B.parts[s])}" if B.parts[s] else None
         if not k: continue
         u = rnd.random()
+        if B.parts.get("ports") and rnd.random() < .3:         # when the roboports come, how many robots, and before which step their speed is researched
+            q = p.setdefault("robots", copy.deepcopy(robotnet.PLAN)); u = rnd.random()
+            if u < .1: q["steel"] = rnd.choice((0, 4, 5, 6))
+            elif u < .2: q["at"] = rnd.choice((0, 1, 2, 3))
+            elif u < .4: q["first"] = rnd.choice((20, 30, 50, 75, 100))
+            elif u < .7: q["more"] = [rnd.choice((0, 25, 50, 75)) for _ in range(rnd.choice((2, 3, 4, 5)))]
+            else: q["speed"] = sorted(rnd.sample(range(1, 9), rnd.choice((0, 1, 2, 2))))
+            continue
         if u < .5: p["move"][k] = p["move"].get(k, 0) + rnd.choice((-6.5, -3.5, -1.5, 1.5, 3.5, 6.5))
         else:
             l = p["break" if u < .8 else "join"]

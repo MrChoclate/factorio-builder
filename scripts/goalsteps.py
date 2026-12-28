@@ -6,13 +6,14 @@ furnaces, then the assemblers of the mall that make parts for all the others, fe
 import base64, json, math, os, pickle, sys, zlib
 from collections import Counter, defaultdict
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import base, goalbase as G
+import base, goalbase as G, robotnet
 from base import STACK
 from bplib import BP, KW, encode
 
 BOOT = {1: "iron", 2: "copper", 3: "power and one lab", 4: "more iron", 5: "assemblers", 6: "all iron", 7: "copper and stone", 8: "red science", 9: "second iron belt"}
 LOOSE = {1: {"coal": 2, "stone": 2}, 4: {"coal": 2, "stone": 2}, 6: {"coal": 2, "stone": 2}, 9: {"coal": 4}}      # burner drills that stand anywhere: fuel, and stone for the first furnaces
 PER_DRILL = 30                                                  # ore a minute of an electric drill
+SOON = {"steel0", "iron-plate3"}                                # upgraded long before the other smelters: the mall ran out of steel and a step waited 20 minutes for its steel furnaces
 BASIC = {"advanced-oil-processing": "basic-oil-processing"}
 
 
@@ -46,15 +47,15 @@ def stacks(c): return sum(math.ceil(n / STACK.get(k, 100 if "belt" in k or "wall
 def cut(b, cap=3300, ring=False):
     """[(stage, name, entities, hand fed)]. b.plan, found by schedule.py for one layout, can change the order inside a stage and where a step starts:
     {"move": {"stage:part": places earlier or later}, "break": ["stage:part"], "join": ["stage:part"]}."""
-    plan = getattr(b, "plan", {}); move, starts, joins = (plan.get(k, ()) for k in ("move", "break", "join"))
-    by = defaultdict(lambda: defaultdict(list)); out = []; ups = defaultdict(list)
+    plan = getattr(b, "plan", {}); bots = {**robotnet.PLAN, **plan.get("robots", {})}; move, starts, joins = (plan.get(k, ()) for k in ("move", "break", "join"))
+    by = defaultdict(lambda: defaultdict(list)); out = []; ups = defaultdict(list); net, soon = [], []
     for e in b.ents:
         by[e["_s"]][group(b, e)].append(e)
         if "_up" in e or "_ms" in e:                           # replaces the piece on the same spot, or brings its modules
             s, name = e.get("_up", (e.get("_ms"), e["name"])); fast = "furnace" not in name and "belt" not in name and "splitter" not in name; s = s if fast else max(s, G.FASTER)      # the mall makes the red belts and steel furnaces meanwhile
-            ups[s, fast].append({**{k: v for k, v in e.items() if k not in ("_up", "_ms")}, "_s": s, "name": name})
+            (net if name == "passive-provider-chest" else soon if bots["steel"] and not fast and group(b, e) in SOON else ups[s, fast]).append({**{k: v for k, v in e.items() if k not in ("_up", "_ms")}, "_s": s, "name": name})
     for s in sorted(by):
-        g = by[s]
+        g = by[s]; net += g.pop("network", [])
         if s >= G.RING and not ring: continue
         if s >= G.RING: out.append((s, "ammo ring" if s == G.RING else "wall", [e for l in g.values() for e in l], False)); continue
         parts = []
@@ -81,6 +82,8 @@ def cut(b, cap=3300, ring=False):
             for i in range(0, len(l), cap): out.append([s, ["fastest assemblers and modules" if fast else "upgrade smelters"], l[i:i + cap], False])
     late = [c for c in out if c[0] == G.FASTER]                # the shops make modules, beacons and steel furnaces while the player builds the next stage
     if G.FASTER + 1 in by: out = [c for c in out if c[0] != G.FASTER]; n = max(i for i, c in enumerate(out) if c[0] <= G.FASTER + 1 and c[1] != ["upgrade smelters"]) + 1; out[n:n] = [[G.FASTER + 1, *c[1:]] for c in late]
+    if soon: n = next(i for i, c in enumerate(out) if c[0] == bots["steel"]); out.insert(n, [bots["steel"], ["faster steel"], [{**e, "_s": bots["steel"]} for e in soon], False])
+    if net: b.parts["ports"] = True; n = next(i for i, c in enumerate(out) if c[0] == net[0]["_s"]) + bots["at"]; out.insert(n, [net[0]["_s"], ["roboports"], net, False])
     return out
 
 
@@ -159,7 +162,7 @@ def supply_power(b, cuts, last):
 
 def document(b, cap=3300, silo=99):
     """silo: steps that the silo waits, because its processing units take long to make."""
-    G.finish(b); last = max(e["_s"] for e in b.ents if e["_s"] < G.RING); at = {}; done = Counter(); steps = []; kw = 0; engines = 0; tier = 0
+    G.finish(b); last = max(e["_s"] for e in b.ents if e["_s"] < G.RING); at = {}; done = Counter(); steps = []; kw = 0; engines = 0; tier = 0; bots = ()
     ox, oy = b.origin; where = defaultdict(list)
     for k, (bl, x, y, _) in b.site.items():
         for ore, t in getattr(bl.bp, "drills", []): where[k].append((ore, x + t[0], y + t[1]))
@@ -196,6 +199,12 @@ def document(b, cap=3300, silo=99):
             if m[k] and k not in at: m["offshore-pump"] += 1; at[k] = 1
         for e in l:
             for q in () if "_ms" in e else e.get("items", ()): m[q["id"]["name"]] += len(q["items"]["in_inventory"])
+        if "roboports" in names: how = {**robotnet.PLAN, **getattr(b, "plan", {}).get("robots", {})}; bots = how["more"]; st["robots"] = how["first"]; m["construction-robot"] += how["first"]
+        elif bots:
+            if bots[0]: st["robots"] = bots[0]; m["construction-robot"] += bots[0]
+            bots = bots[1:]
+        net = next((i for i, q in enumerate(steps) if q["name"] == "roboports"), None)
+        if net is not None and n - net in how["speed"]: st["needs"] = [f"worker-robots-speed-{1 + how['speed'].index(n - net)}"]
         st["materials"] = dict(m); st["stacks"] = stacks(m)
         if any(e.get("recipe") in BASIC for e in l): st["recipe_first"] = BASIC
         steps.append(st)

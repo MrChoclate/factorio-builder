@@ -12,6 +12,7 @@ Builds a whole base from the goal (60 of each science a minute) instead of chang
 | 6. Search | `goalsearch.py` | Many layouts, each with its pieces, belt crossings, ground and estimated time; seeded and bounded |
 | 6b. Is a change better? | `bench.py` | Builds the same 8 layouts after every change of the generator and prints the means, in 45 seconds |
 | 6c. Order of building | `schedule.py` | For one layout: moves parts between steps of the same stage and keeps what makes the estimate better; four minutes for 45 rounds |
+| 6d. Roboports | `robotnet.py` | Adds roboports to a finished base on free ground and turns the mall's chests into provider chests; moves nothing |
 | 7. Check | `verify.py` | In five seconds: does every machine of every stage get its inputs, its power and an exit for its product |
 | 8. Proof | `goalgame.py` | Runs the ten stages in a headless Factorio; `goalmap.py` draws the base |
 | 9. Steps | `goalsteps.py`, `steps.py` | Cuts the base into 30 building steps with their materials, and scores the time to build them; `playthrough/play.py` lets a scripted player build them in the game |
@@ -52,6 +53,8 @@ The score of handwork (`handwork()` in `score.py`): 2 seconds for each turn of a
 1. Find what costs the most time (`steps.py --log`), change one thing, run `bench.py`. Drop a change that does not gain within a quarter of an hour of work.
 2. `schedule.py` on the best layout.
 3. `playthrough/play.py ... 160 --last 16` builds the first two hours in the game in three minutes. Do this after every change of the bootstrap or the mall: the estimate said that three of four bootstraps were good, and the game showed 10 to 40 minutes of waiting for one starved part.
+4. Read the list below before a round: that robots do not speed up the science steps was already in it, and was tried again.
+5. The log line `not even in the mall` of the scripted player names the parts that a step really waits for.
 
 ## What we learned
 - The mall's pipe makers stand last on the iron belt and get nothing in the first two hours. A pipe maker in the bootstrap ended a wait of ten minutes for three pipes.
@@ -81,7 +84,9 @@ The score of handwork (`handwork()` in `score.py`): 2 seconds for each turn of a
 - Play every candidate with `playthrough/play.py` before publishing it. The score does not see an empty lane in the mall, and layouts within 1 % of each other in the score differ by up to 30 minutes in the game.
 - Eight inserters of the bootstrap faced the wrong way and pushed gears and inserters onto the mall's iron belts. The production test passed all the same; only the played game showed it. The correction alone saved 50 minutes.
 - In the mall, bricks (six furnaces) and steel are what refineries, poles and steel furnaces wait for. Order on the belts matters: with the steel furnace maker last on the steel belt, a run took an hour longer.
-- Construction robots for the late steps are not worth it here. Their research ends at 3 h 02 min, and from then on the mall's yellow belts set the pace. With the player's walking and placing cut to 55 % from there, the last piece came 6 minutes earlier, and with it cut to 5 %, 18 minutes earlier. Neither run paid for the roboports.
+- Construction robots pay only for the second mall. Placed right after the robots site, six roboports and 300 robots placed 4,200 pieces and yellow science came no earlier, twice: the mall sets the pace there, and the robots take steel and circuits from it. Placed just before the second mall (`robotnet.py`), they cut that step from 42 to 25 minutes. 50 robots place about 37 pieces a minute 112 tiles from the mall (measured with real robots; the estimate says 33).
+- After robots the game takes 1.5 times as long as the estimate, because steps wait for the mall. Tried on layouts 138 and 142, each in a full game: better furnaces for the first steel smelter right after blue science, 600 instead of 300 iron a minute, three makers of steel furnaces, two of electric drills. Each removed one shortage (steel furnaces, inserters, pipes to ground) and showed the next (assembling machine 2, red belts). Robots came about 10 minutes earlier, yellow science did not. Two full games of nearly equal bases differ by about 10 minutes, so smaller gains cannot be seen.
+- Giving the last branch of the mall's iron belt priority starved the inserters and cost over an hour.
 - An arm moves only 50 pieces a minute and a long one about 70, so the arms and not the assemblers limited the mall: three belt makers stood full while the player waited for belts. Two arms and two chests behind each yellow belt maker, and three arms in front of the makers of belts, undergrounds and fast belts, saved 16 minutes.
 - One silo makes a rocket a minute: the parts for the next rocket are made while the last one takes off. Measured with four productivity modules: 149 seconds a rocket without beacons, 60 with four beacons (two speed modules each), 52 with six.
 - The last stage (`ROCKET` in `goalbase.py`) stands east of the other columns and has smelters of its own. When its smelting was mixed into the earlier columns, the sciences came later.

@@ -35,7 +35,9 @@ from flow import trace
 # furnace and its drill) were fitted to game runs. Layout 138 ends step 15 at 2:00 here and 2:01 in the game, and step 22 at 4:37 and 4:44.
 # Runs in which a part of the mall starved were up to 40 minutes slower in the game: the score does not see an empty lane.
 # fill: in four runs all six sciences ran at 60 a minute 13 to 19 minutes after the last piece that they need.
-HAND = dict(fill=900.0, coal_visit=2.0, detour=2.2, pickup=6.0, feed=0.35, visit_work=60.0, coal_work=300.0, hand_share=0.1, carry_factor=1.0, visit_walk=1.0, round_work=100.0, belt_speed=1.875, chest_s=300.0, stacks=80, cell=14.0)
+HAND = dict(fill=900.0, coal_visit=2.0, detour=2.2, pickup=6.0, feed=0.35, visit_work=60.0, coal_work=300.0, hand_share=0.1, carry_factor=1.0, visit_walk=1.0, round_work=100.0, belt_speed=1.875, chest_s=300.0, stacks=80, cell=14.0, recharge=0.15, robot_share=0.8)
+FASTER = {"worker-robots-speed-1": .35, "worker-robots-speed-2": .4}
+STEELY = ("engine-unit", "piercing-rounds-magazine", "rail", "electric-furnace", "low-density-structure")
 VIRTUAL = ("electric-mining-drill", "burner-mining-drill", "steam-engine", "boiler", "offshore-pump", "pumpjack")
 SM = {"iron-plate": "iron-ore", "copper-plate": "copper-ore", "stone-brick": "stone", "steel-plate": "iron-plate"}
 count = lambda v: sum(v.values()) if isinstance(v, dict) else v
@@ -44,12 +46,12 @@ count = lambda v: sum(v.values()) if isinstance(v, dict) else v
 class Base:
     """All steps together: which piece comes when, and from which step on every machine is really fed."""
     def __init__(b, g, doc):
-        b.g, b.steps, b.ents, b.at = g, doc["steps"], [], []
+        b.g, b.steps, b.ents, b.at = g, doc["steps"], [], []; g._grp["steel-plate"] = "steel"      # steel has furnaces of its own: they were the limit once, while the pooled furnaces looked idle
         for k, st in enumerate(b.steps):
             for e in S.decode(st["blueprint"])[0].get("entities", []) if st.get("blueprint") else []:
                 b.ents.append(dict(e, entity_number=len(b.ents) + 1)); b.at.append(k)
         # a better piece on the spot of an older one of the same kind replaces it: the old piece takes its name, and swap keeps what was there first
-        kind = lambda n: next((k for k in ("transport-belt", "underground-belt", "splitter", "furnace", "inserter", "oil-refinery", "chemical-plant") if n.endswith(k)), "assembler" if n.startswith("assembling-machine") else None); b.mods = defaultdict(list); spot, b.swap, drop = {}, defaultdict(list), set()
+        kind = lambda n: next((k for k in ("transport-belt", "underground-belt", "splitter", "furnace", "inserter", "oil-refinery", "chemical-plant", "chest") if n.endswith(k)), "assembler" if n.startswith("assembling-machine") else None); b.mods = defaultdict(list); spot, b.swap, drop = {}, defaultdict(list), set()
         for i, e in enumerate(b.ents):
             q = (e["position"]["x"], e["position"]["y"], kind(e["name"]))
             m = Counter()
@@ -117,7 +119,7 @@ class Base:
 
     def recipe(b, m): return None if m["kind"] in ("furnace", "lab") else m["recipe"]
     def group(b, m):
-        return "smelt" if m["kind"] == "furnace" else "lab" if m["kind"] == "lab" else "silo" if m["kind"] == "rocket-silo" else S.group_of(b.g, m["recipe"]) if m["recipe"] else None
+        return ("steel" if m.get("may") and m["may"][0][2] == "steel-plate" else "smelt") if m["kind"] == "furnace" else "lab" if m["kind"] == "lab" else "silo" if m["kind"] == "rocket-silo" else S.group_of(b.g, m["recipe"]) if m["recipe"] else None
 
     def boosts(b, held):
         """Modules and beacons often come in a later step than the machine. b.boost: step -> [(piece, share of its plain speed from then on)];
@@ -247,7 +249,7 @@ def run(b, rate=60, par=None):
     def at(i, here=None):
         l = [q for q in b.found.get(i, []) if q[0] < now_step[0]] if i != "lab" else [(0, m[4], m[5]) for m in b.mach if m[3] == "lab"]
         return min(l, key=lambda q: math.dist(q[1:], here or b.start))[1:] if l else b.start
-    now_step = [0]; off = set(); speed = dict(b.first); live = {}      # speed: name of a piece that is upgraded later, as it stands now
+    robots, ports, taken, cut, cuts = 0, [], 0.0, 0.0, []; now_step = [0]; off = set(); speed = dict(b.first); live = {}      # speed: name of a piece that is upgraded later, as it stands now
     def learn():
         nonlocal P
         left = {t: g.T[t] for t in s.techs}
@@ -298,6 +300,11 @@ def run(b, rate=60, par=None):
         away = sum(1 for i, q in b.gone.items() if q == k)
         t = dict(carry=carry, walking=(d1 + max(0, d2 - par["reach"])) * walk, taking=len(need) * par["pickup"], placing=clicks * par["place_click"] + (drags + away) * par["place_drag"], **more)
         start = max(ready, P + carry); end = start + t["walking"] + t["taking"] + t["placing"] + sum(more.values())
+        if robots:                                             # construction robots bring what is in their reach from the mall, while the player places the rest
+            xy = [(e["position"]["x"], e["position"]["y"]) for e in new]; mine = [q for q in xy if any(max(abs(q[0] - x), abs(q[1] - y)) < 52 for x, y in ports)]
+            if mine and end > start:
+                far = sum(math.dist(q, ports[0]) for q in mine) / len(mine); fly = 2 * far / (par["robot_speed"] * (1 + sum(v for t, v in FASTER.items() if s.unlock.get(t, math.inf) <= start))) * (1 + par["recharge"]) + par["robot_handling"]
+                n = len(xy); hand = n / (end - start); air = robots * par["robot_share"] / fly; share = min(len(mine) / n, air / (air + hand)); spent["robots"] += share * (end - start); end -= share * (end - start)
         for a, c in t.items(): spent[a] += c
         spent["waiting"] += max(0.0, ready - P - carry); s.blame["steps"][why if ready > P + carry else "player"] += end - P
         out = dict(st.get("outside") or {}); el, bu = count(out.get("electric-mining-drill", 0)), count(st.get("burner") or {}) + count(out.get("burner-mining-drill", 0))
@@ -320,6 +327,7 @@ def run(b, rate=60, par=None):
                 for m in b.mach:
                     if m[8] and m[3] == grp and b.at[m[0]] <= k and m[0] not in off and not (grp == "smelt" and m[0] in b.drilled): off.add(m[0]); byhand[grp] -= 1; s.q[grp].add(end, -g.M[m[1]]["speed"] * par["hand_share"])
             s.activate(grp, end + d / par["belt_speed"], g.M[speed[i] if i in speed else n]["speed"] * ok * (par["hand_share"] if h and i not in b.drilled and n != "lab" else 1.0))
+            if grp in STEELY and not h: taken += g.M[speed[i] if i in speed else n]["speed"] * ok * g.R[grp]["i"]["steel-plate"] / g.R[grp]["t"] * g.R["steel-plate"]["t"]
             if h and i not in off: byhand[grp] += 1
             if grp == "refinery" and not s.adv_stage: s.adv_stage = [end]; s.adv = max(end, s.unlock.get("advanced-oil-processing", math.inf))
         for i, o, n in b.swap.get(k, []):                      # a faster machine on the spot of an old one
@@ -328,6 +336,8 @@ def run(b, rate=60, par=None):
         for i, v in b.boost.get(k, []):                        # modules or a beacon for machines that already stand
             if live.get(i) and abs(v - live[i][1]) > 1e-9:
                 n = speed.get(i, b.ents[i]["name"]); s.q[live[i][0]].add(end, g.M[n]["speed"] * (v - live[i][1])); live[i] = (live[i][0], v)
+        q = s.q["steel"]; gross = q.total + cut; now_cut = min(taken, .75 * gross)      # what the sciences take is not left for the mall, but a splitter always gives it a share
+        if abs(now_cut - cut) > 1e-9: q.add(end, cut - now_cut); cuts.append((end, cut - now_cut)); cut = now_cut
         if st.get("stop_feeding"):                             # nobody brings coal to the burner drills and their furnaces any more
             for m in b.mach:
                 if m[8] and m[3] == "smelt" and b.at[m[0]] <= k and m[0] not in off: off.add(m[0]); byhand["smelt"] -= 1; s.q["smelt"].add(end, -g.M[m[1]]["speed"] * (1.0 if m[0] in b.drilled else par["hand_share"]))
@@ -335,7 +345,10 @@ def run(b, rate=60, par=None):
             if q == k and b.ents[i]["name"] in g.M:
                 m = next(m for m in b.mach if m[0] == i); s.q[m[3]].add(end, -g.M[m[1]]["speed"] * (par["hand_share"] if m[8] and i not in b.drilled and m[1] != "lab" else 1.0)); byhand[m[3]] -= m[8]
         log.append(dict(step=k, name=st.get("name", st.get("id")), ready=ready, why=why, start=start, end=end, pieces=sum(need.values()), **{a: round(c, 1) for a, c in t.items()}))
+        robots += st.get("robots", 0)
+        if st.get("robots"): ports += [(e["position"]["x"], e["position"]["y"]) for e in new if e["name"] == "roboport"]
         issue, prev = max(now, prev), start; P = end; pos = p2
+    s.q["steel"].log = [x for x in s.q["steel"].log if x not in cuts]; s.q["steel"].total += cut      # the rates of the sciences below count what they take themselves
     while s.techs:
         if not s.research(max(s.TR, 0.0), 99): break
     s.stages, s.size = [], []; r = result(s, b, par["fill"])

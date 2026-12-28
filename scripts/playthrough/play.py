@@ -72,7 +72,7 @@ def plan(b, r):
         more = S.handwork(g, [dict(E[i - 1], name=ents[i - 1]["n"]) if i <= len(E) else dict(name=ents[i - 1]["n"], position=dict(x=ents[i - 1]["x"], y=ents[i - 1]["y"]), direction=ents[i - 1]["d"], type=ents[i - 1].get("type")) for i in e], S.PARAMS)
         more = sum(s for what, s in more.items() if what != "turning") / max(1, len(e))      # rows, belt runs, machines in and out of line; the player counts its turns itself
         v = {i: math.ceil(n - have[i]) for i, n in b.materials[k].items() if n - have[i] > 0}
-        orders.append(dict(e=e, v=v, more=round(more, 4), m=[[i + 1, m] for i, m in b.mods.get(k, [])] or None, st=0, at=0, end=round(r["steps"][k]["end"]) if k < len(r["steps"]) else 0, hand=bool(st.get("hand_fed")), stop=bool(st.get("stop_feeding")) or None,
+        orders.append(dict(e=e, v=v, more=round(more, 4), m=[[i + 1, m] for i, m in b.mods.get(k, [])] or None, st=0, at=0, end=round(r["steps"][k]["end"]) if k < len(r["steps"]) else 0, hand=bool(st.get("hand_fed")), stop=bool(st.get("stop_feeding")) or None, robots=st.get("robots"),
                            drills=[[1 if d[0].startswith("electric") else 0, d[1], d[2], d[3]] for d in st.get("drills") or []], gone=[i + 1 for i, q in b.gone.items() if q == k]))
     recipes = {n: dict(i=[[a, c, a in g.fluids] for a, c in q["i"].items()], o=q["o"], t=q["t"], hand=any(z in ("crafting", "advanced-crafting") for z in q["cat"]) and not any(a in g.fluids for a in q["i"])) for n, q in g.R.items() if len(q["o"]) == 1}
     RI = {i: g.recipe(i) for i in {a for q in recipes.values() for a in q["o"]} if g.recipe(i) in recipes}

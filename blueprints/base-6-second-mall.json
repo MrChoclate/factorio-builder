@@ -204,10 +204,12 @@
   "solar-energy",
   "circuit-network",
   "bulk-inserter",
-  "logistics-3"
+  "logistics-3",
+  "worker-robots-speed-2"
  ],
  "steps": [
   "Every step also holds all steps before it, so paste it over what already stands, in the order of the book. Hold Ctrl+Shift when you paste: later steps replace stone furnaces and yellow belts of the smelters by steel furnaces and red belts on the same spot.",
+  "The step before the second mall adds eight roboports and turns the chests of the first mall into provider chests. Put the construction robots of the step descriptions into any roboport: they place what is in their reach from the mall while you place the rest.",
   "Every chest is limited, so the mall stops by itself once it is full. Roboports come from the robots site.",
   "The power plant is part of the steps: 258 steam engines at the end of this book, on coal from the east side."
  ],
@@ -249,6 +251,6 @@
    "where": "north side, pipe"
   }
  ],
- "power_kw": 155052,
+ "power_kw": 155852,
  "tested": "calculated"
 }

@@ -34,7 +34,7 @@ BOOKS = {
    summary="Adds the oil site, green and advanced circuits, blue science at 60 a minute, and robots.",
    outputs=labs("chemical") + [row("construction-robot", 5, "steel chest in the robots block"), row("logistic-robot", 5, "steel chest in the robots block, once the construction robots are stocked")],
    requires=["chemical-science-pack", "oil-processing", "battery", "automation-2", "fast-inserter", "construction-robotics", "logistic-robotics"],
-   steps=["The refineries start on basic oil. Step @A@ switches them to advanced oil, which the robots need, so research advanced oil processing before you paste it.", "The base places no roboports: put them where you want robots to work, then drop robots in."], expansion="Go on with the last book."),
+   steps=["The refineries start on basic oil. Step @A@ switches them to advanced oil, which the robots need, so research advanced oil processing before you paste it.", "The base places its roboports only before the second mall, in the last book: up to then the mall sets the pace, not your hands. Robots that you put down earlier work too."], expansion="Go on with the last book."),
  (6, 7, 8): dict(id="base-4-purple-yellow", title="Whole base 4: military, purple and yellow science", stage="space", order=1,
    summary="Adds military, purple and yellow science at 60 a minute and turns the early sites into fast ones on the same spot. All sciences but the white one run at the end of this book; that is after an estimated @U@.",
    outputs=labs("military", "production", "utility") + [row("piercing-rounds-magazine", 30, "for the ammo ring once you switch it to red")],
@@ -52,8 +52,9 @@ BOOKS = {
  (10,): dict(id="base-6-second-mall", title="Whole base 6: second mall", stage="space", order=3,
    summary="Makes every building of Nauvis that needs no space science and that the base itself does not use: rails, signals, substations, solar panels, accumulators, nuclear power, turrets, combinators, storage and more, each into its own chest. The base runs without it.",
    outputs=[row(j, 1, "chest in the second mall") for j in mallgen.products()],
-   requires=["railway", "nuclear-power", "laser-turret", "electric-energy-accumulators", "solar-energy", "circuit-network", "bulk-inserter", "logistics-3"],
-   steps=["Every chest is limited, so the mall stops by itself once it is full. Roboports come from the robots site."],
+   requires=["railway", "nuclear-power", "laser-turret", "electric-energy-accumulators", "solar-energy", "circuit-network", "bulk-inserter", "logistics-3", "worker-robots-speed-2"],
+   steps=["The step before the second mall adds eight roboports and turns the chests of the first mall into provider chests. Put the construction robots of the step descriptions into any roboport: they place what is in their reach from the mall while you place the rest.",
+          "Every chest is limited, so the mall stops by itself once it is full. Roboports come from the robots site."],
    expansion="Next step: better modules, and foundries from Vulcanus."),
 }
 META = {
@@ -85,11 +86,13 @@ def title(st):
     if st.get("hand_fed"): n = st["name"].split(": ")[1]; return "Bootstrap: " + n
     out = []
     if st["name"].startswith("upgrade smelters"): return "Upgrade smelters to steel furnaces and red belts"
+    if st["name"] == "roboports": return "Roboports, and mall chests that robots can take from"
     if st["name"].startswith("fastest"): return "Fastest assemblers and modules on the same spot"
     for q in st["name"].split(", "):
         k = re.match(r"[a-z -]+?(?=\d*\+?$|\d)", q); w = "beacons for the silo" if q == "silo+" else k and WORDS.get(k[0])
         if w and w not in out: out.append(w)
     out.sort(key=lambda w: w in ("iron", "copper", "bricks", "steel"))    # what is new first
+    if not out: return "Power and pipes"
     t = ", ".join(out[:3]) + (" and more" if len(out) > 3 else ""); return t[0].upper() + t[1:]
 
 
@@ -126,6 +129,8 @@ def describe(p, st, better):
     rest = [f"{n} {name(j)}" for j, n in o.items() if j != "electric-mining-drill"]
     if rest: t.append("Not in the blueprint: " + ", ".join(rest) + ".")
     if st["materials"].get("offshore-pump"): t.append("The offshore pump goes on the nearest shore: lead its water to the pipe on the " + ("side where the oil comes in." if st["stage"] > 1 else "south side of the base, below the power plant."))
+    if st.get("robots"): t.append(f"Put the {st['robots']} construction robots into a roboport.")
+    if st.get("needs"): t.append("Research " + " and ".join(name(j) for j in st["needs"]) + " before this step, so that the robots fly faster.")
     if better: t.append(f"{better} pieces replace older ones on the same spot: paste this step with Ctrl+Shift (super force build), or the old pieces stay.")
     p["label"] = f"{st['id']} {title(st)}"; p["description"] = "\n".join(t)
 
