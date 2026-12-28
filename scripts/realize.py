@@ -174,7 +174,7 @@ class Real:
                     up = s.fluid_side(i) == r
                     d = N if up else S
                     fl = {0: PIPE_NAME.get(j, j) for j in RECIPES[g.item]["in"] if j in FLUIDS}
-                b.machine(g.kind, cx, cy, g.item, d=d, fluids=fl)
+                b.machine(g.kind, cx, cy, g.item.split(":")[-1], d=d, fluids=fl)
                 for p in sides: side(i, p, cx)
             if g.item in LIMITED:
                 b.ins(x + 2, cy, W); b.add("passive-provider-chest", x + 3, cy, bar=LIMITED[g.item])
@@ -365,7 +365,7 @@ def block(stage, label, icons, text, goals, pole="medium-electric-pole", fluids=
                 if stage in RED:
                     for e in b.ents:
                         if e["name"] in ("transport-belt", "underground-belt", "splitter"): e["name"] = "fast-" + e["name"]
-                found = lint(b.ents, b.wires, {t: j.split("#")[0] for j, t in r.inputs.items()}, {j: STAGES[stage][1][j] for j in r.sinks if j in STAGES[stage][1]})
+                found = lint(b.ents, b.wires, {t: j.split("#")[0] for j, t in r.inputs.items()}, {j.split(":")[-1]: STAGES[stage][1][j] for j in r.sinks if j in STAGES[stage][1]})
                 if found: why.append((k, m, found[0])); break
             except (ValueError, AssertionError, RuntimeError) as e:
                 why.append((k, m, repr(e)[:160])); continue

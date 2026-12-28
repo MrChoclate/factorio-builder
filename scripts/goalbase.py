@@ -18,7 +18,8 @@ STEPS = [("bootstrap and mall", {"mall": "mall"}),
          ("purple and military science, workshop", {"purple": "purple", "workshop": "workshop", "circuits2": "circuits2"}),
          ("fastest assemblers and modules", {}),
          ("yellow science", {"processing": "processing", "lds": "lds", "yellow": "yellow", "space": "space"}),
-         ("one rocket a minute", {"silo": "silo"})]
+         ("one rocket a minute", {"silo": "silo"}),
+         ("every other building", {"late mall": "late mall"})]
 STAGES = {i + 1: name for i, (name, _) in enumerate(STEPS)}
 BLOCKS = {k: (n, i + 1) for i, (_, d) in enumerate(STEPS) for k, n in d.items()}
 FIRST = {"iron": .15, "copper": .5, "stone": 1}            # part of the mall's plates that its first smelters make; the player builds them with parts from the bootstrap

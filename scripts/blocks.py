@@ -4,7 +4,7 @@ Published blocks come from build.py; the small blocks for military, purple and y
 and realize.py. The library takes about two minutes to build and is kept in goal-blocks.pkl next to the temporary files.
 """
 import copy, functools, os, zlib, pickle, sys, tempfile
-import base, build, mall as the_mall, nauvis, planner as P, realize as Z
+import base, build, mall as the_mall, mallgen, nauvis, planner as P, realize as Z
 from bplib import *
 POLE = "small-electric-pole"      # wood costs nothing; medium poles need steel and copper
 from compose import Block
@@ -18,13 +18,14 @@ FLUID = {"acid": "acid", "lubricant": "lubricant", "water": "water", "crude": "c
 GREEN, RED_C = "electronic-circuit", "advanced-circuit"
 SMALL = {
     "circuits": (A2, {GREEN: 635}, (), (1, 2, 3), [({"N": GREEN, "S": GREEN}, 8)], []),      # one site for all of them would need more copper than a red belt carries
-    "robots": (A2, {"construction-robot": 5, "logistic-robot": 5}, (GREEN, RED_C, "flying-robot-frame"), (1, 2), [], []),
+    "robots": (A2, {"construction-robot": 5, "logistic-robot": 5, mallgen.add("roboport"): .15}, (GREEN, RED_C, "flying-robot-frame"), (1, 2), [], []),
     "purple": (A2, {"production-science-pack": 60}, (GREEN, RED_C), (3, 4, 5, 6), [({"N": "production-science-pack"}, 8)], []),
     "processing": (A2, {"processing-unit": 88}, (RED_C,), (4, 5, 6, 7), [({"N": "processing-unit"}, 8)], ["acid"]),
     "lds": (A2, {"low-density-structure": 106}, (), (1, 2), [({"N": "low-density-structure"}, 4)], []),
     "yellow": (A2, {"utility-science-pack": 60}, ("low-density-structure", "processing-unit", "flying-robot-frame"), (1, 2), [({"N": "utility-science-pack"}, 4)], []),
     "space": (A2, {"rocket-silo": .05, "cargo-landing-pad": .02, "space-platform-starter-pack": .02}, ("low-density-structure", "processing-unit", "electric-engine-unit"), (2, 3, 4), [], ["water"]),
 }
+SMALL.update(mallgen.small())
 P.KIND.update({(k, j): A3 for k, j in (("processing", "processing-unit"), ("lds", "low-density-structure"), ("yellow", "utility-science-pack"))})      # these come after purple science, when the fastest assemblers exist
 P.RED |= {"circuits", "processing", "lds", "purple"}
 P.SPREAD.update({"processing": 130, "purple": 130, "space": 130}); P.CIRCUIT_SPARE["processing"] = 1.05; P.KIND["robots", "roboport"] = A2
@@ -62,7 +63,7 @@ def _small(name, evals=400, seeds=4):
             if WHY is not None: WHY.append((f["total"], R, f["why"]))
             if not f["why"]: found.append((f["total"], dict(R=R, rows=st[0], side=[[i, j, v] for (i, j), v in st[1].items()], oside=list(st[2].items()), dir=st[3])))
     found.sort(key=lambda r: r[0]); keep = Z.load, Z.count_plans; Z.load = lambda stage, k=0: found[k][1]; Z.count_plans = lambda stage: len(found)
-    try: r = Z.block(name, name, [next(iter(targets))], "", goals, pole=POLE, fluids=fluids, tries=15, plans=min(len(found), 6))
+    try: r = Z.block(name, name, [next(iter(targets))], "", goals, pole=POLE, fluids=fluids, tries=15, plans=min(len(found), 12 if name in mallgen.BLOCKS else 6))
     finally: Z.load, Z.count_plans = keep
     return real(name, r, need, targets)
 
@@ -532,6 +533,9 @@ def library(log=print, fresh=False):
     plain_chests(lib["robots"].bp); plain_chests(lib["space"].bp)
     m = lib["robots"]; m.ins = {j: (t, d, r * .8) for j, (t, d, r) in m.ins.items()}      # they are only made until there are enough
     m = lib["space"]; m.ins = {j: (t, d, r * .4) for j, (t, d, r) in m.ins.items()}
+    for k in mallgen.BLOCKS:                                   # each chest is filled once, so these sites count for little; what they take is spare capacity
+        plain_chests(lib[k].bp); lib[k].ins = {j: (t, d, min(r, 2)) for j, (t, d, r) in lib[k].ins.items()}
+    lib["late mall"] = Block("late mall", *(lambda b, ins, pipes: (b, ins, {}, pipes))(*mallgen.join({**{k: lib.pop(k) for k in mallgen.BLOCKS}, "batteries": battery(1)})))
     for k in ("purple", "processing", "lds", "yellow", "space", "silo"): lib[k] = flipped(lib[k])
     lib["labs"], lib["labs+"] = labs(), labs(head=False)
     for j in ("coal", "stone", "iron-ore"): lib["raw:" + j], lib["raw west:" + j] = raw(j), raw(j, True)

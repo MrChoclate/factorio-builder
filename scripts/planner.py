@@ -261,7 +261,7 @@ def groups(stage, part=8):
     out, count = [], {}
     for i in order:
         kind = CH if i in CHEMISTRY else KIND.get((stage, i), asm)
-        rate = need[i] - (3 * need.get("electronic-circuit", 0) if i == "copper-cable" else 0)  # circuits have their own cable assemblers beside them
+        rate = need[i] - (3 * need.get("electronic-circuit", 0) if i == "copper-cable" and "electronic-circuit" in order else 0)  # circuits have their own cable assemblers beside them
         if rate < 1e-6: continue
         rec = RECIPES[i]; each = rec["out"] * 60 * SPEED[kind] / rec["time"]
         n = max(1, math.ceil(rate * (CIRCUIT_SPARE.get(stage, 1) if i == "electronic-circuit" else 1) / each - 1e-6))   # circuits need some spare
