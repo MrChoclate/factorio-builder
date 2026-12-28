@@ -150,7 +150,7 @@ def supply_power(b, cuts, last):
     for n, (s, names, l, hand) in enumerate(cuts):
         end = not any(c[0] == s for c in cuts[n + 1:]); kw["now"] += sum(KW.get(e["name"], 0) for e in l)
         if s > last or hand and n < 4: continue
-        goal = 10 ** 9 if end else math.ceil((kw["now"] * G.load(s) + G.power_need(b, s) - G.power_need(b, s, False)) / 900)
+        goal = 10 ** 9 if end else math.ceil((kw["now"] * G.load(s) + (0 if hand else G.power_need(b, s) - G.power_need(b, s, False))) / 900)
         new = [e for e in todo if e["_s"] <= s and e["_k"] <= goal]; todo = [e for e in todo if e not in new]
         if hand: belts += [e for e in new if "belt" in e["name"] or "inserter" in e["name"]]; new = [e for e in new if e not in belts]
         else: new += belts; belts = []

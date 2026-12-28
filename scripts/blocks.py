@@ -144,6 +144,9 @@ def bootstrap(n=10):
         b.poles += [(x + 2, 34)]
     b.poles.append((X + 6, 27))
     for e in b.ents[n0:]: at(9, e)
+    for x, r in ((X + 2, "iron-gear-wheel"), (X + 6, "pipe"), (X + 14, "iron-gear-wheel")):      # in the mall the pipe makers stand last on the iron belt and get nothing for the first two hours
+        b.machine(A1, x, 38, r); b.ins(x, 36, N); b.ins(x, 40, N); b.add("iron-chest", x, 41); b.poles += [(x + 2, 36), (x + 2, 40)]
+    b.machine(A1, X + 10, 38, "logistic-science-pack")          # fed by hand, so that the spare assembler can make parts
     # it stands outside the ammo ring, where the ore is: the player carries what it makes; only a power line passes the wall
     w = nauvis.WALL_LAYERS; b.ring = R = end + 8 + w
     b.poles += [(R - 5, 16), (R + 2, 16)]

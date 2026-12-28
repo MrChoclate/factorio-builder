@@ -526,7 +526,7 @@ script.on_event(defines.events.on_tick, function(ev)
   if t % 4 == 0 then flow_in() end
   if t % 30 == 0 then
     for _, v in pairs(S.valves) do
-      local c = v[2] and ent[v[2]+1]; if c and v[1].valid then v[1].disabled_by_script = c.get_inventory(defines.inventory.chest).get_item_count(v[4]) >= v[3] end
+      local c = v[2] and ent[v[2]+1]; if c and c.type == "container" and v[1].valid then v[1].disabled_by_script = c.get_inventory(defines.inventory.chest).get_item_count(v[4]) >= v[3] end
     end
     if t % 60 == 0 then
       -- power: a tenth of a second at a time is plenty

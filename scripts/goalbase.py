@@ -310,11 +310,14 @@ def build_base(lib, seed=0, steps=3000, cols=3, gap=5, corr=14, mix=0, log=print
     rx, ry = site["ring"][1:3]; ring = (min(ends(0)) - 3, min(ends(1)) - 3, max(max(ends(2)) + 12, px + 12), max(ry, max(ends(3)) + 6) + 3); site["ring"] = (site["ring"][0], rx, ring[3] - 3, 1); boot = site["boot"]; site["boot"] = (boot[0], ring[0] - boot[0].bp.ring, boot[2], 1)
     ox = site["oil"][1] - 8; low = ring[3] - 2
     while any(abs(ox + 1 - site[k][1]) < 5 for k, *_ in raws): ox -= 1     # the raw belts come in here too
-    w = BP("Water line", []); w.powered = True                 # water for the power plant comes in from the east; the oil's own water is far away
-    for q in range(px, ring[2] - 2): w.add("pipe", q - px, 0)
+    w = BP("Water line", []); w.powered = True                 # water for the power plant comes in from the south, underground past its rows; the oil's own water is far away
+    for q in range(3): w.add("pipe", q, 0)
+    q = 1
+    while py + q + 10 < ring[3] - 2: w.add("pipe-to-ground", 2, q, N); w.add("pipe-to-ground", 2, q + 10, S); q += 11
+    for q in range(q, ring[3] - 2 - py): w.add("pipe", 2, q)
     b = compose({**site, "water line": (Block("water line", w), px, py, 1)}, links, wells=[("crude", (ox, ring[1] + 3), 0), ("water", (ox + 3, ring[1] + 3), 0)], box=(ring[0] + 3, ring[1] + 3, ring[2] - 3, low), iters=ITERS, log=log)
     b.ring, b.entry, b.wells = ring, rx, {"crude-oil": (ox, ring[1] + 2), "water": (ox + 3, ring[1] + 2)}
-    if not b.bad: b.part = {i: "plant" if k == "water line" else k for i, k in b.part.items()}; b.wells["water#plant"] = (ring[2] - 2, py)
+    if not b.bad: b.part = {i: "plant" if k == "water line" else k for i, k in b.part.items()}; b.wells["water#plant"] = (px + 2, ring[3] - 2)
     b.site, b.links, b.cost, b.columns = site, links, c, [[i.parts[0][0] for i in col] for col in columns]; log(f"composed {time.time() - t:.1f} s, {len(b.ents)} pieces, box {getattr(b, 'box', None)}", "FAILED " + str(b.bad)[:300] if b.bad else "all connected")
     return b
 
