@@ -1,0 +1,77 @@
+{
+ "id": "base-5-rocket-a-minute",
+ "title": "Whole base 5: one rocket a minute",
+ "stage": "space",
+ "order": 2,
+ "summary": "Adds the rocket silo with four productivity modules and six beacons, and the fuel, processing units and low density structures for one rocket a minute, while all sciences go on at 60 a minute.",
+ "outputs": [
+  {
+   "item": "rocket",
+   "per_min": 1,
+   "where": "in the silo; send it by hand or let your platforms ask for it"
+  },
+  {
+   "item": "space-science-pack",
+   "per_min": 60,
+   "where": "from the landing pad into the labs, as fast as your platform sends it"
+  }
+ ],
+ "requires": [
+  "rocket-silo",
+  "speed-module",
+  "productivity-module",
+  "effect-transmission",
+  "concrete",
+  "low-density-structure",
+  "processing-unit",
+  "rocket-fuel",
+  "space-science-pack"
+ ],
+ "steps": [
+  "Every step also holds all steps before it, so paste it over what already stands, in the order of the book. Hold Ctrl+Shift when you paste: later steps replace stone furnaces and yellow belts of the smelters by steel furnaces and red belts on the same spot.",
+  "The small shop with beacons and speed modules needs about half an hour for all of them; go on with the other steps meanwhile.",
+  "Put the modules in by hand if you have no robots: two speed modules in each beacon, four productivity modules in the silo, three in each plastic plant of the new fuel sites. The productivity modules lie on the belt of the module block.",
+  "The silo comes last because its processing units take longest. Place it earlier if you have them.",
+  "The power plant is part of the steps: 216 steam engines at the end of this book, on coal from the east side."
+ ],
+ "expansion": "Next step: better modules, and foundries from Vulcanus.",
+ "inputs": [
+  {
+   "item": "iron-ore",
+   "per_min": 10740,
+   "where": "west side, belts 2, 3, 4, 5, 10, 12 and 16 of 17 from the north; north side, belt 4 of 4 from the west"
+  },
+  {
+   "item": "copper-ore",
+   "per_min": 7950,
+   "where": "west side, belts 6, 7, 8, 11, 14 and 17 of 17 from the north"
+  },
+  {
+   "item": "stone",
+   "per_min": 1620,
+   "where": "west side, belts 13 and 15 of 17 from the north; north side, belt 3 of 4 from the west"
+  },
+  {
+   "item": "coal",
+   "per_min": 5670,
+   "where": "west side, belts 1 and 9 of 17 from the north; north side, belts 1 and 2 of 4 from the west; east side, belts 1, 2 and 3 of 3 from the north"
+  },
+  {
+   "item": "water",
+   "per_min": 38880,
+   "where": "east side, pipe, for the power plant"
+  },
+  {
+   "item": "crude-oil",
+   "per_min": 27900,
+   "where": "south side, pipe"
+  },
+  {
+   "item": "water",
+   "per_min": 60800,
+   "where": "south side, pipe"
+  }
+ ],
+ "power_kw": 153568,
+ "tested": "in-game"
+}

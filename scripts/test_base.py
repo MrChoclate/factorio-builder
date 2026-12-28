@@ -63,7 +63,7 @@ local function paste(k)
   if c > 1 then say("POWER SPLIT", c) end
   if not S.power then
     S.power = true
-    local p = s.create_entity{name="electric-energy-interface", position={-190, -190}, force="player"}; p.power_production = 1e8; p.electric_buffer_size = 1e10; p.energy = 1e10
+    local p = s.create_entity{name="electric-energy-interface", position={-190, -190}, force="player"}; p.power_production = 1e8; p.electric_buffer_size = 1e10; p.energy = 1e10; S.eei = p
     s.create_entity{name="substation", position={-187, -190}, force="player"}.get_wire_connector(defines.wire_connector_id.pole_copper, true).connect_to(
       pole.get_wire_connector(defines.wire_connector_id.pole_copper, true), false, defines.wire_origin.script)
     for _, m in pairs(s.find_entities_filtered{type="assembling-machine"}) do
@@ -127,7 +127,19 @@ script.on_event(defines.events.on_tick, function(ev)
   end
   if ev.tick % 60 == 0 and S.pad and S.pad.get_item_count("space-science-pack") < 200 then S.pad.insert{name="space-science-pack", count=2} end  -- stands in for the space platform
   if ev.tick % 60 == 0 then for _, ch in pairs(s.find_entities_filtered{name="passive-provider-chest"}) do if ch.position.y - C.dy > -19 then ch.get_inventory(defines.inventory.chest).clear() end end end
+  if C.own_power and S.eei and k > 1 and ev.tick - S.start > 36000 then S.eei.destroy(); S.eei = nil; say("own power from now on") end
+  if ev.tick % 30 == 0 and S.silo and S.silo.valid then      -- a rocket goes up as soon as it is ready
+    if S.silo.launch_rocket() then S.launched = (S.launched or -1) + 1; if S.launched == 0 then S.first = ev.tick end; S.last_launch = ev.tick end
+  end
   if ev.tick > 0 and ev.tick % 36000 == 0 then
+    if S.launched then say("rockets after the first", S.launched, "seconds each", S.launched > 0 and (S.last_launch - S.first) / 60 / S.launched or 0, "productivity", S.silo.productivity_bonus, "speed", S.silo.crafting_speed) end
+    if C.own_power then
+      local n, out, st, low = 0, 0, {}, 0
+      for _, e in pairs(s.find_entities_filtered{type="generator"}) do n = n + 1; out = out + e.energy_generated_last_tick * 60 / 1000 end
+      for _, e in pairs(s.find_entities_filtered{type="lab"}) do if e.status == defines.entity_status.low_power then low = low + 1 end end
+      local dry = 0; for _, e in pairs(s.find_entities_filtered{name="boiler"}) do if e.get_fuel_inventory().is_empty() then dry = dry + 1 end end
+      say("power: engines", n, "make kW", math.floor(out), "of", n * 900, "boilers without coal", dry, "labs short of power", low)
+    end
     local st, fs, t = game.forces.player.get_item_production_statistics(s), game.forces.player.get_fluid_production_statistics(s), {}
     for _, w in pairs(C.watch) do
       local q = prototypes.fluid[w] and fs or st
@@ -138,6 +150,7 @@ script.on_event(defines.events.on_tick, function(ev)
     say("stage", k, "min", ev.tick / 3600, "labs", (S.used - (S.lu or 0)) / 10, "|", table.concat(t, " | ")); S.lu = S.used
   end
   if ev.tick - S.start >= C.stages[k].minutes * 3600 - 2 then
+    if S.launched then say("rockets", S.launched, "in", (ev.tick - S.first) / 3600, "minutes since the first") end
     if not S.done then report(); if C.stages[k + 1] then paste(k + 1) else S.done = true end end
   end
 end)

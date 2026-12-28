@@ -8,7 +8,7 @@ from collections import Counter, defaultdict
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import base, goalbase as G
 from base import STACK
-from bplib import BP, encode
+from bplib import BP, KW, encode
 
 BOOT = {1: "iron", 2: "copper", 3: "power and one lab", 4: "more iron", 5: "assemblers", 6: "all iron", 7: "copper and stone", 8: "red science", 9: "second iron belt"}
 LOOSE = {1: {"coal": 2, "stone": 2}, 4: {"coal": 2, "stone": 2}, 6: {"coal": 2, "stone": 2}, 9: {"coal": 4}}      # burner drills that stand anywhere: fuel, and stone for the first furnaces
@@ -16,7 +16,7 @@ PER_DRILL = 30                                                  # ore a minute o
 BASIC = {"advanced-oil-processing": "basic-oil-processing"}
 
 
-WAIT = ((6, 8), (99, 10))      # upgrades of smelters needed up to stage 6 come after stage 8, the others after stage 10: the mall makes the red belts and steel furnaces meanwhile, and the player never waits for them
+WAIT = ((6, 8), (10, 10), (99, 11))      # upgrades of smelters needed up to stage 6 come after stage 8, the others after stage 10: the mall makes the red belts and steel furnaces meanwhile, and the player never waits for them
 
 
 def group(b, e):
@@ -55,6 +55,7 @@ def cut(b, cap=2500, ring=False):
         parts = []
         for k in order(b, set(g), s):
             l = g[k]
+            if k == "plant": continue                              # document() gives each step the engines that it needs
             if k == "boot":                                      # its own small steps, because each pair of drill and furnace pays for the next
                 n0 = min(n for n, q in b.part.items() if q == "boot") - 1; step = b.site["boot"][0].bp.order; by_step = defaultdict(list)
                 for e in l: by_step[step.get(e["entity_number"] - n0, 3 if "pole" in e["name"] else 10)].append(e)
@@ -71,8 +72,8 @@ def cut(b, cap=2500, ring=False):
     return out
 
 
-def ores(b, s):
-    """Ore a minute that a stage needs, by the block that takes it."""
+def ores(b, s, plant=True):
+    """Ore a minute that a stage needs, by the block that takes it. A boiler burns 27 coal."""
     B = {k: (v[0], v[3]) for k, v in b.site.items()}; d = G.demand(B, b.links, s); out = {}
     for k, r in d.items():
         for ore, _ in B[k][0].west: out[k, ore] = r * (2 if ore == "stone" else 1)
@@ -80,6 +81,7 @@ def ores(b, s):
         if p.startswith("raw ") and max(B[c][1], getattr(B[c][0], "start", {}).get(i, 0)) <= s: out[p, j] = out.get((p, j), 0) + r
     for k, (bl, _, _, st) in b.site.items():                     # coal for the columns from the west edge
         if k.endswith(" coal") and bl.west and st <= s: out[k, "coal"] = sum(r / 900 * 65 for q, r in d.items() if B[q][0].west and b.site[q][1] < 100) / 2
+    if plant and s in b.boilers: out["plant", "coal"] = 27 * b.boilers[s]
     return out
 
 
@@ -130,7 +132,20 @@ def stock(ents, most):
     for e, c, i in full: e["control_behavior"] = {**e["control_behavior"], "circuit_condition": {**c, "constant": math.ceil(most[i] * min(1, 2 / chests[i]))}}      # two full chests of an item are enough
 
 
-def document(b, cap=2500, silo=12):
+def supply_power(b, cuts, last):
+    """Add to every step the engines that its machines and drills need; belts and inserters of the plant wait until the bootstrap is over."""
+    todo = sorted((e for e in b.ents if "_k" in e), key=lambda e: e["_k"]); kw = Counter(); belts = []
+    for n, (s, names, l, hand) in enumerate(cuts):
+        end = not any(c[0] == s for c in cuts[n + 1:]); kw["now"] += sum(KW.get(e["name"], 0) for e in l)
+        if s > last or hand and n < 4: continue
+        goal = 10 ** 9 if end else math.ceil((kw["now"] * G.load(s) + G.power_need(b, s) - G.power_need(b, s, False)) / 900)
+        new = [e for e in todo if e["_s"] <= s and e["_k"] <= goal]; todo = [e for e in todo if e not in new]
+        if hand: belts += [e for e in new if "belt" in e["name"] or "inserter" in e["name"]]; new = [e for e in new if e not in belts]
+        else: new += belts; belts = []
+        l.extend(new)
+
+
+def document(b, cap=2500, silo=99):
     """silo: steps that the silo waits, because its processing units take long to make."""
     G.finish(b); last = max(e["_s"] for e in b.ents if e["_s"] < G.RING); at = {}; done = Counter(); steps = []; kw = 0; engines = 0; tier = 0
     ox, oy = b.origin; where = defaultdict(list)
@@ -138,7 +153,7 @@ def document(b, cap=2500, silo=12):
         for ore, t in getattr(bl.bp, "drills", []): where[k].append((ore, x + t[0], y + t[1]))
     need = {s: ores(b, s) for s in range(1, last + 1)}
     pulled = Counter()
-    cuts = cut(b, cap); wire(b, cuts, silo)
+    cuts = cut(b, cap); supply_power(b, cuts, last); wire(b, cuts, silo)
     for n, (s, names, l, hand) in enumerate(cuts):
         p = BP("Step", ["transport-belt"], ""); p.powered = True; p.grid, p.origin, p.absolute = (32, 32), b.origin, True
         drills = [e for e in l if e["name"] == "burner-mining-drill"]; keep = [e for e in l if e["name"] != "burner-mining-drill"]
@@ -158,15 +173,16 @@ def document(b, cap=2500, silo=12):
                 c = math.ceil(r / PER_DRILL)
                 if s > 1 and c > pulled[k, ore] and (b.site[k][3] < s or any(q == k for q in (names if not isinstance(names, str) else [names]))):
                     out["electric-mining-drill"][ore] += c - pulled[k, ore]; pulled[k, ore] = c
-        kw += p.kw() + 90 * sum(out["electric-mining-drill"].values()); e2 = math.ceil(kw / 900) if any(p.ents) else 0
-        if e2 > engines and names != [] and not (hand and n < 4): out["steam-engine"] = e2 - engines; out["boiler"] = math.ceil(e2 / 2) - math.ceil(engines / 2); engines = e2
         ref = sum(e["name"] == "oil-refinery" for e in l)
         if ref: out["pumpjack"] = 2 * ref
         if out: st["outside"] = {k: dict(v) if isinstance(v, Counter) else v for k, v in out.items() if v}
         m = Counter(e["name"] for e in l) + extra; d = sum(out["electric-mining-drill"].values()) if "electric-mining-drill" in out else 0
         for k, v in out.items(): m[k] += sum(v.values()) if isinstance(v, Counter) else v
         if d: m["small-electric-pole"] += math.ceil(d / 2); m["transport-belt"] += 2 * d
-        if engines and "offshore-pump" not in at and out.get("boiler"): m["offshore-pump"] += 1; at["offshore-pump"] = 1
+        for k in ("boiler", "oil-refinery"):                      # one pump on the shore for the plant, one for the oil
+            if m[k] and k not in at: m["offshore-pump"] += 1; at[k] = 1
+        for e in l:
+            for q in e.get("items", ()): m[q["id"]["name"]] += len(q["items"]["in_inventory"])
         st["materials"] = dict(m); st["stacks"] = stacks(m)
         if any(e.get("recipe") in BASIC for e in l): st["recipe_first"] = BASIC
         steps.append(st)

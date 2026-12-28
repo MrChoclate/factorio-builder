@@ -1,0 +1,75 @@
+{
+ "id": "base-4-purple-yellow",
+ "title": "Whole base 4: rocket parts, purple and yellow science",
+ "stage": "space",
+ "order": 1,
+ "summary": "Adds rocket parts, and purple and yellow science at 60 a minute. All sciences but the white one run at the end of this book; a scripted player got there in 4 h 16 min.",
+ "outputs": [
+  {
+   "item": "production-science-pack",
+   "per_min": 60,
+   "where": "straight into the labs"
+  },
+  {
+   "item": "utility-science-pack",
+   "per_min": 60,
+   "where": "straight into the labs"
+  }
+ ],
+ "requires": [
+  "low-density-structure",
+  "processing-unit",
+  "rocket-fuel",
+  "concrete",
+  "production-science-pack",
+  "utility-science-pack",
+  "advanced-material-processing-2",
+  "productivity-module",
+  "robotics"
+ ],
+ "steps": [
+  "Every step also holds all steps before it, so paste it over what already stands, in the order of the book. Hold Ctrl+Shift when you paste: later steps replace stone furnaces and yellow belts of the smelters by steel furnaces and red belts on the same spot.",
+  "New belts take 20 to 40 minutes to fill, and the older sciences run slower meanwhile.",
+  "The power plant is part of the steps: 172 steam engines at the end of this book, on coal from the east side."
+ ],
+ "expansion": "Go on with the last book.",
+ "inputs": [
+  {
+   "item": "iron-ore",
+   "per_min": 9450,
+   "where": "west side, belts 2, 3, 4, 5, 10 and 12 of 17 from the north; north side, belt 4 of 4 from the west"
+  },
+  {
+   "item": "copper-ore",
+   "per_min": 5700,
+   "where": "west side, belts 6, 7, 11 and 14 of 17 from the north"
+  },
+  {
+   "item": "stone",
+   "per_min": 1620,
+   "where": "west side, belts 13 and 15 of 17 from the north; north side, belt 3 of 4 from the west"
+  },
+  {
+   "item": "coal",
+   "per_min": 4650,
+   "where": "west side, belts 1 and 9 of 17 from the north; north side, belts 1 and 2 of 4 from the west; east side, belts 1, 2 and 3 of 3 from the north"
+  },
+  {
+   "item": "water",
+   "per_min": 30960,
+   "where": "east side, pipe, for the power plant"
+  },
+  {
+   "item": "crude-oil",
+   "per_min": 17500,
+   "where": "south side, pipe"
+  },
+  {
+   "item": "water",
+   "per_min": 38000,
+   "where": "south side, pipe"
+  }
+ ],
+ "power_kw": 120482,
+ "tested": "in-game"
+}

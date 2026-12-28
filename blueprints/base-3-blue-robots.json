@@ -45,41 +45,46 @@
   "Every step also holds all steps before it, so paste it over what already stands, in the order of the book. Hold Ctrl+Shift when you paste: later steps replace stone furnaces and yellow belts of the smelters by steel furnaces and red belts on the same spot.",
   "The refineries start on basic oil. Step 17 switches them to advanced oil, which the robots need, so research advanced oil processing before you paste it.",
   "The base places no roboports: put them where you want robots to work, then drop robots in.",
-  "Power: about 78 steam engines in total at the end of this book."
+  "The power plant is part of the steps: 54 steam engines at the end of this book, on coal from the east side."
  ],
  "expansion": "Go on with the last book.",
  "inputs": [
   {
    "item": "iron-ore",
    "per_min": 3840,
-   "where": "west side, belts 2, 3, 4, 9 and 11 of 14 from the north"
+   "where": "west side, belts 2, 3, 4, 10 and 12 of 17 from the north"
   },
   {
    "item": "copper-ore",
    "per_min": 900,
-   "where": "west side, belt 10 of 14 from the north"
+   "where": "west side, belt 11 of 17 from the north"
   },
   {
    "item": "stone",
    "per_min": 870,
-   "where": "west side, belt 12 of 14 from the north; north side, belt 3 of 4 from the west"
+   "where": "west side, belt 13 of 17 from the north; north side, belt 3 of 4 from the west"
   },
   {
    "item": "coal",
-   "per_min": 990,
-   "where": "west side, belts 1 and 8 of 14 from the north; north side, belt 1 of 4 from the west"
+   "per_min": 1740,
+   "where": "west side, belts 1 and 9 of 17 from the north; north side, belt 1 of 4 from the west; east side, belt 1 of 3 from the north"
+  },
+  {
+   "item": "water",
+   "per_min": 9720,
+   "where": "east side, pipe, for the power plant"
   },
   {
    "item": "crude-oil",
-   "per_min": 3000,
+   "per_min": 3500,
    "where": "south side, pipe"
   },
   {
    "item": "water",
-   "per_min": 5200,
+   "per_min": 7600,
    "where": "south side, pipe"
   }
  ],
- "power_kw": 49718,
+ "power_kw": 50069,
  "tested": "in-game"
 }

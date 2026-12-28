@@ -1,12 +1,12 @@
 """Goal-down optimiser, last step: paste a generated base stage by stage in a headless Factorio, with ring, landing pad and mall.
-Usage: goalgame.py <factorio dir> <base.pkl> <minutes of stage 1> <2> ...          (0: go on to the next stage at once; the ring and the wall come last)
-Every stage must only add pieces; the report shows what each ten minutes made and what the chests of the mall hold."""
+Usage: goalgame.py <factorio dir> <base.pkl> <minutes of stage 1> <2> ... [--grid]          (0: go on to the next stage at once; the ring and the wall come last)
+From ten minutes into stage 2 the base runs on its own steam engines, unless --grid is given. Every stage must only add pieces; the report shows what each ten minutes made and what the chests of the mall hold."""
 import json, os, pickle, re, shutil, subprocess, sys, tempfile, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import goalbase as G, test_base as T
 from bplib import encode
 
-PACKS = {1: 1, 2: 2, 3: 2, 4: 3, 5: 4, 6: 4, 7: 5, 8: 6, 9: 6, 10: 7}      # colours that a stage has
+PACKS = {1: 1, 2: 2, 3: 2, 4: 3, 5: 4, 6: 4, 7: 5, 8: 6, 9: 6, 10: 7, 11: 7}      # colours that a stage has
 
 
 def ports(b, stages):
@@ -19,14 +19,14 @@ def ports(b, stages):
         s = stages[{G.RING: last, G.WALL: last + 1}.get(k, k - 1)]
         n = min(k, last); have = {(t, e["_s"]) for t, e in b.tile.items() if t in starts}
         belts = [[j, *(outer[t] if k >= G.RING else t)] for t, j in starts.items() if any(u == t and st <= n for u, st in have)]
-        out.append(dict(id=str(k), string=encode(s.obj()), belts=belts, sinks=[], fluids=[[f, *t] for f, t in (b.outer_pipes if k >= G.RING else b.wells).items()] if n > 3 else [], packs=T.PACKS[:PACKS[n]]))
+        out.append(dict(id=str(k), string=encode(s.obj()), belts=belts, sinks=[], fluids=[[f.split("#")[0], *t] for f, t in (b.outer_pipes if k >= G.RING else b.wells).items() if n > 3 or "#" in f], packs=T.PACKS[:PACKS[n]]))
     return out
 
 
 def run(game, b, minutes, echo=True):
     game = os.path.abspath(game); st = ports(b, G.finish(b))
     for s, m in zip(st, (*minutes, 1, 1)): s["minutes"] = m
-    c = dict(stages=st, dx=-b.origin[0], dy=-b.origin[1], watch=T.WATCH, stocked=False, probe=[])
+    c = dict(own_power="--grid" not in sys.argv, stages=st, dx=-b.origin[0], dy=-b.origin[1], watch=T.WATCH, stocked=False, probe=[])
     d = tempfile.mkdtemp(prefix="factorio-goal-"); mod = d + "/mods/basetest"; os.makedirs(mod)
     json.dump({"name": "basetest", "version": "0.0.1", "title": "t", "author": "t", "factorio_version": "2.1", "dependencies": ["base", "space-age"]}, open(mod + "/info.json", "w"))
     open(mod + "/control.lua", "w").write(T.LUA.replace("@C@", json.dumps(c)))
@@ -43,4 +43,4 @@ def run(game, b, minutes, echo=True):
 
 
 if __name__ == "__main__":
-    t = time.time(); run(sys.argv[1], pickle.load(open(sys.argv[2], "rb")), [int(v) for v in sys.argv[3:]]); print(round(time.time() - t), "s")
+    t = time.time(); run(sys.argv[1], pickle.load(open(sys.argv[2], "rb")), [int(v) for v in sys.argv[3:] if v != "--grid"]); print(round(time.time() - t), "s")

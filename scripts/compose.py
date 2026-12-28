@@ -123,6 +123,7 @@ def compose(site, links, label="Goal-down base", margin=14, iters=80, pipe_order
     b = BP(label, ["automation-science-pack", "chemical-science-pack"], ""); b.tag = 1
     own = {}
     for k, (bl, x, y, st) in site.items(): b.tag = st; n0 = len(b.ents); b.paste(bl.bp, x, y, k); own.update({i: k for i in range(n0 + 1, len(b.ents) + 1)})
+    for bl, x, y, _ in site.values(): b.keepout |= {(x + t[0], y + t[1]) for t in getattr(bl.bp, "room", ())}
     b.nets, b.ports, nets, b.net_users = {}, {}, [], []; b.part = own      # part: entity number: key of the block it belongs to
     def mine(k): b.part.update({i: k for i in range(b_n[0] + 1, len(b.ents) + 1)}); b_n[0] = len(b.ents)
     b_n = [len(b.ents)]
@@ -182,7 +183,7 @@ def compose(site, links, label="Goal-down base", margin=14, iters=80, pipe_order
             save = (len(b.ents), dict(b.tile), dict(b.pipes), list(b.segs)); b.bad = None
             for f in order:
                 b.tag = min(st for *_, st in pn[f])
-                if not route_pipes(b, f, box, when={t: st for t, _, st in pn[f]}): b.bad = ("pipes", b.fail); break
+                if not route_pipes(b, f, box, when={t: st for t, _, st in pn[f]}): b.bad = ("pipes", b.fail); log("no way for", f, b.fail); break
             if not b.bad: break
             del b.ents[save[0]:]; b.tile, b.pipes, b.segs = save[1:]
     for t in hold: del b.tile[t]

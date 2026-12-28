@@ -335,7 +335,7 @@ class BP:
                 continue
             R = reach(a, (None,)); r = int(R)
             t = min((dist((a[0] + i, a[1] + j), b), (a[0] + i, a[1] + j)) for i in range(-r, r + 1) for j in range(-r, r + 1)
-                    if i * i + j * j <= R * R and (a[0] + i, a[1] + j) not in self.tile)[1]
+                    if i * i + j * j <= R * R and (a[0] + i, a[1] + j) not in self.tile and (a[0] + i, a[1] + j) not in self.keepout)[1]
             assert dist(t, b) < d, ("no room for a pole near", a, b)
             poles[t] = self.add(kind, *t); root[t] = t; added += 1
             self.wires.append([poles[a]["entity_number"], 5, poles[t]["entity_number"], 5]); root[t] = find(a)

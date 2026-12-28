@@ -266,9 +266,10 @@ def run(b, rate=60, par=None):
         for a, c in t.items(): spent[a] += c
         spent["waiting"] += max(0.0, ready - P - carry); s.blame["steps"][why if ready > P + carry else "player"] += end - P
         out = dict(st.get("outside") or {}); el, bu = count(out.get("electric-mining-drill", 0)), count(st.get("burner") or {}) + count(out.get("burner-mining-drill", 0))
-        ore = el * S.DRILL + bu * (S.BURNER - .0375) - count(out.get("boiler", 0)) * S.BOILER_COAL
+        built = Counter(b.ents[i]["name"] for i in range(len(b.ents)) if b.at[i] == k)      # a power plant inside the blueprint counts like one outside
+        ore = el * S.DRILL + bu * (S.BURNER - .0375) - (count(out.get("boiler", 0)) + built["boiler"]) * S.BOILER_COAL
         if ore: s.q["mine"].add(end, ore)
-        power[1] += 900 * count(out.get("steam-engine", 0)); power[0] += 90 * (el + count(out.get("pumpjack", 0)))
+        power[1] += 900 * (count(out.get("steam-engine", 0)) + built["steam-engine"]); power[0] += 90 * (el + count(out.get("pumpjack", 0)))
         power[0] += sum(g.M[b.ents[i]["name"]]["kw"] for i in range(len(b.ents)) if b.at[i] == k and b.ents[i]["name"] in g.M)
         if power[0] > power[1] * 1.02 and short is None: short = (k, round(power[0]), round(power[1]))
         if count(out.get("pumpjack", 0)) and "oil-processing" in s.techs and all(x in s.unlock for x in g.T["oil-processing"]["pre"]):

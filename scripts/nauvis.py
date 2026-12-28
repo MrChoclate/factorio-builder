@@ -330,6 +330,8 @@ def ring(b, rect, tag, start, sides, inputs, pipes_in, wall_from=None):
             outer.setdefault(j, []).append((out + f, y))
     pipes = {}
     for f, (x, y) in pipes_in.items():
+        if x == x1 - 2:                                                          # from the east
+            b.add("pipe-to-ground", x, y, W); b.add("pipe-to-ground", x + 10, y, E); pipes[f] = (x + 11, y); continue
         o = 1 if y > (y0 + y1) / 2 else -1                                       # toward the nearest side
         b.add("pipe-to-ground", x, y, N if o > 0 else S); b.add("pipe-to-ground", x, y + 10 * o, S if o > 0 else N); pipes[f] = (x, y + 11 * o)
     return outer, pipes

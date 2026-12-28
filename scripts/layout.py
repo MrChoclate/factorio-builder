@@ -37,6 +37,7 @@ def put(cols, gaps, corr):
     return site
 
 
+WEST = 6            # extra room between the smelters of the west side and the rest
 PIPE_SPAN = 320     # the game lets a fluid flow only inside an area of this width and height
 WALK = 1.5          # belt tiles that cost as much time as one tile further from the mall, per trip
 
@@ -96,7 +97,7 @@ def place(fixed, items, ncols, seed=0, steps=6000, gap=6, corr=16, raw=None, lin
     if start:
         by = {i.parts[0][0]: i for c in cols for i in c}; cols = [[by[k] for k in c] for c in start]; ncols = len(cols) - 1
     hot = 25 if start else 150
-    gaps, corrs = [gap if c else 0 for c in range(ncols + 1)], [corr] * (ncols + 1); corrs[0] = corr + 6
+    gaps, corrs = [gap if c else 0 for c in range(ncols + 1)], [corr] * (ncols + 1); corrs[0] = corr + 6 + WEST
     f = lambda c: cost(raw(put(c, gaps, corrs)) if raw else put(c, gaps, corrs), links)
     cur = f(cols); best = (cur, [list(c) for c in cols])
     for k in range(steps):

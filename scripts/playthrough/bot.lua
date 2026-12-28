@@ -76,6 +76,7 @@ local function put(k)
     if e.type ~= "furnace" then S.lines = {} end
     return
   end
+  if q.n == "steam-engine" then S.engines = S.engines + 1 elseif q.n == "boiler" then S.boilers = S.boilers + 1 end
   local e = s.create_entity(a)
   if not e then lg("CANNOT PLACE " .. q.n .. " " .. q.x .. "," .. q.y); return end
   ent[k] = e; S.ent[k] = e
@@ -384,6 +385,7 @@ local function finish(o, j)
       end
     end
   end
+  local w = (S.short or {})[j]; if w then local z = {}; for i, n in pairs(w) do if i ~= "t" and n >= 10 then z[#z+1] = string.format("%s %d", i, n) end end; lg(string.format("WAIT %d: %d s; %s", j, w.t, table.concat(z, ", "))) end
   lg(string.format("STEP %d of %d placed, score %d s", j, #O, o["end"]))
 end
 
@@ -393,7 +395,7 @@ local function act()
     local left = S.left
     for n = 1, #left do local q = E[left[n]]; local d = (q.x-S.x)^2 + (q.y-S.y)^2 + (q.pr or 0)*1e8; if not best or d < bd then best, bd = n, d end end
     if not best then
-      for i, n in pairs(o.v) do add(i, -n); local p = prototypes.entity[i]; spend(n * (CLICKED[p.type] and CLICK or DRAG), "placing") end
+      for i, n in pairs(o.v) do add(i, -n); local p = prototypes.entity[i]; spend(n * ((not p or CLICKED[p.type]) and CLICK or DRAG), "placing") end
       for _, k in pairs(o.gone or {}) do local e = ent[k]; if e and e.valid then
         walk(e.position.x, e.position.y); spend(DRAG, "placing"); add(e.name, 1)
         for q = 1, 8 do local v = e.get_inventory(q); if v then for _, c in pairs(v.get_contents()) do add(c.name, c.count) end end end
@@ -428,7 +430,14 @@ local function act()
   local best, bc
   local cum = 0; for _, j in ipairs(ores) do if S.hand < cum + math.min(j.n, 20) then j.skip = true end; cum = cum + j.n end   -- first things first while ore is scarce
   for _, j in ipairs(jobs) do if not j.skip and not (j.direct and (j.what == 'take' and not j.h.hand or j.what == 'belt')) and (not only or j.res or j.what == 'ore') and (S.bad[j.key] or 0) < game.tick then local c = (j.x and math.max(0, dist(j.x, j.y) - REACH)/7 or 0) + (j.h and 8/math.min(j.h.n, 8) - 1 or 0) + j.pri*0.3 + j.rank*0.1; if not bc or c < bc then best, bc = j, c end end end
-  if not best then S.idle2 = (S.idle2 or 0) + 0.5; spend(0.5, "waiting"); return end
+  if not best then
+    S.idle2 = (S.idle2 or 0) + 0.5; spend(0.5, "waiting")
+    if O[S.k] then                                     -- what the step still lacks while the player has nothing to do
+      S.short = S.short or {}; local w = S.short[S.k] or {t=0}; S.short[S.k] = w; w.t = w.t + 0.5
+      for i, n in pairs(wants(O[S.k])) do if (S.inv[i] or 0) + (S.stock[i] and S.stock[i].n or 0) < n then w[i] = (w[i] or 0) + 0.5 end end
+    end
+    return
+  end
   S.idle2 = math.max(0, (S.idle2 or 0) - 5)
   local w0 = S.used.walking or 0
   if best.x then walk(best.x, best.y) end; S.dirty = true

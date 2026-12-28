@@ -19,13 +19,17 @@ STEPS = [("bootstrap and mall", {"mall": "mall"}),
          ("rocket silo", {"silo": "silo"}),
          ("half of purple science", {"oil2": "oil", "pl1": "plastic", "modules": "modules", "furnaces": "furnaces", "rails1": "rails", "purple1": "purple"}),
          ("all of purple science", {"rails2": "rails", "purple2": "purple"}),
-         ("yellow science", {"pl2": "plastic", "battery": "battery", "lds1": "lds", "lds2": "lds", "pu1": "processing", "pu2": "processing", "frames": "frames", "yellow": "yellow"})]
+         ("yellow science", {"pl2": "plastic", "battery": "battery", "lds1": "lds", "lds2": "lds", "pu1": "processing", "pu2": "processing", "frames": "frames", "yellow": "yellow"}),
+         ("one rocket a minute", {"fuel2": "fuel+", "fuel3": "fuel+", "fuel4": "fuel+", "lds3": "lds b", "pu3": "processing b", "pu4": "processing b", "beacons": "beacons", "silo+": "silo+"})]
 STAGES = {i + 1: name for i, (name, _) in enumerate(STEPS)}
 BLOCKS = {k: (n, i + 1) for i, (_, d) in enumerate(STEPS) for k, n in d.items()}
 FULL_MALL = 3          # stage that adds the machines of the mall that need steel or bricks, or that no earlier stage uses
 CORE = {"transport-belt", "underground-belt", "splitter", "inserter", "long-handed-inserter", "assembling-machine-1", "electric-mining-drill", "steam-engine", "boiler", "offshore-pump",
         "stone-furnace", "lab", "iron-chest", "small-electric-pole", "copper-cable", "electronic-circuit", "iron-gear-wheel", "pipe"}
 FAST = {"transport-belt": "fast-transport-belt", "underground-belt": "fast-underground-belt", "splitter": "fast-splitter"}
+ROCKET = 11            # stage that raises the silo to one rocket a minute; its blocks stand east of the others, above and below the mall, so the sciences keep their places
+ITERS = 200            # rounds of the belt router
+load = lambda s: 0.55 if s < 8 else 0.8      # share of their full power that the machines take in a stage, with some spare: 0.47 and 0.70 were measured in the game. Drills take all of theirs
 RED = True             # whether smelters may also get red belts, which saves columns
 BASIC = 4              # up to this stage the refineries run on the basic recipe
 RING, WALL = 90, 91  # tags of the ammo ring with its turrets and of the wall around it, blueprints of their own: the wall costs most and can wait for stage 2
@@ -94,17 +98,27 @@ def plan(lib, blocks=BLOCKS, late=99, start=None):
             links += [(j, *b[2], key, b[1], f"{j}#{i}") for i, b in enumerate(sorted(bins, key=lambda b: b[0]))]; bins = [[min(b[0] for b in bins), have, (key, "out")]]
             w = [x for x in wants(j) if x[2][0] != key]
         else:
-            w = wants(j)
-            try: pack(w, bins)
-            except ValueError:                                 # one user needs more than any single maker has: join makers for it
-                u = max(w, key=lambda u: u[1]); bigs = sorted((b for b in bins if b[0] <= u[0]), key=lambda b: -b[0])
-                n = next(n for n in range(2, len(bigs) + 1) if sum(b[1] for b in bigs[:n]) >= u[1]); key = f"hub {j}"; got = bigs[:n]
-                B[key] = (hub(j, n, [b[1] for b in got]), u[0]); links += [(j, *b[2], key, b[1], f"{j}#{i}") for i, b in enumerate(got)]
-                w = [x for x in w if x is not u]; bins = [b for b in bins if b not in got]; links.append((j, key, "out", u[2][0], u[1], u[2][1]))
+            w = wants(j); joined = 0
+            while w:                                           # users that need more than any single maker has: join makers for the first one that finds no room
+                def fits(w, bins):
+                    try: return bool(pack(w, bins))
+                    except ValueError: return False
+                if fits(w, bins): break
+                w.sort(key=lambda u: (u[0], -u[1])); u = next(u for n, u in enumerate(w) if not fits(w[:n + 1], bins)); bigs = sorted((b for b in bins if b[0] <= u[0]), key=lambda b: -b[0])
+                assert sum(b[1] for b in bigs) >= u[1], ("too little", j, u, w, bins)
+                n = next(n for n in range(2, len(bigs) + 1) if sum(b[1] for b in bigs[:n]) >= u[1]); joined += 1; key = f"hub {j}" + (f" {joined}" if joined > 1 else "")
+                w = [x for x in w if x is not u]
+                for n in range(n, len(bigs) + 1):              # more makers when the others would go short
+                    got = bigs[:n]; rest = sum(b[1] for b in got) - u[1]; left = [b for b in bins if b not in got] + ([[u[0], rest, (key, "out")]] if rest > 20 else [])
+                    if fits(w, left): break
+                else: got = bigs[:next(n for n in range(2, len(bigs) + 1) if sum(b[1] for b in bigs[:n]) >= u[1])]; left = [b for b in bins if b not in got]
+                B[key] = (hub(j, len(got), [b[1] for b in got]), u[0]); links += [(j, *b[2], key, b[1], f"{j}#{i}") for i, b in enumerate(got)]
+                bins = left; links.append((j, key, "out", u[2][0], u[1], u[2][1]))
         for st, cap, name, us in pack(w, bins): links += [(j, *name, k, r, jj) for _, r, (k, jj) in us]
     # steel: one stack of columns; two of them are joined for a group of users that needs more than one column makes
     steel, grow = [], {}; col = lambda us: Column("steel-plate", us, late)
-    for i, (st, _, _, us) in enumerate(pack(wants("steel-plate"), [], lambda us: col(us).cost if col(us).ok else 60 + sum(u[1] for u in us) / 3, fits=lambda us: col(us).ok)):
+    share = lambda want, **kw: [b for part in (lambda s: s < ROCKET, lambda s: s >= ROCKET) for b in pack([w for w in want if part(w[0])], [], **kw)]      # the last stage gets smelters of its own, so that it does not make the earlier ones bigger
+    for i, (st, _, _, us) in enumerate(share(wants("steel-plate"), new=lambda us: col(us).cost if col(us).ok else 60 + sum(u[1] for u in us) / 3, fits=lambda us: col(us).ok)):
         half = 1 if col(us).ok else 2; src = []                 # two columns for a user that needs more than one column makes
         for i2 in range(half):
             part = [(u[0], u[1] / half, u[2]) for u in us]; c = col(part); assert c.ok, us; k = f"steel{len(steel)}"
@@ -124,7 +138,7 @@ def plan(lib, blocks=BLOCKS, late=99, start=None):
     # plates and bricks: columns made to measure; a full belt keeps 5 % free, because machines at full speed ask for a bit more than the plan
     for item in MADE:
         col = lambda us: Column(item, us, late, grow)
-        for i, (st, _, _, us) in enumerate(pack([w for w in wants(item) if not w[2][1].startswith("#")], [], lambda us: col(us).cost, tries=1500, fits=lambda us: col(us).ok)):
+        for i, (st, _, _, us) in enumerate(share([w for w in wants(item) if not w[2][1].startswith("#")], new=lambda us: col(us).cost, tries=1500, fits=lambda us: col(us).ok)):
             c = col(us); assert c.ok, (item, us); k = f"{item}{i}"; b = column(item, c, True); wall.append((k, b, st)); B[k] = (b, st)
             links += [(item, k, "out", c, r, j) for _, r, (c, j) in us]
     # coal and stone that do not go to the west wall come from the north
@@ -212,30 +226,42 @@ def build_base(lib, seed=0, steps=3000, cols=3, gap=7, corr=18, log=print, block
     t = time.time(); B, links, wall, steel = plan(lib, blocks, late); wall.sort(key=lambda w: w[2])
     one = lambda k: Item([(k, B[k][0], 0, 0, B[k][1])])
     S = stack(steel); head = S.parts[-1]; B[head[0]] = (head[1], head[4])
-    done = {w[0] for w in wall} | {s[0] for s in steel} | {"labs", "ring", "mall", "boot", head[0]}
-    items = [S] + [one(k) for k in B if k not in done] + [Item([("mall", B["mall"][0], 0, 0, 1), ("boot", B["boot"][0], -72, -14, 1)]), Item([("labs", lib["labs"], 0, 0, blocks["labs"][1]), ("labs+", lib["labs+"], 15, 0, blocks["blue"][1]), ("pad", lib["pad"], 0, 0, blocks["silo"][1])])]
+    annex = {k: b for k, (b, st) in B.items() if (st == ROCKET or k == "beacons") and k not in {w[0] for w in wall} | {s[0] for s in steel} | {"silo+"}}
+    done = {w[0] for w in wall} | {s[0] for s in steel} | {"labs", "ring", "mall", "boot", "silo", "silo+", head[0]} | set(annex)
+    items = [S] + [one(k) for k in B if k not in done] + [Item([("mall", B["mall"][0], 0, 0, 1), ("boot", B["boot"][0], -72, -14, 1)]), Item([("labs", lib["labs"], 0, 0, blocks["labs"][1]), ("labs+", lib["labs+"], 15, 0, blocks["blue"][1]), ("pad", lib["pad"], 0, 0, blocks["silo"][1])]), Item([("silo", lib["silo"], 0, 0, blocks["silo"][1]), ("silo+", lib["silo+"], 0, 0, blocks["silo+"][1])])]
     raws = []
     for j in ("coal", "stone", "iron-ore"):
         w = [(max(st, getattr(b, "start", {}).get(i, 0)), r, (k, i)) for k, (b, st) in B.items() for i, (_, _, r) in b.ins.items() if i == j]
         for i, (st, _, _, us) in enumerate(pack(w, [], lambda us: 1 if sum(u[1] for u in us) <= 900 else 1e6)):
             raws.append((f"raw {j}{i}", lib["raw:" + j], st)); links += [(j, f"raw {j}{i}", "out", c, r, jj) for _, r, (c, jj) in us]
     def raw(site):
-        s = dict(site); y = min(y + b.box[1] for b, x, y, _ in site.values()) - 22; x0 = max(x + b.box[2] for k, (b, x, _, _) in site.items() if k.startswith("iron-plate")) + 6
+        s = dict(site); _, mx, my, _ = s["mall"]; up, down = my - 18, my + 128      # the blocks of the last stage: parts above the mall, power and rocket fuel below it
+        for k in sorted(annex, key=lambda k: (k.startswith("hub"), k)):
+            a = annex[k]; low = "fuel" in k or "plastic" in k; x = mx + 25 - a.box[0] + (70 if k.startswith("hub") else 0)
+            if k.startswith("hub"): s[k] = (a, x, my - 60 if not low else my + (130 if "plastic" in k else 150), ROCKET); continue
+            if low: s[k] = (a, x, down - a.box[1], ROCKET); down += a.h + 9
+            else: up -= a.box[3]; s[k] = (a, x, up, B[k][1]); up += a.box[1] - 9
+        s["plant"] = (lib["plant"], mx + 132, my + 36, 1)
+        all_ = [v for k, v in s.items() if k != "plant"]
+        y = min(y + b.box[1] for b, x, y, _ in all_) - 22; x0 = max(x + b.box[2] for k, (b, x, _, _) in site.items() if k.startswith("iron-plate")) + 6
         for i, (k, b, st) in enumerate(raws): s[k] = (b, x0 + 5 * i, y, st)
-        s["ring"] = (lib["ring entry"], (min(x for _, x, _, _ in site.values()) + max(x for _, x, _, _ in site.values())) // 2, max(y + b.box[3] for b, x, y, _ in site.values()) + 12, 1)
+        s["ring"] = (lib["ring entry"], (min(x for _, x, _, _ in site.values()) + max(x for _, x, _, _ in site.values())) // 2, max(y + b.box[3] for b, x, y, _ in all_) + 12, 1)
         return s
     log(f"{len(wall)} plate columns with {sum(round(48 * w[1].bp_size) for w in wall)} furnaces, {len(steel)} of steel with {sum(round(48 * w[1].bp_size) for w in steel)}")
     fixed = [stack(wall[0::2], True), stack(wall[1::2], True)]
     c, columns, gaps, corrs = place(fixed, items, cols, seed, steps, gap, corr, raw, links, start); site = raw(put(columns, gaps, corrs))
     log(f"placed, cost {c:.0f}, {time.time() - t:.1f} s:", [[i.parts[0][0] for i in col] for col in columns])
-    ends = lambda n: [(x if n % 2 == 0 else y) + b.box[n] for b, x, y, _ in site.values()]
-    rx, ry = site["ring"][1:3]; ring = (min(ends(0)) - 3, min(ends(1)) - 3, max(ends(2)) + 12, ry + 3)       # the ammo belt around everything
+    ends = lambda n: [(x if n % 2 == 0 else y) + b.box[n] for k, (b, x, y, _) in site.items() if k != "plant"]; px, py = (site["plant"][i + 1] + lib["plant"].water[i] for i in (0, 1))
+    rx, ry = site["ring"][1:3]; ring = (min(ends(0)) - 3, min(ends(1)) - 3, max(max(ends(2)) + 12, px + 12), ry + 3)       # the ammo belt around everything
     ox = site["fuel"][1] + 45; ox += 6 * (abs(ox - rx) < 6); low = ring[3] - 2
     while any(abs(ox + 1 - site[k][1]) < 5 for k, *_ in raws): ox += 6     # the raw belts come in here too
     ys = [v for b, x, y, _ in site.values() for v in (y + b.box[1], y + b.box[3])]; down = layout.south(ys, [y + t[1] for b, x, y, _ in site.values() for f in ("crude", "water") for t, _ in b.pipes.get(f, [])])
     wy, out, d = (low, 1, 8) if down else (ring[1] + 3, -1, 0)
-    b = compose(site, links, wells=[("crude", (ox, wy), d), ("water", (ox + 3, wy), d)], box=(ring[0] + 3, ring[1] + 3, ring[2] - 3, low), log=log)
+    w = BP("Water line", []); w.powered = True                 # water for the power plant comes in from the east; the oil's own water is far away
+    for q in range(px, ring[2] - 2): w.add("pipe", q - px, 0)
+    b = compose({**site, "water line": (Block("water line", w), px, py, 1)}, links, wells=[("crude", (ox, wy), d), ("water", (ox + 3, wy), d)], box=(ring[0] + 3, ring[1] + 3, ring[2] - 3, low), iters=ITERS, log=log)
     b.ring, b.entry, b.wells = ring, rx, {"crude-oil": (ox, wy + out), "water": (ox + 3, wy + out)}
+    if not b.bad: b.part = {i: "plant" if k == "water line" else k for i, k in b.part.items()}; b.wells["water#plant"] = (ring[2] - 2, py)
     b.site, b.links, b.cost, b.columns = site, links, c, [[i.parts[0][0] for i in col] for col in columns]; log(f"composed {time.time() - t:.1f} s, {len(b.ents)} pieces, box {getattr(b, 'box', None)}", "FAILED " + str(b.bad)[:300] if b.bad else "all connected")
     return b
 
@@ -264,11 +290,48 @@ def wide(b):
     return out
 
 
+def power_need(b, s, drills=True):
+    """kW that the base and its drills take at full speed up to a stage."""
+    import goalsteps
+    kw = sum(KW.get(e["name"], 0) for e in b.ents if e["_s"] <= s)
+    return kw * load(s) + 90 * sum(math.ceil(r / goalsteps.PER_DRILL) for r in goalsteps.ores(b, s, False).values()) if s > 1 and drills else kw * load(s)
+
+
+def energize(b, n):
+    """Give the pieces of the power plant to the stages that need them. A row burns one yellow belt of coal first; red belts later feed twice as many boilers."""
+    bp = b.site["plant"][0].bp; n0 = min(i for i, k in b.part.items() if k == "plant") - 1; at = lambda l: [b.ents[n0 + i - 1] for i in l]; half = len(bp.rows[0]["units"]) // 4 * 2
+    order = [(r, u) for part in (0, 1) for r in range(len(bp.rows)) for u in (bp.rows[r]["units"][:half] if not part else bp.rows[r]["units"][half:])]
+    b.engines = [(r, u, p) for r, u in order for p in ("one", "two")]; b.boilers = {}; k = 0; seen = set(); b.redrows = {}
+    for s in range(1, n + 1):
+        need = math.ceil(power_need(b, s) / 900); need += need % 2
+        while k < need:
+            r, u, p = b.engines[k]; k += 1; row = bp.rows[r]; l = list(u[p])
+            if p == "one":
+                l += u["arm"]
+                if r not in seen: l += row["base"]; seen.add(r)
+                if (r, u["col"]) not in seen: l += row["belts"][u["col"]]; seen.add((r, u["col"]))
+                if row["units"].index(u) >= half: b.redrows.setdefault(r, s)
+            for e in at(l): e["_s"] = s; e["_k"] = k
+        b.boilers[s] = k // 2
+    keep = {e["entity_number"] for r in bp.rows for e in at([i for u in r["units"] for q in ("one", "two", "arm") for i in u[q]] + r["base"] + [i for l in r["belts"] for i in l]) if "_k" not in e}
+    b.ents, gone = [e for e in b.ents if e["entity_number"] not in keep], keep
+    b.tile = {t: e for t, e in b.tile.items() if e["entity_number"] not in gone}; num = {e["entity_number"]: i + 1 for i, e in enumerate(b.ents)}
+    b.wires = [[num[a], c, num[z], d] for a, c, z, d in b.wires if a in num and z in num]; b.part = {num[i]: k for i, k in b.part.items() if i in num}; b.net_of = {num[i]: k for i, k in b.net_of.items() if i in num}
+    for e in b.ents: e["entity_number"] = num[e["entity_number"]]
+    for e in b.ents:                                           # pipes that lead the water to the plant come with its first engine
+        if b.part.get(e["entity_number"]) == "plant" and "_k" not in e: e["_s"] = e["_k"] = 1
+    for r, s in b.redrows.items():
+        y = b.site["plant"][2] + 30 * r
+        for (_, q), e in b.tile.items():
+            if q == y and b.part.get(e["entity_number"]) == "plant" and e["name"] == "transport-belt" and "_up" not in e and e["_s"] < s: e["_up"] = (s, "fast-transport-belt")
+            elif q == y and b.part.get(e["entity_number"]) == "plant" and e["name"] == "transport-belt" and e["_s"] >= s: e["name"] = "fast-transport-belt"
+
+
 def finish(b, n=len(STEPS)):
     """Power, the mall's stock, then one blueprint per stage; each contains the stages before it. The ring and the wall come last."""
     from collections import Counter
     if not hasattr(b, "outer"):                                # once: a finished base only gets its blueprints again
-        thin(b, b.site, b.links, n); upgrade(b)
+        thin(b, b.site, b.links, n); upgrade(b); energize(b, n)
         power(b, n, small=FULL_MALL); x0, y0, x1, y1 = b.ring; rx = b.entry
         b.outer, b.outer_pipes = nauvis.ring(b, b.ring, RING, ((rx, y1), (x0, y1), (x0, y0), (x1, y0), (x1, y1), (rx + 2, y1)), "nswe", inputs(b), b.wells)
         b.link("small-electric-pole", only=lambda e: e["_s"] in (1, RING)); b.tag = None
@@ -278,6 +341,11 @@ def finish(b, n=len(STEPS)):
                     for q in range(x0 - 20, x + t[0]):
                         e = b.tile.get((q, y + t[1]))
                         if e and e["_s"] >= RING and e["name"] in FAST and e.get("direction", 0) == E: e["name"] = FAST[e["name"]]
+        for i, (_, t) in enumerate(b.site["plant"][0].west):
+            if i in b.redrows:
+                for q in range(b.site["plant"][1] + t[0], x1 + 22):
+                    e = b.tile.get((q, b.site["plant"][2] + t[1]))
+                    if e and e["_s"] >= RING and e["name"] in FAST and e.get("direction", 0) == W: e["name"] = FAST[e["name"]]
         assert not missing(b), ("the mall does not make", missing(b))
         pad = b.site["pad"]; b.origin = tuple(v - 20 - (v - 20 - p) % 2 for v, p in ((x0, pad[1] + 34), (y0, pad[2] - 3)))      # the game only places the landing pad on even tiles of its grid
     assert not wide(b), ("pipes too wide", wide(b))

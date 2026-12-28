@@ -22,6 +22,8 @@ SMALL = {
     "modules": (A2, {"productivity-module": 22}, (), (3, 4, 5), [({"N": "productivity-module"}, 4)], []),
     "furnaces": (A2, {"electric-furnace": 20}, (), (2, 3), [({"N": "electric-furnace"}, 4)], []),
     "rails": (A1, {"rail": 300}, (), (1, 2, 3), [({"N": "rail"}, 4)], []),
+    "processing b": (A2, {"processing-unit": 17.5}, (), (2, 3, 4, 5), [({"N": "processing-unit"}, 8)], ["acid"]),      # the rocket a minute: 43 of each part, because modules in the silo add 16 %, and a little more
+    "lds b": (A2, {"low-density-structure": 36}, (), (1, 2), [({"N": "low-density-structure"}, 4)], []),
     "purple": (A2, {"production-science-pack": 30}, ("rail", "productivity-module", "electric-furnace"), (1, 2), [({"N": "production-science-pack"}, 4)], []),
 }
 
@@ -124,6 +126,7 @@ def bootstrap(n=10):
     b.belt((11, 33), (end, 33))
     b.poles = [p for p in dict.fromkeys(b.poles) if p not in b.tile]; b.power("small-electric-pole")
     out = lambda y, item, r: ((end + 1, y), E, {item: r})
+    b.room = {(x, y) for x in range(9, 21) for y in range(22, 29)} - set(b.tile)      # for the assembler and the furnace that the game starts with; no belt may pass here
     return Block("bootstrap", b, {}, {"gear iron": out(5, "iron-plate", 60 * n // 2), "iron": out(17, "iron-plate", 60 * n // 2), "copper": out(29, "copper-plate", 120), "stone": out(33, "stone", 120)})
 
 
@@ -211,10 +214,96 @@ def fuel_site():
 
 def silo():
     """The rocket silo between two belts: structures and processing units to the west, rocket fuel to the east."""
-    b = BP("Silo", ["rocket-silo"]); b.add("rocket-silo", 0, 0); b.belt((-6, 3), (-6, -3)); b.belt((6, -3), (6, 3))
+    b = BP("Silo", ["rocket-silo"]); b.add("rocket-silo", 0, 0, items=fill("productivity-module", 4, 4)); b.belt((-6, 3), (-6, -3)); b.belt((6, -3), (6, 3))
     for x, y, d in ((-5, 0, W), (-5, 1, W), (5, 0, E)): b.ins(x, y, d, FAST)
     b.add("medium-electric-pole", -5, 2); b.add("medium-electric-pole", 5, 1)
     return Block("silo", b, {"silo parts": ((-6, 4), N, 20), "rocket-fuel": ((6, -4), S, 12)})
+
+
+def module_chest(b, n=40):
+    """A chest with productivity modules for the player beside the last module maker: the belt takes all others to purple science."""
+    x, y = max((e["position"]["x"], e["position"]["y"]) for e in b.ents if e.get("recipe") == "productivity-module"); x += 2
+    i = b.add("inserter", x - .5, y - .5, W, control_behavior={"circuit_enabled": True, "circuit_condition": {"first_signal": {"name": "productivity-module"}, "constant": n, "comparator": "<"}})
+    c = b.add("iron-chest", x + .5, y - .5); p = b.add("medium-electric-pole", x + .5, y + 1.5); b.wires.append([c["entity_number"], 1, i["entity_number"], 1])
+    q = min((e for e in b.ents if e["name"] == "medium-electric-pole" and e is not p), key=lambda e: (e["position"]["x"] - x - .5) ** 2 + (e["position"]["y"] - y - 1.5) ** 2); b.wires.append([q["entity_number"], 5, p["entity_number"], 5])
+    return [i, c, p]
+
+
+def beacon_shop(beacons=6, modules=12):
+    """Beacons and speed modules for the silo, one machine for each part, into chests that stop when there are enough."""
+    b = BP("Beacons and speed modules", ["beacon", "speed-module"]); m = lambda x, y, r: b.machine(A2, x, y, r)
+    m(0, 0, "electronic-circuit"); m(0, 4, "advanced-circuit"); m(4, 2, "speed-module"); m(-4, 2, "beacon")
+    for x, y in ((0, -4), (0, 8), (-4, -2)): m(x, y, "copper-cable")
+    for x, y, d in ((0, -2, N), (0, 6, S), (-4, 0, N), (0, 2, N), (2, 1, W), (2, 3, W), (-2, 1, E), (-2, 3, E), (2, 0, E), (2, -4, E), (2, 5, E), (2, 8, E), (-4, -4, N), (-6, 2, W)): b.ins(x, y, d)
+    b.belt((-7, -5), (-3, -5), (-3, -7), (3, -7), (3, 0)); b.belt((3, 11), (3, 5))
+    for item, n, (cx, cy), (x, y, d) in (("beacon", beacons, (-4, 5), (-4, 4, N)), ("speed-module", modules, (7, 2), (6, 2, W))):
+        c = b.add("iron-chest", cx, cy); i = b.ins(x, y, d, control_behavior={"circuit_enabled": True, "circuit_condition": {"first_signal": {"name": item}, "constant": n, "comparator": "<"}})
+        b.wires.append([c["entity_number"], 1, i["entity_number"], 1])
+    for x, y in ((2, 2), (-6, 1), (2, -3), (-5, -4), (2, 7), (6, 1), (-2, 2)): b.add("medium-electric-pole", x, y)
+    b.link(); b.powered = True
+    return Block("beacons", b, {"copper-plate": ((-7, -6), S, 60), "iron-plate": ((-7, -4), N, 40), "steel-plate": ((-7, 2), E, 4), "copper-plate#2": ((4, 11), W, 30), "plastic-bar": ((2, 11), E, 9)})
+
+
+def fuel_boosted():
+    """The fuel site with productivity modules where it makes plastic, which runs short, and rocket fuel, which runs short once the plastic is there."""
+    r = copy.deepcopy(fuel_site()); r.name = "fuel+"; n = 0
+    for e in r.bp.ents:
+        if e.get("recipe") == "plastic-bar": e["items"] = fill("productivity-module", 3, 4); n += 1
+        if e.get("recipe") == "rocket-fuel": e["items"] = fill("productivity-module", 2, 4)
+    assert n; r.outs["plastic"][2]["plastic-bar"] = 112; return r
+
+
+def fill(name, n, inventory):
+    """Module requests of a building, as a blueprint keeps them."""
+    return [{"id": {"name": name}, "items": {"in_inventory": [{"inventory": inventory, "stack": i} for i in range(n)]}}]
+
+
+def silo_boost():
+    """Six beacons around the silo and three more inputs. Four productivity modules and six beacons with speed modules make 1.1 rockets a minute:
+    in the game the next rocket's parts are made while the last one takes off, so one silo is enough."""
+    b = BP("Silo beacons", ["beacon"])
+    for x in (-8, 8):
+        for y in (-3, 0, 3): b.add("beacon", x, y, items=fill("speed-module", 2, 1))
+    for x in (-3, 0, 3): b.add("transport-belt", x, -6, S); b.ins(x, -5, N, FAST)
+    for x, y in ((-5, -2), (1, -5)): b.add("medium-electric-pole", x, y)
+    b.powered = True
+    return Block("silo+", b, {"processing-unit": ((-3, -7), S, 33.2), "low-density-structure": ((0, -7), S, 33.2), "rocket-fuel#2": ((3, -7), S, 33.2)})
+
+
+BOILERS = 66          # a red belt of coal feeds this many; half of them run on a yellow one
+
+
+def plant(boilers=198):
+    """Steam power in rows: coal comes in on the east side, with boilers on both sides of its belt and two engines behind each. The row grows from east to west.
+    units: pieces of the k-th boiler with its engines, in the order of building; base: pieces that come before them, by row."""
+    b = BP("Power plant", ["steam-engine", "boiler"]); b.units, b.rows = [], []; cols = BOILERS // 2; b.pitch = 30
+    take = lambda n: [e["entity_number"] for e in b.ents[n:]]
+    P2 = "pipe-to-ground"; west, poles = [], []
+    for r in range(math.ceil(boilers / BOILERS)):
+        y = 30 * r; n = len(b.ents)
+        if r:                                                    # water from the row above
+            for q in (y - 27, y - 16): b.add(P2, 1, q, N)
+            for q in (y - 17, y - 6): b.add(P2, 1, q, S)
+            for q in (y - 5, y - 4, y - 3): b.add("pipe", 1, q)
+            b.add("small-electric-pole", 2, y - 15)
+        for q in (y - 2, y + 2): b.add("pipe", 1, q)
+        b.add(P2, 1, y - 1, N); b.add(P2, 1, y + 1, S)
+        for q in (y - 9, y - 5, y - 1, y + 5, y + 9): b.add("small-electric-pole", 2, q)
+        base = take(n); units = []; belts = []
+        for c in range(cols):
+            x = -3 * c - 2                                       # the boiler covers x to x + 2
+            n = len(b.ents); b.belt((x + 2 if c else 6, y), (x, y), last=W); belts.append(take(n))
+            for up in (True, False):
+                n = len(b.ents); v = -1 if up else 1; box = lambda a, z: [(x + i, y + v * j) for i in range(3) for j in range(a, z)]; d = N if up else S
+                b.add("boiler", 0, 0, d, tiles=box(2, 4)); b.add("steam-engine", 0, 0, d, tiles=box(4, 9)); one = take(n); n = len(b.ents)
+                b.add("pipe", x + 1, y + v * 9); b.add("steam-engine", 0, 0, d, tiles=box(10, 15)); two = take(n); n = len(b.ents)
+                b.ins(x + 1, y + v, S if up else N); arm = take(n); n = len(b.ents)
+                if c % 2 == 0: b.add("small-electric-pole", x - 1, y + v * 9) if c + 1 < cols else b.add("small-electric-pole", x, y + v * 9)
+                if up and c % 2 == 0: b.add("small-electric-pole", x, y + 1)
+                units.append(dict(one=one + take(n), two=two, arm=arm, col=c))
+        b.rows.append(dict(base=base, belts=belts, units=units))
+    b.powered = True; r = Block("power plant", b); r.west = [("coal", (6, 30 * i)) for i in range(len(b.rows))]; r.water = (2, -2)
+    return r
 
 
 def pad(cols=10):
@@ -277,11 +366,14 @@ def library(log=print, fresh=False):
     A, L = "automation-science-pack", "logistic-science-pack"
     lib["red-green"] = real("red-green", rg, P.groups("start")[2], {"red+green": 120}); lib["blue"] = real("blue", bl, P.groups("blue")[2], {"chemical-science-pack": 60})
     m = lib["modules"]; m.ins = {j: (t, d, r * 20 / 22) for j, (t, d, r) in m.ins.items()}      # built for 22 because its lanes are uneven, used for 20
+    module_chest(m.bp); lib["modules"] = Block(m.name, m.bp, m.ins, m.outs, m.pipes)
     lib["oil"], lib["plastic"], lib["mall"] = oil_main(), oil_plastic(), mall()
     r = build.robot_factory(); lib["robots"] = real("robots", r, P.groups("robots")[2], {}); plain_chests(r.b)
     lib["robots"].outs["out0"][2]["military-science-pack"] = 60; lib["robots"].outs["out1"][2]["piercing-rounds-magazine"] = 15
     r = build.rocket_parts(); lib["rocket parts"] = real("rocket parts", r, P.groups("rocket")[2], {"silo parts": 20}); plain_chests(r.b)
     lib["fuel"], lib["silo"], lib["pad"], lib["ammo"], lib["ring entry"], lib["battery"] = fuel_site(), silo(), pad(), ammo(), ring_entry(), battery()
+    lib["fuel+"] = fuel_boosted()
+    lib["silo+"], lib["plant"], lib["beacons"] = silo_boost(), plant(), beacon_shop()
     lib["labs"], lib["labs+"] = labs(), labs(head=False)
     for j in ("coal", "stone", "iron-ore"): lib["raw:" + j] = raw(j)
     pickle.dump(lib, open(f, "wb"))
