@@ -97,7 +97,7 @@ def mall(limit, more=((), ()), makers=1):
     x = line(x, 4, ["electric-mining-drill", ">|", "steam-engine", ">|", "offshore-pump", ">|", "pipe-to-ground", ">|", "gun-turret", ">|", "iron-chest", ">|", *more[0]])
     store(x, 3, x, 2, N, PIPE, use_filters=True, filters=[{"index": 1, "name": PIPE, "quality": "normal", "comparator": "="}])  # loose pipes
     y = 11
-    # the west end is first on the steel belt and last on the gear and circuit belts
+    # the west end is first on the steel belt and last on the gear and circuit belts; with the steel furnaces last on the steel belt the player waited an hour for them
     x2 = line(0, y, [*(["steel-furnace", ">|"] if extra else ["assembling-machine-1", ">", "assembling-machine-2", ">|"]), "|<", "lab", "<", "transport-belt",
                      "stone-furnace", ">", "boiler", ">|", "stone-wall", ">|", "steel-chest", ">|", "storage-tank", ">|",
                      "chemical-plant", ">|", "oil-refinery", ">|", "pumpjack", ">|", *more[1]])
@@ -111,10 +111,10 @@ def mall(limit, more=((), ()), makers=1):
     b.belt((-22, -1), (-3, -1), last=S); b.belt((-4, 0), (end + 1, 0), (end + 1, 15), (0, 15)); b.belt((0, 1), (end, 1), (end, 14), (0, 14))
     b.belt((-22, 6), (-17, 6), last=S); b.belt((-22, 8), (-17, 8), last=N); b.belt((-17, 7), (end - 2, 7))
     b.belt((-22, 10), (-22, 10), last=E); b.splitter(-21, 10, E); b.belt((-20, 10), (-20, 9), (-14, 9), last=N); b.belt((-15, 8), (end - 2, 8))
-    # bricks: a belt with one lane of stone and one of coal feeds three furnaces
-    b.belt((-20, 11), (-20, 12), (-17, 12), last=S); b.belt((-22, 14), (-17, 14), last=N); b.belt((-17, 13), (-5, 13))
-    for fx in (-12, -9, -6):
-        b.add("stone-furnace", fx, 10); b.ins(fx, 12, S); b.ins(fx, 9, S)
+    # bricks: a belt with one lane of stone and one of coal feeds three furnaces, or six for a whole base, whose refineries and steel furnaces need many
+    b.belt((-20, 11), (-20, 12), (-17, 12), last=S); b.belt((-22, 14), (-17, 14), last=N); b.belt((-17, 13), (-3 if extra else -5, 13))
+    for fx in range(-14, -2, 2) if extra else (-12, -9, -6):
+        b.add("stone-furnace", fx, 10); q = fx + bool(extra); b.ins(q, 12, S); b.ins(q, 9, S)
     b.ends = {"iron": (-23, -1), "copper": (-23, 6), "steel": (-23, 8), "stone": (-23, 10), "coal": (-23, 14), **({"gear iron": (-23, -6)} if extra else {})}
     if extra: b.belt((-22, -6), (end + 3, -6), (end + 3, 5), (end + 2, 5), last=W)      # what the gears leave refills the iron lane for the south row
     b.end = end + 1

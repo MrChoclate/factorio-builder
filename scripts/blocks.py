@@ -255,7 +255,7 @@ MORE = ((), ("stone-furnace", ">|", "assembling-machine-1", ">|", "pipe-to-groun
 
 def mall(limit=None, more=MORE, makers=3):
     b = base.mall(limit or base.limits({}), more, makers); e = b.ends
-    r = {"iron": ("iron-plate", 300), "gear iron": ("iron-plate#gears", 600), "copper": ("copper-plate", 60), "steel": ("steel-plate", 150), "stone": ("stone", 100), "coal": ("coal", 5)}
+    r = {"iron": ("iron-plate", 300), "gear iron": ("iron-plate#gears", 660), "copper": ("copper-plate", 60), "steel": ("steel-plate", 150), "stone": ("stone", 260), "coal": ("coal", 10)}
     return Block("mall", b, {j: (e[k], E, q) for k, (j, q) in r.items() if k in e})
 
 

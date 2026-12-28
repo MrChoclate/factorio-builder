@@ -26,7 +26,7 @@ FULL_MALL = 3          # stage that adds the machines of the mall that need stee
 CORE = {"transport-belt", "underground-belt", "splitter", "inserter", "long-handed-inserter", "assembling-machine-1", "electric-mining-drill", "steam-engine", "boiler", "offshore-pump",
         "stone-furnace", "lab", "iron-chest", "small-electric-pole", "copper-cable", "electronic-circuit", "iron-gear-wheel", "pipe"}
 FAST = {"transport-belt": "fast-transport-belt", "underground-belt": "fast-underground-belt", "splitter": "fast-splitter"}
-RED = False            # whether smelters may also get red belts: that saves columns, but in the game the player waited half an hour for each batch of belts
+RED = True             # whether smelters may also get red belts, which saves columns
 BASIC = 4              # up to this stage the refineries run on the basic recipe
 RING, WALL = 90, 91  # tags of the ammo ring with its turrets and of the wall around it, blueprints of their own: the wall costs most and can wait for stage 2
 

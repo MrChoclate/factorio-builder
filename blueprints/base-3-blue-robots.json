@@ -42,44 +42,44 @@
   "logistic-robotics"
  ],
  "steps": [
-  "Every step also holds all steps before it, so paste it over what already stands, in the order of the book. Only the new pieces are added, and nothing has to be removed.",
+  "Every step also holds all steps before it, so paste it over what already stands, in the order of the book. Hold Ctrl+Shift when you paste: later steps replace stone furnaces and yellow belts of the smelters by steel furnaces and red belts on the same spot.",
   "The refineries start on basic oil. Step 17 switches them to advanced oil, which the robots need, so research advanced oil processing before you paste it.",
   "The base places no roboports: put them where you want robots to work, then drop robots in.",
-  "Power: about 72 steam engines in total at the end of this book."
+  "Power: about 77 steam engines in total at the end of this book."
  ],
  "expansion": "Go on with the last book.",
  "inputs": [
   {
    "item": "iron-ore",
-   "per_min": 2790,
-   "where": "west side, belts 2, 3, 4, 13 and 15 of 23 from the north"
+   "per_min": 3840,
+   "where": "west side, belts 2, 3, 4, 9 and 11 of 14 from the north"
   },
   {
    "item": "copper-ore",
    "per_min": 900,
-   "where": "west side, belts 14 and 16 of 23 from the north"
+   "where": "west side, belt 10 of 14 from the north"
   },
   {
    "item": "stone",
-   "per_min": 720,
-   "where": "west side, belt 5 of 23 from the north; north side, belt 3 of 4 from the west"
+   "per_min": 870,
+   "where": "west side, belt 12 of 14 from the north; north side, belt 3 of 4 from the west"
   },
   {
    "item": "coal",
-   "per_min": 1050,
-   "where": "west side, belts 1 and 12 of 23 from the north; north side, belt 1 of 4 from the west"
+   "per_min": 990,
+   "where": "west side, belts 1 and 8 of 14 from the north; north side, belt 1 of 4 from the west"
   },
   {
    "item": "crude-oil",
-   "per_min": 3200,
-   "where": "north side, pipe"
+   "per_min": 3000,
+   "where": "south side, pipe"
   },
   {
    "item": "water",
-   "per_min": 5300,
-   "where": "north side, pipe"
+   "per_min": 5200,
+   "where": "south side, pipe"
   }
  ],
- "power_kw": 48307,
+ "power_kw": 49476,
  "tested": "in-game"
 }

@@ -16,6 +16,9 @@ PER_DRILL = 30                                                  # ore a minute o
 BASIC = {"advanced-oil-processing": "basic-oil-processing"}
 
 
+WAIT = ((6, 8), (99, 10))      # upgrades of smelters needed up to stage 6 come after stage 8, the others after stage 10: the mall makes the red belts and steel furnaces meanwhile, and the player never waits for them
+
+
 def group(b, e):
     """The block or belt that a piece belongs to."""
     n = e["entity_number"]
@@ -41,10 +44,10 @@ def stacks(c): return sum(math.ceil(n / STACK.get(k, 100 if "belt" in k or "wall
 
 def cut(b, cap=2500, ring=False):
     """[(stage, name, entities, hand fed)]"""
-    by = defaultdict(lambda: defaultdict(list)); out = []
+    by = defaultdict(lambda: defaultdict(list)); out = []; ups = defaultdict(list)
     for e in b.ents:
         by[e["_s"]][group(b, e)].append(e)
-        if "_up" in e: by[e["_up"][0]][group(b, e)].append({**{k: v for k, v in e.items() if k != "_up"}, "_s": e["_up"][0], "name": e["_up"][1]})      # replaces the piece on the same spot
+        if "_up" in e: s = next(w for t, w in WAIT if e["_up"][0] <= t); ups[s].append({**{k: v for k, v in e.items() if k != "_up"}, "_s": s, "name": e["_up"][1]})      # replaces the piece on the same spot
     for s in sorted(by):
         g = by[s]
         if s >= G.RING and not ring: continue
@@ -63,6 +66,8 @@ def cut(b, cap=2500, ring=False):
             if not l: continue
             if cur and not hand and not cur[3] and len(cur[2]) + len(l) <= cap and stacks(Counter(e["name"] for e in cur[2] + l)) <= 70: cur[1].append(k); cur[2].extend(l)
             else: cur = [s, [k], list(l), hand]; out.append(cur)
+        l = sorted(ups[s], key=lambda e: (e["position"]["y"] // 12, e["position"]["x"]))
+        for i in range(0, len(l), cap): out.append([s, ["upgrade smelters"], l[i:i + cap], False])
     return out
 
 
@@ -115,6 +120,13 @@ def place_silo(l, silo, name):
     return l
 
 
+def stock(ents, most):
+    """Set the limits of the mall's chests."""
+    for e in ents:
+        c = e.get("control_behavior", {}).get("circuit_condition", {}); i = c.get("first_signal", {}).get("name")
+        if i in most and c.get("comparator") == "<" and c["constant"] != 50: e["control_behavior"] = {**e["control_behavior"], "circuit_condition": {**c, "constant": most[i]}}
+
+
 def document(b, cap=2500, silo=12):
     """silo: steps that the silo waits, because its processing units take long to make."""
     G.finish(b); last = max(e["_s"] for e in b.ents if e["_s"] < G.RING); at = {}; done = Counter(); steps = []; kw = 0; engines = 0; tier = 0
@@ -160,15 +172,11 @@ def document(b, cap=2500, silo=12):
     max((x for x in steps if x["stage"] <= 2), key=lambda x: x["id"])["stop_feeding"] = True      # the first real smelters feed the mall now; bringing coal to the bootstrap costs more than it gives
     most = base.limits({k: max(x["materials"].get(k, 0) for x in steps) for k in {k for x in steps for k in x["materials"]}})      # the mall keeps enough of everything for the biggest step
     for x in steps:
-        d = json.loads(zlib.decompress(base64.b64decode(x["blueprint"][1:])))
-        for e in d["blueprint"]["entities"]:
-            c = e.get("control_behavior", {}).get("circuit_condition", {}); i = c.get("first_signal", {}).get("name")
-            if i in most and c.get("comparator") == "<" and c["constant"] != 50: c["constant"] = most[i]
-        x["blueprint"] = encode(d)
+        d = json.loads(zlib.decompress(base64.b64decode(x["blueprint"][1:]))); stock(d["blueprint"]["entities"], most); x["blueprint"] = encode(d)
     supply = [[j, x - ox, y - oy] for (x, y, lane), j in G.supplied(b).items() if lane]
     for k, (bl, x, y, _) in b.site.items():
         if k == "boot": supply += [["iron-plate", x - ox, y + 5 - oy], ["iron-plate", x - ox, y + 17 - oy], ["copper-plate", x - ox, y + 29 - oy], ["stone", x + 11 - ox, y + 33 - oy]]
-    return {"grid": [32, 32], "origin_note": "all blueprints on the absolute 32-tile grid of the published base", "steps": steps, "supply": supply}
+    return {"grid": [32, 32], "origin_note": "all blueprints on the absolute 32-tile grid of the published base", "steps": steps, "supply": supply, "stock": most}
 
 
 if __name__ == "__main__":

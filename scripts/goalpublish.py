@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Goal-down optimiser: publish a generated base on the site as books of small building steps, each with its materials.
-Usage: goalpublish.py <base.pkl> <log of goalgame.py for the same base> <hours, e.g. "4 h 05 min">
+Usage: goalpublish.py <base.pkl> <log of goalgame.py for the same base> <hours of the scripted player, e.g. "4 h 37 min">
 Writes blueprints/base-*.txt and .json, and marks them as tested if the log shows a clean run."""
 import base64, json, os, pickle, re, sys, zlib
 from collections import Counter, defaultdict
@@ -18,7 +18,7 @@ WORDS = {"copper-plate": "copper", "iron-plate": "iron", "stone-brick": "bricks"
 # stages in a book; the silo stands in the last one, because its materials take longest
 BOOKS = {
  (1,): dict(id="base-1-bootstrap", title="Whole base 1: bootstrap and mall", stage="start", order=1,
-   summary="Starts with one assembler and one furnace: ten tiny steps with burner drills, then the mall. You make nothing by hand. The whole base takes an estimated @T@ to build.",
+   summary="Starts with one assembler and one furnace: ten tiny steps with burner drills, then the mall. You make nothing by hand. A scripted player built the whole base in the game in @T@.",
    outputs=[row("automation-science-pack", 15, "straight into three labs")], requires=[],
    steps=["Pick a flat place of about @S@ tiles for the whole base with its ring. The blueprints move in steps of 32 tiles, so they all line up by themselves.",
           "Every step also holds all steps before it: paste it over what already stands, and only the new pieces are added. Its description lists the materials of the new pieces; start when you have them all.",
@@ -69,6 +69,7 @@ def title(st):
     """What a step builds, in words."""
     if st.get("hand_fed"): n = st["name"].split(": ")[1]; return "Bootstrap: " + n
     out = []
+    if st["name"].startswith("upgrade smelters"): return "Upgrade smelters to steel furnaces and red belts"
     for k in st["name"].split(", "):
         k = re.match(r"[a-z-]+?(?=\d*\+?$|\d)", k); w = k and WORDS.get(k[0])
         if w and w not in out: out.append(w)
@@ -76,8 +77,8 @@ def title(st):
     t = ", ".join(out[:3]) + (" and more" if len(out) > 3 else ""); return t[0].upper() + t[1:]
 
 
-def pages(b, steps, stages):
-    """One blueprint per step. Each holds the steps before it too, so that it is clear where to paste it; the recipes and stock limits are those of its stage."""
+def pages(b, steps, stages, most):
+    """One blueprint per step. Each holds the steps before it too, so that it is clear where to paste it; the recipes are those of its stage, and the mall keeps enough for the biggest step."""
     spot = lambda e, dx=0, dy=0: (e["position"]["x"] - dx, e["position"]["y"] - dy); born = defaultdict(list); out = []; top = 0      # born: spot -> [(step, name)], more than one if it is upgraded
     for n, st in enumerate(steps):
         for e in json.loads(zlib.decompress(base64.b64decode(st["blueprint"][1:])))["blueprint"].get("entities", []): born[spot(e)].append((n, e["name"]))
@@ -93,6 +94,7 @@ def pages(b, steps, stages):
             now = [q for q in born[spot(e)] if q[0] <= n]
             if now: num[e["entity_number"]] = len(ents) + 1; ents.append({**e, "entity_number": len(ents) + 1, "name": now[-1][1]}); new += now[-1][0] == n
         assert new == st["pieces"], (st["name"], "misses pieces", new, st["pieces"])
+        goalsteps.stock(ents, most)
         p["entities"] = ents; p["wires"] = [[num[a], c, num[z], d] for a, c, z, d in p.get("wires", []) if a in num and z in num]; describe(p, st, sum(len(l) > 1 and any(q[0] == n for q in l[1:]) for l in born.values())); out.append({"blueprint": p})
     return out
 
@@ -110,7 +112,7 @@ def describe(p, st, better):
 
 
 def main():
-    b = pickle.load(open(sys.argv[1], "rb")); log = open(sys.argv[2]).read(); doc = goalsteps.document(b); st = G.finish(b); every = dict(zip((s["id"] for s in doc["steps"]), pages(b, doc["steps"], st[:-2])))
+    b = pickle.load(open(sys.argv[1], "rb")); log = open(sys.argv[2]).read(); doc = goalsteps.document(b); st = G.finish(b); every = dict(zip((s["id"] for s in doc["steps"]), pages(b, doc["steps"], st[:-2], doc["stock"])))
     rate = [float(v) for v in re.findall(r"labs ([\d.]+)", log)]; made = {j: max(float(v) for v in re.findall(rf" {j} \+[\d.]+ -([\d.]+)", log)) for j in ("crude-oil", "water")}
     ok = bool(rate) and rate[-1] >= 55 and not any(w in log for w in ("GHOST LEFT", "REMOVED", "SPLIT", "UNPOWERED", "no belt", "rror"))
     path = os.path.join(ROOT, "scripts", "tested.json"); tested = {k: v for k, v in json.load(open(path)).items() if not k.startswith("base-")}

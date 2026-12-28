@@ -18,9 +18,10 @@
  ],
  "steps": [
   "Paste it on the same spot as the first book; it lines up by itself.",
-  "Move the ore belts to the underground belts outside the ring."
+  "Move the ore belts to the underground belts outside the ring.",
+  "The second blueprint of the book is the same ring with red ore belts. Paste it over the first with Ctrl+Shift once the smelters behind it have red belts."
  ],
  "expansion": "Add turrets between the others along the belt.",
- "power_kw": 2600,
+ "power_kw": 2548,
  "tested": "in-game"
 }
