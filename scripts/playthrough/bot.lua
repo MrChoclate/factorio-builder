@@ -58,6 +58,24 @@ end
 local function put(k)
   local q = E[k]
   local a = {name=q.n, position={q.x,q.y}, direction=q.d, force="player", type=q.type, create_build_effect_smoke=false, raise_built=false, mirror=q.mirror}
+  -- a better piece of the same kind takes the spot of an older one and keeps what that holds; the old piece comes back to the hand
+  local old = s.find_entities_filtered{position={q.x,q.y}, radius=0.1, type=prototypes.entity[q.n].type, force="player"}[1]
+  if old and old.name ~= q.n then
+    local ok, on = nil, old.name; for j, x in pairs(ent) do if x == old then ok = j; break end end
+    local m0; for _, m in pairs(S.mach) do if m.e == old then m0 = m; break end end
+    a.fast_replace = true; a.spill = false
+    local e = s.create_entity(a)
+    if not e then lg("CANNOT REPLACE " .. on .. " by " .. q.n .. " " .. q.x .. "," .. q.y); return end
+    if old.valid then old.destroy() end
+    ent[k] = e; S.ent[k] = e; if ok then ent[ok] = e; S.ent[ok] = e end
+    S.inv[on] = (S.inv[on] or 0) + 1; S.replaced = (S.replaced or 0) + 1
+    if m0 then m0.e = e; m0.k = k; m0.burner = e.burner ~= nil end
+    if q.filter then e.splitter_filter = {name=q.filter.name} end
+    if q.output_priority then e.splitter_output_priority = q.output_priority end
+    if q.input_priority then e.splitter_input_priority = q.input_priority end
+    if e.type ~= "furnace" then S.lines = {} end
+    return
+  end
   local e = s.create_entity(a)
   if not e then lg("CANNOT PLACE " .. q.n .. " " .. q.x .. "," .. q.y); return end
   ent[k] = e; S.ent[k] = e
