@@ -32,8 +32,9 @@ from flow import trace
 
 # hand_share (part of the time a hand-fed machine really works), carry_factor, detour, pickup and coal_visit (seconds to refuel one
 # furnace and its drill) were fitted to game runs. The 37-step base ends step 28 at 4:05 here and 4:16 in the game, and the last
-# piece at 5:58 and 5:36; two older 28-step bases end within 4%. The score does not see an empty lane in the mall.
-HAND = dict(coal_visit=2.0, detour=1.8, pickup=3.0, feed=0.35, visit_work=60.0, coal_work=300.0, hand_share=0.2, carry_factor=1.0, visit_walk=1.0, round_work=100.0, belt_speed=1.875, chest_s=300.0, stacks=80, cell=14.0)
+# piece at 5:58 and 5:36; two older 28-step bases end within 4%. fill: in four runs all six sciences ran at 60 a minute 13 to 19 minutes
+# after the last piece that they need. The score does not see an empty lane in the mall.
+HAND = dict(fill=900.0, coal_visit=2.0, detour=1.8, pickup=3.0, feed=0.35, visit_work=60.0, coal_work=300.0, hand_share=0.2, carry_factor=1.0, visit_walk=1.0, round_work=100.0, belt_speed=1.875, chest_s=300.0, stacks=80, cell=14.0)
 VIRTUAL = ("electric-mining-drill", "burner-mining-drill", "steam-engine", "boiler", "offshore-pump", "pumpjack")
 SM = {"iron-plate": "iron-ore", "copper-plate": "copper-ore", "stone-brick": "stone", "steel-plate": "iron-plate"}
 count = lambda v: sum(v.values()) if isinstance(v, dict) else v
@@ -311,6 +312,7 @@ def result(s, b):
     for p in S.SCIENCES:
         t, short = s.when(s.loads(s.g.vector({p: s.rate / 60}))); out[p] = (max(t, s.unlock.get(p, math.inf)), short)
     t, short = s.when(need); t = max([t] + [s.unlock.get(p, math.inf) for p in S.SCIENCES]); silo = s.unlock.get("rocket-silo", math.inf)
+    t += par["fill"]                                        # after the last piece the chains still have to fill
     return dict(score=max(t, silo), silo=silo, base=t, missing=short, sciences={p: a for p, (a, _) in out.items()}, techs=dict(s.unlock), blame={k: round(v) for k, v in sorted(s.blame["steps"].items(), key=lambda x: -x[1])[:6]})
 
 
