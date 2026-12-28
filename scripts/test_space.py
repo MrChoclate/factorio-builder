@@ -78,7 +78,7 @@ script.on_init(function()
     -- the hub has to install the modules by itself, as in a real build
     for _, g in pairs(p.surface.find_entities_filtered{name="item-request-proxy"}) do for _, i in pairs(g.item_requests) do p.hub.insert{name=i.name, count=i.count} end end
     if @SEED@ then for _, k in pairs(p.surface.find_entities_filtered{name="storage-tank"}) do k.insert_fluid{name=k.position.x < -1 and "thruster-fuel" or "thruster-oxidizer", amount=25000} end end
-    if @SEED@ then for n, k in pairs{["firearm-magazine"]=@MAGS@, ["iron-ore"]=200, carbon=200, ice=200} do p.hub.insert{name=n, count=k} end end
+    if @SEED@ then for n, k in pairs{["firearm-magazine"]=@STOCK@, ["iron-ore"]=200, carbon=200, ice=200} do p.hub.insert{name=n, count=k} end end
     storage.p[id] = p; storage.last[id] = {}
   end
 end)
@@ -167,7 +167,7 @@ if __name__ == "__main__":
     if os.environ.get("SHIP"): bp["inner-ship"] = open(os.environ["SHIP"]).read().strip()  # compare with another ship
     route = os.environ.get("ROUTE", "vulcanus,fulgora,gleba").split(",")
     def one(i):
-        lua = LUA.replace("@BP@", json.dumps(bp)).replace("@FLY@", os.environ.get("FLY", "1")).replace("@MAGS@", os.environ.get("MAGS", "900")).replace("@SEED@", "true" if os.environ.get("SEED") else "false").replace("@TRACE@", "true" if os.environ.get("TRACE") else "false").replace("@PARK@", os.environ.get("PARK", "1")).replace("@ROUTE@", ", ".join(f'"{x}", "nauvis"' for x in route)).replace("@LEVEL@", os.environ.get("LEVEL", "5")).replace("@IDS@", '{"%s"}' % i).replace("@DETAIL@", "true" if os.environ.get("DETAIL") else "false")
+        lua = LUA.replace("@BP@", json.dumps(bp)).replace("@FLY@", os.environ.get("FLY", "1")).replace("@MAGS@", os.environ.get("MAGS", "1300")).replace("@STOCK@", os.environ.get("STOCK", "1300")).replace("@SEED@", "true" if os.environ.get("SEED") else "false").replace("@TRACE@", "true" if os.environ.get("TRACE") else "false").replace("@PARK@", os.environ.get("PARK", "1")).replace("@ROUTE@", ", ".join(f'"{x}", "nauvis"' for x in route)).replace("@LEVEL@", os.environ.get("LEVEL", "5")).replace("@IDS@", '{"%s"}' % i).replace("@DETAIL@", "true" if os.environ.get("DETAIL") else "false")
         out = factorio(sys.argv[1], lua, minutes * 3600 + 1)
         ok = not any(w in l for l in out for w in ("GHOST LEFT", "REMOVES", "NOT CONNECTED", "DESTROYED", "rror"))
         if i == "space-science":
