@@ -8,6 +8,7 @@ science at once. You start with one assembling machine 1 and one stone furnace.
      --rate 60       science packs per minute, of each kind
      --no-placing    building is instant: no walking, no placing by hand or by robots
      --fill          add an ideal block for whatever the target still lacks, so an unfinished base gets a number
+     --trust         every machine works: for a blueprint that is known to work, but gets ore, water or oil from outside
      --json          machine-readable result
      --set K=V       change any number in PARAMS
      --check         compare the model with the rates measured in the game
@@ -44,6 +45,10 @@ PARAMS = dict(
     place_drag=0.10,       # seconds per piece for things placed in rows: belts, pipes, poles, inserters, walls
     rotate=2.0,            # seconds to turn the next piece by hand when it faces another way than the one before
     aim=0.25,              # seconds more for every inserter that does not stand right beside one of the same type and direction
+    beside=0.15,           # seconds to place a machine right beside an identical one: the button stays down
+    run=0.5,               # seconds more for every straight piece of belt: a new start
+    recipe=1.5,            # seconds to set the recipe of the first machine of a row
+    recipe_copy=0.3,       # seconds to copy it to the next one
     pickup=0.5,            # seconds to take one kind of item out of the mall
     detour=1.3,            # walked distance / straight distance
     robots=50,             # construction robots ordered as soon as the base can make them (0: never)
@@ -61,7 +66,7 @@ DRILL, BURNER = 0.5, 0.25
 SOLID = {"iron-ore", "copper-ore", "coal", "stone"}
 FREE = {"water", "wood", "crude-oil", "steam"}
 OIL = ("heavy-oil", "light-oil", "petroleum-gas")
-CLICKED = {"furnace", "assembling-machine", "lab", "rocket-silo", "mining-drill", "boiler", "generator", "roboport", "storage-tank", "offshore-pump"}
+CLICKED = {"furnace", "assembling-machine", "lab", "rocket-silo", "mining-drill", "boiler", "generator", "roboport", "storage-tank", "offshore-pump", "underground-belt", "splitter"}
 
 OLD = {"stack-inserter": "bulk-inserter", "filter-inserter": "fast-inserter", "stack-filter-inserter": "bulk-inserter", "logistic-chest-passive-provider": "passive-provider-chest"}
 
@@ -122,7 +127,7 @@ class Game:
         s.by_recipe = defaultdict(list)
         for t, v in s.T.items():
             for r in v["recipes"]: s.by_recipe[r].append(t)
-        s._flat, s._clos, s._unl, s._grp = {}, {}, {}, {}
+        s._flat, s._clos, s._unl, s._grp, s._loc = {}, {}, {}, {}, {}
 
     def recipe(s, item):
         return "solid-fuel-from-light-oil" if item == "solid-fuel" else item
@@ -239,23 +244,63 @@ def inserter_rows(g, ents):
     return sum(ins.get((x, y - 1) if q[1] % 8 == 4 else (x - 1, y)) != q for (x, y), q in ins.items())
 
 
+def belt_runs(g, ents):
+    """How many straight pieces of belt there are; one is laid in one go."""
+    b = {(e["position"]["x"], e["position"]["y"]): e.get("direction", 0) for e in ents if g.E.get(e["name"]) == "transport-belt"}
+    return sum(b.get((x - (d == 4) + (d == 12), y + (d == 0) - (d == 8))) != d for (x, y), d in b.items())
+
+
+def rows_of(g, ents):
+    """(machines right beside an identical one, first machines of a row that need a recipe, machines that get it from their neighbour)"""
+    at, beside, first, copy = defaultdict(set), 0, 0, 0
+    for e in ents:
+        if e["name"] in g.M and g.E.get(e["name"]) != "rocket-silo": at[e["name"], e.get("recipe")].add((e["position"]["x"], e["position"]["y"]))
+    for (_, recipe), l in at.items():
+        for x, y in l:
+            near = any((x - k / 2, y) in l or (x, y - k / 2) in l for k in range(4, 11))
+            beside += near; copy += bool(recipe and near); first += bool(recipe and not near)
+    return beside, first, copy
+
+
+def handwork(g, ents, p, cell=14.0):
+    """Seconds of work by hand on top of putting each piece down: {what: seconds}."""
+    beside, first, copy = rows_of(g, ents)
+    return dict(turning=rotations(g, ents, cell) * p["rotate"], aiming=inserter_rows(g, ents) * p["aim"], belts=belt_runs(g, ents) * p["run"],
+                recipes=first * p["recipe"] + copy * p["recipe_copy"], beside=beside * (p["beside"] - p["place_click"]))
+
+
+def local(g, recipe):
+    """Can it be made with what this planet has? Recipes that need science or materials from space are left out."""
+    if recipe not in g._loc:
+        try: g.flat(next(iter(g.R[recipe]["o"]))); t = g.unlocker(recipe); g._loc[recipe] = not t or all(set(g.T[x]["packs"]) <= set(SCIENCES) and (not g.T[x]["trig"] or g.T[x]["trig"].get("item") or g.T[x]["trig"]["type"] == "mine-entity") for x in g.closure(t))
+        except (KeyError, ValueError): g._loc[recipe] = False
+    return g._loc[recipe]
+
+
 def part(m):
     """Share of full speed that a traced machine reaches."""
     if not m["ok"]: return 0.0
     return 1.0 if m["kind"] == "lab" else min(1.0, m.get("speedlimit", 1.0)) * (m["fed"] if m["fed"] < .97 else 1.0)
 
 
-def load(g, blueprint, label=None, traced=None):
-    """One blueprint -> what the simulator needs to know about it. This is the slow part; keep the result."""
+def load(g, blueprint, label=None, traced=None, trust=False):
+    """One blueprint -> what the simulator needs to know about it. This is the slow part; keep the result.
+    trust: every machine works at full speed, for a blueprint that is known to work but gets its ore, water or oil from outside."""
     ents = blueprint.get("entities", [])
     if blueprint.get("version", 1 << 49) >> 48 < 2:             # Factorio 1.1: 8 directions, other inserter names
         ents = [dict(e, direction=e.get("direction", 0) * 2, name=OLD.get(e["name"], e["name"])) for e in ents]
+    skipped = Counter(i for e in ents for i in (e["name"], e.get("recipe"), *modules_in(e)) if i in g.R and i not in FREE and not local(g, i))
+    if skipped:                                              # space parts: neither built nor counted
+        ents = [{k: v for k, v in e.items() if (k != "recipe" or v not in skipped) and (k != "items" or not any(i in skipped for i in modules_in(e)))} for e in ents if e["name"] not in skipped]
     mods = Counter()
     for e in ents:
         for n, c in modules_in(e).items(): mods[n] += c
     beacons = Counter(e["name"] for e in ents if e["name"] in g.beacon)
     full = traced or trace(g, ents, blueprint.get("wires"))
     f = trace(g, ents, blueprint.get("wires"), full.supplied(), False) if mods else full      # what works before the modules are there
+    if trust:
+        full.issues, full.shortages = [], []
+        for m in (*full.mach, *f.mach): m.update(ok=True, fed=1.0, speedlimit=1.0)
     others = Counter(e["name"] for e in ents if e["name"] not in g.M and e["name"] not in g.beacon)
     mach, groups, dead = [], {}, Counter()
     for m in f.mach:
@@ -284,7 +329,7 @@ def load(g, blueprint, label=None, traced=None):
                 basic="basic-oil-processing" in {m[1] for m in mach}, advanced="advanced-oil-processing" in {m[1] for m in mach},
                 upgrade=upgrade,
                 mall=(sum(p[0] for p in mall) / len(mall), sum(p[1] for p in mall) / len(mall)) if len(mall) > 5 else None,
-                turns=rotations(g, ents) / max(1, len(ents)), rows=inserter_rows(g, ents) / max(1, len(ents)),
+                ents=ents, skipped=skipped, trust=trust,
                 keys={(e["name"], e["position"]["x"], e["position"]["y"]) for e in ents})
 
 
@@ -315,7 +360,7 @@ def stages_of(g, loaded):
             else: gain = c[1] - p[1]
             if abs(gain) > 1e-6: convert.append((grp, gain))
         extra = {i: max(0, c - prevo[i]) for i, c in b["others"].items() if i in g.E}
-        out.append(dict(label=b["label"], build=build, convert=convert, extra={i: c for i, c in extra.items() if c}, turns=b["turns"], rows=b["rows"], advanced=b["advanced"], upgrade=b["upgrade"]))
+        out.append(dict(label=b["label"], build=build, convert=convert, extra={i: c for i, c in extra.items() if c}, ents=b["ents"], advanced=b["advanced"], upgrade=b["upgrade"]))
         if over: pc, po, pk = b["groups"], b["others"], b["keys"]
         else: pc, po, pk = b["groups"], b["others"], b["keys"]
     return out
@@ -567,8 +612,8 @@ class Sim:
             drills(b * BOILER_COAL)
         return items
 
-    def place(s, items, dist, walk, ready, now, turns=0.0, rows=0.0):
-        """Walking and placing; turns, rows: rotations and separate rows of inserters per piece, by hand only. Robots take over when they are faster."""
+    def place(s, items, dist, walk, ready, now, more=0.0):
+        """Walking and placing; more: turning, aiming, recipes and so on, seconds per piece, by hand only. Robots take over when they are faster."""
         if not s.placing: return ready, False
         p = s.par; clicks = drags = 0.0
         for i, c in items.items():
@@ -576,7 +621,7 @@ class Sim:
             else: drags += c
         kinds = sum(1 for c in items.values() if c > .5)
         trip = (2 * max(0.0, dist - p["reach"]) + walk) * p["detour"] / p["walk_speed"]
-        hand = trip + kinds * p["pickup"] + clicks * p["place_click"] + drags * p["place_drag"] + (clicks + drags) * (turns * p["rotate"] + rows * p["aim"])
+        hand = trip + kinds * p["pickup"] + clicks * p["place_click"] + drags * p["place_drag"] + (clicks + drags) * more
         if s.robots_at <= now:
             bot = (clicks + drags) * (2 * min(dist, 55.0) / p["robot_speed"] + p["robot_handling"]) / p["robots"]
             if bot < hand:
@@ -627,7 +672,7 @@ class Sim:
         v = s.g.vector(items)
         for r, w in s.loads(v).items(): s.W[r] -= w
         ready, why = s.order(v, now)
-        end, slow = s.place(items, dist, walk, ready, now, st.get("turns", 0.0), st.get("rows", 0.0))
+        end, slow = s.place(items, dist, walk, ready, now, st.get("more", 0.0))
         s.blame[st["label"]]["walking and placing" if slow else why] += end - now
         heapq.heapreplace(s.slots, end)
         s.last_stage_time[k] = max(s.last_stage_time.get(k, 0), end)
@@ -835,16 +880,18 @@ POLICIES = [(.5, b, 1, p) for b, p in ((.1, 3), (.1, 8), (.2, 4), (.2, 6), (.3, 
 
 def score(g, loaded, rate=60, placing=True, fill=False, par=None, policies=POLICIES):
     """Best result over a few ways to order the work (a player would not pick a bad one)."""
-    st = stages_of(g, loaded); trouble = []
+    st = stages_of(g, loaded); trouble = []; p = {**PARAMS, **(par or {})}
+    for q in st: q["more"] = sum(handwork(g, q["ents"], p).values()) / max(1, len(q["ents"]))
     for k, b in enumerate(loaded):                           # faults that the next stage repairs only wait for it
         later = loaded[k + 1] if k + 1 < len(loaded) and len(b["keys"] & loaded[k + 1]["keys"]) > .5 * len(b["keys"]) else None
         dead = {i: n for i, n in b["dead"].items() if not later or later["dead"].get(i, 0) >= n}
         if later and not dead: continue
         if b["issues"] or b["shortages"] or dead: trouble.append(dict(label=b["label"], issues=b["issues"], shortages=b["shortages"], dead=dead))
-    p = {**PARAMS, **(par or {})}
     runs = [Sim(g, st, rate, p, placing, x, fill).run() for x in policies]
     r = min(runs, key=lambda r: (r["score"], r["silo"], r["together"][1], -len(r["together"][0])))
-    return dict(r, connections=trouble)
+    made = [e["max_rate"] for e in r["sciences"].values() if e["max_rate"] > 1]
+    made = [m for m in made if m > max(made) / 4]           # not the odd pack for the mall
+    return dict(r, connections=trouble, trust=any(b["trust"] for b in loaded), per_rate=r["person_h"] * rate / min(made) if made else math.inf, made=len(made), skipped=dict(sum((b["skipped"] for b in loaded), Counter())))
 
 
 # ---------------------------------------------------------------- report
@@ -862,7 +909,8 @@ def report(r, rate):
     out.append(f"  rocket silo researched {hm(r['silo'])}   all sciences at {rate:g}/min {hm(r['base'])}")
     if r["score"] == math.inf and r["together"][0]:
         out.append(f"  reached: {', '.join(p.split('-')[0] for p in r['together'][0])} together at {rate:g}/min after {hm(r['together'][1])}")
-    if not r["connections"]: out.append("Connections: every machine is powered, fed and emptied; no belt lane is overloaded")
+    if r["trust"]: out.append("Connections: not checked, every machine is taken to work (--trust)")
+    elif not r["connections"]: out.append("Connections: every machine is powered, fed and emptied; no belt lane is overloaded")
     for c in r["connections"]:
         out.append(f"Broken in {c['label']}: " + (", ".join(f"{n}x {i}" for i, n in c["dead"].items()) + " do nothing" if c["dead"] else "see below"))
         out += [f"  - {t}" for t in (c["issues"] + c["shortages"])[:8]] + ([f"  - and {len(c['issues'] + c['shortages']) - 8} more"] if len(c["issues"] + c["shortages"]) > 8 else [])
@@ -877,6 +925,8 @@ def report(r, rate):
         out.append(f"  {s['label'][:27]:27} {hm(s['start']):>6} {hm(s['end']):>6}  " + ", ".join(f"{name(a)} {c:.0%}" for a, c in s["limits"]) + ("" if s["complete"] else "  (not finished)"))
     out.append(f"  {'Research':27} {'0:00':>6} {'':>6}  " + ", ".join(f"{name(a)} {c:.0%}" for a, c in r["research_limits"]))
     out.append(f"Power {r['power_mw']} MW ({r['boilers']} boilers), mining {r['mining']}/min. Walking and placing by hand {r['person_h']:.1f} h, robots from {hm(r['robots_at'])}.")
+    if r["made"]: out.append(f"By hand per {rate:g} packs/min of the {r['made']} sciences it makes: {r['per_rate']:.1f} h")
+    if r["skipped"]: out.append("Left out, not from this planet: " + ", ".join(f"{c}x {i}" for i, c in r["skipped"].items()))
     for a, b in r["modules_at"]: out.append(f"Modules and beacons: made and placed from {hm(a)} to {hm(b)}")
     if r["stuck"]: out.append("Blocked: " + "; ".join(f"{a} needs {name(b)}" for a, b in r["stuck"].items()))
     return "\n".join(out)
@@ -920,7 +970,7 @@ def main(a):
         i += 1
     if not files: return print(__doc__)
     t0 = time.perf_counter()
-    loaded = [load(g, b) for f in files for b in decode(open(f).read())]
+    loaded = [load(g, b, trust="--trust" in a) for f in files for b in decode(open(f).read())]
     t1 = time.perf_counter()
     r = score(g, loaded, rate, "--no-placing" not in a, "--fill" in a, par)
     t2 = time.perf_counter()
