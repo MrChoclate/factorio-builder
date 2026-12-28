@@ -294,7 +294,7 @@ def run(b, rate=60, par=None):
             if b.at[i] == k or i in fresh: cells.setdefault((e["position"]["x"] // par["cell"], e["position"]["y"] // par["cell"]), (e["position"]["x"], e["position"]["y"]))
         d2, p2 = tour(cells.values(), p1)
         clicks = sum(c for i, c in need.items() if g.E.get(i) in S.CLICKED); drags = sum(need.values()) - clicks
-        new = [e for i, e in enumerate(b.ents) if b.at[i] == k or i in fresh]; turns, rows = S.rotations(g, new, par["cell"]), S.groups(g, new)
+        new = [e for i, e in enumerate(b.ents) if b.at[i] == k or i in fresh]; turns, rows = S.rotations(g, new, par["cell"]), S.inserter_rows(g, new)
         away = sum(1 for i, q in b.gone.items() if q == k)
         t = dict(carry=carry, walking=(d1 + max(0, d2 - par["reach"])) * walk, taking=len(need) * par["pickup"], placing=clicks * par["place_click"] + (drags + away) * par["place_drag"], turning=turns * par["rotate"], aiming=rows * par["aim"])
         start = max(ready, P + carry); end = start + t["walking"] + t["taking"] + t["placing"] + t["turning"] + t["aiming"]

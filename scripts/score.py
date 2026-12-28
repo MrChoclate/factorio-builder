@@ -233,7 +233,7 @@ def rotations(g, ents, cell=14.0):
     return turns
 
 
-def groups(g, ents):
+def inserter_rows(g, ents):
     """How many separate rows of inserters there are: neighbours side by side, of the same type and direction, are placed in one go."""
     ins = {(e["position"]["x"], e["position"]["y"]): (e["name"], e.get("direction", 0)) for e in ents if g.E.get(e["name"]) == "inserter"}
     return sum(ins.get((x, y - 1) if q[1] % 8 == 4 else (x - 1, y)) != q for (x, y), q in ins.items())
@@ -284,7 +284,7 @@ def load(g, blueprint, label=None, traced=None):
                 basic="basic-oil-processing" in {m[1] for m in mach}, advanced="advanced-oil-processing" in {m[1] for m in mach},
                 upgrade=upgrade,
                 mall=(sum(p[0] for p in mall) / len(mall), sum(p[1] for p in mall) / len(mall)) if len(mall) > 5 else None,
-                turns=rotations(g, ents) / max(1, len(ents)), rows=groups(g, ents) / max(1, len(ents)),
+                turns=rotations(g, ents) / max(1, len(ents)), rows=inserter_rows(g, ents) / max(1, len(ents)),
                 keys={(e["name"], e["position"]["x"], e["position"]["y"]) for e in ents})
 
 
