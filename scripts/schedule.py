@@ -34,11 +34,12 @@ def change(plan, rnd):
 
 
 if __name__ == "__main__":
-    a = sys.argv; opt = lambda n, d: int(a[a.index(n) + 1]) if n in a else d; t = time.time(); rnd = random.Random(opt("--seed", 0))
+    a = sys.argv; opt = lambda n, d: int(a[a.index(n) + 1]) if n in a else d; t = time.time(); out = a[2] if len(a) > 2 and a[2][0] != "-" else a[1]; rnd = random.Random(opt("--seed", 0))
     B = pickle.load(open(a[1], "rb")); goalsteps.G.finish(B); GAME = S.Game(); best = getattr(B, "plan", EMPTY); top = times(best); G = goalsteps.G; need = functools.cache(lambda s, *x: G_need(B, s, *x)); G_need = G.power_need; G.power_need = lambda b, *x: need(*x); G.finish = lambda b: None; gc.collect(); gc.freeze(); gc.set_threshold(100000, 50, 50)      # the layout stays the same, so do these once
     print("before", [round(v) for v in top], flush=True)
     with Pool(4) as pool:
         for n in range(opt("--rounds", 60)):
             tries = [change(best, rnd) for _ in range(8)]; got = list(zip(pool.map(times, tries, 1), tries)); good = min(got, key=lambda q: q[0])
-            if good[0][0] < top[0] - .01: top, best = good; print(n, [round(v) for v in top], f"{time.time() - t:.0f} s", flush=True)
-    B.plan = best; pickle.dump(B, open(a[2] if len(a) > 2 and a[2][0] != "-" else a[1], "wb")); print("after", [round(v) for v in top], best)
+            if good[0][0] < top[0] - .01:
+                top, best = good; B.plan = best; pickle.dump(B, open(out, "wb")); print(n, [round(v) for v in top], f"{time.time() - t:.0f} s", flush=True)
+    print("after", [round(v) for v in top], best)

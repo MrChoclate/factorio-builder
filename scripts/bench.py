@@ -31,6 +31,7 @@ if __name__ == "__main__":
     OUT = opt("--keep", None); LIB = G.library(); GAME = S.Game(); first = int(opt("--first", 135))
     if OUT: os.makedirs(OUT, exist_ok=True)
     with Pool(4) as p: rows = p.map(run, [Q.settings(k, 25000) for k in range(first, first + int(opt("--n", 8)))], 1)
+    for k, r in sorted((q for q in rows if isinstance(q[1], dict)), key=lambda q: q[1]["sciences"] + q[1]["robots"] / 2)[:5]: print("  ", k, {a: round(v) for a, v in r.items()})
     good = [r for _, r in rows if isinstance(r, dict)]; line = f"{a[1] if len(a) > 1 and a[1][0] != '-' else 'now':28} {len(good)}/{len(rows)} "
     if good: line += "  ".join(f"{k} {statistics.mean(r[k] for r in good):.0f}" for k in SHOW) + f"   best {min(r['sciences'] for r in good):.0f}"
     for k, r in rows:
