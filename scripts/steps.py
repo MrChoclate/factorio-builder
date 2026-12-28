@@ -31,8 +31,8 @@ import score as S
 from flow import trace
 
 # hand_share (part of the time a hand-fed machine really works), carry_factor, detour and pickup were fitted to two game runs:
-# the 30-step base ends at 5:35 here and 5:37 in the game. Steps 11 to 20 come out up to 24% too slow, the first ten up to 22% too fast.
-HAND = dict(detour=1.7, pickup=2.0, feed=0.35, visit_work=60.0, coal_work=300.0, hand_share=0.2, carry_factor=5.0, visit_walk=1.0, round_work=100.0, belt_speed=1.875, chest_s=300.0, stacks=80, cell=14.0)
+# the 30-step base ends at 5:39 here and 5:37 in the game, and all but the first eleven steps are within 8%. coal_visit: seconds to refuel one furnace and its drill.
+HAND = dict(coal_visit=2.0, detour=2.5, pickup=10.0, feed=0.35, visit_work=60.0, coal_work=300.0, hand_share=0.2, carry_factor=2.0, visit_walk=1.0, round_work=100.0, belt_speed=1.875, chest_s=300.0, stacks=80, cell=14.0)
 VIRTUAL = ("electric-mining-drill", "burner-mining-drill", "steam-engine", "boiler", "offshore-pump", "pumpjack")
 SM = {"iron-plate": "iron-ore", "copper-plate": "copper-ore", "stone-brick": "stone", "steel-plate": "iron-plate"}
 count = lambda v: sum(v.values()) if isinstance(v, dict) else v
@@ -247,7 +247,7 @@ def run(b, rate=60, par=None):
             visits = math.ceil(n * part * g.R[r]["t"] / (par["coal_work"] if grp == "smelt" and b.drilled else par["visit_work"]))      # drills bring the ore: only coal is carried
             here = at(next(iter(g.R[r]["o"]))); far = max([0.0] + [math.dist(at(i, here), here) for i in g.R[r]["i"] if i not in S.SOLID])
             carry += math.ceil(n * part * g.R[r]["t"] / unit / par["round_work"]) * 2 * max(0.0, far - par["reach"]) * walk
-            carry += par["carry_factor"] * visits * (par["feed"] * (len(g.R[r]["i"]) + .3) + par["pickup"] + par["visit_walk"])
+            carry += visits * (par["coal_visit"] if grp == "smelt" and b.drilled else par["carry_factor"] * (par["feed"] * (len(g.R[r]["i"]) + .3) + par["pickup"] + par["visit_walk"]))
         pts = {}
         for i in need:
             l = [(x, y) for c, x, y in makers.get(i, []) if c < k]
