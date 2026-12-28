@@ -38,22 +38,22 @@
   {
    "item": "iron-ore",
    "per_min": 2640,
-   "where": "west side, belts 2, 4, 5 and 7 of 10 from the north"
+   "where": "west side, belts 2, 4, 6 and 7 of 11 from the north"
   },
   {
    "item": "copper-ore",
    "per_min": 420,
-   "where": "west side, belts 3 and 6 of 10 from the north"
+   "where": "west side, belts 3 and 5 of 11 from the north"
   },
   {
    "item": "coal",
    "per_min": 690,
-   "where": "west side, belt 1 of 10 from the north; east side, belt 12 of 14 from the north"
+   "where": "west side, belt 1 of 11 from the north; east side, belt 12 of 14 from the north"
   },
   {
    "item": "stone",
    "per_min": 480,
-   "where": "west side, belts 8 and 10 of 10 from the north"
+   "where": "west side, belts 8 and 11 of 11 from the north"
   },
   {
    "item": "water",
@@ -61,6 +61,6 @@
    "where": "east side, pipe, for the power plant"
   }
  ],
- "power_kw": 22462,
+ "power_kw": 22198,
  "tested": "calculated"
 }

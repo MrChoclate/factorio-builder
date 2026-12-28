@@ -7,7 +7,7 @@ import goalbase as G, test_base as T
 from bplib import encode
 
 ORDER = [p + "-science-pack" for p in ("automation", "logistic", "chemical", "military", "production", "utility", "space")]
-PACKS = {1: 1, 2: 2, 3: 2, 4: 3, 5: 3, 6: 5, 7: 5, 8: 6, 9: 7}      # colours that a stage has
+PACKS = {1: 1, 2: 2, 3: 2, 4: 3, 5: 3, 6: 5, 7: 5, 8: 6, 9: 7, 10: 7}      # colours that a stage has
 
 
 def ports(b, stages):

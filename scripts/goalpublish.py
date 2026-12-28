@@ -5,21 +5,20 @@ Writes blueprints/base-*.txt and .json. Without a log, verify.py has to find no 
 import base64, json, math, os, pickle, re, sys, zlib
 from collections import Counter, defaultdict
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import goalbase as G, goalsteps, verify
+import goalbase as G, goalsteps, mallgen, verify
 from bplib import encode
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 SAME = "Every step also holds all steps before it, so paste it over what already stands, in the order of the book. Hold Ctrl+Shift when you paste: later steps replace stone furnaces and yellow belts of the smelters by steel furnaces and red belts on the same spot."
 row = lambda item, n, where=None: {"item": item, "per_min": n, **({"where": where} if where else {})}
 labs = lambda *p: [row(f"{j}-science-pack", 60, "straight into the labs") for j in p]
-WORDS = {"copper-plate": "copper", "iron-plate": "iron", "stone-brick": "bricks", "steel": "steel", "rg": "red and green science", "labs": "labs", "mall": "mall", "oil": "oil", "blue": "blue science", "circuits": "green circuits", "circuits2": "green circuits", "advanced": "advanced circuits",
+WORDS = {"copper-plate": "copper", "iron-plate": "iron", "stone-brick": "bricks", "steel": "steel", "rg": "red and green science", "labs": "labs", "mall": "mall", "late mall": "second mall with every other building", "oil": "oil", "blue": "blue science", "circuits": "green circuits", "circuits2": "green circuits", "advanced": "advanced circuits",
          "military": "military science and ammo", "robots": "robots", "purple": "purple science", "processing": "processing units", "frames": "robot frames", "lds": "low density structure", "yellow": "yellow science", "pad": "landing pad", "silo": "rocket silo",
          "workshop": "workshop for modules, beacons and fast assemblers", "space": "silo parts and concrete"}
-# stages in a book; the silo stands in the last step, because its materials take longest
-ROCKETS = (9,)          # the book with the last stage; the silo step is in it too
+# stages in a book
 BOOKS = {
  (1,): dict(id="base-1-bootstrap", title="Whole base 1: bootstrap and mall", stage="start", order=1,
-   summary="Starts with one assembler and one furnace: ten tiny steps with burner drills, whose products you collect by hand, then the first smelters on electric drills and the mall. The estimated time to build the whole base is @T@.",
+   summary="Keep the wood chest of the mall filled by hand: it makes the small poles and wooden chests. Starts with one assembler and one furnace: ten tiny steps with burner drills, whose products you collect by hand, then the first smelters on electric drills and the mall. The estimated time to build the whole base is @T@.",
    outputs=[row("automation-science-pack", 15, "straight into three labs")], requires=[],
    steps=["Pick a flat place of about @S@ tiles for the whole base with its ring. The blueprints move in steps of 32 tiles, so they all line up by themselves.",
           "Every step also holds all steps before it: paste it over what already stands, and only the new pieces are added. Its description lists the materials of the new pieces; start when you have them all.",
@@ -44,11 +43,17 @@ BOOKS = {
           "The step with the fastest assemblers and modules replaces assemblers on the same spot. The workshop makes them: take them from its chests, and put the modules in by hand if you have no robots.",
           "All ammo comes from the military site: the belt passes the science first, and what is left goes to the ring. To switch the ring to red ammo, paste the small blueprint \"Ring: red ammo\" of the ring book over the military site. It changes the filter of one inserter; the yellow ammo on the ring is used up by itself."],
    expansion="Go on with the last book."),
- ROCKETS: dict(id="base-5-rocket-a-minute", title="Whole base 5: one rocket a minute", stage="space", order=2,
+ (9,): dict(id="base-5-rocket-a-minute", title="Whole base 5: one rocket a minute", stage="space", order=2,
    summary="Adds the rocket silo with four productivity modules and six beacons, and rocket fuel, for one rocket a minute, while all sciences go on at 60 a minute.",
    outputs=[row("rocket", 1, "in the silo; send it by hand or let your platforms ask for it"), row("space-science-pack", 60, "from the landing pad into the labs, as fast as your platform sends it")],
    requires=["rocket-silo", "speed-module", "productivity-module", "effect-transmission", "concrete", "low-density-structure", "processing-unit", "rocket-fuel", "space-science-pack"],
    steps=["Four productivity modules go into the silo, two speed modules into each beacon, and speed modules into the machines for rocket fuel; put them in by hand if you have no robots."],
+   expansion="Go on with the last book."),
+ (10,): dict(id="base-6-second-mall", title="Whole base 6: second mall", stage="space", order=3,
+   summary="Makes every building of Nauvis that needs no space science and that the base itself does not use: rails, signals, substations, solar panels, accumulators, nuclear power, turrets, combinators, storage and more, each into its own chest. The base runs without it.",
+   outputs=[row(j, 1, "chest in the second mall") for j in mallgen.products()],
+   requires=["railway", "nuclear-power", "laser-turret", "electric-energy-accumulators", "solar-energy", "circuit-network", "bulk-inserter", "logistics-3"],
+   steps=["Every chest is limited, so the mall stops by itself once it is full. Roboports come from the robots site."],
    expansion="Next step: better modules, and foundries from Vulcanus."),
 }
 META = {
@@ -82,7 +87,7 @@ def title(st):
     if st["name"].startswith("upgrade smelters"): return "Upgrade smelters to steel furnaces and red belts"
     if st["name"].startswith("fastest"): return "Fastest assemblers and modules on the same spot"
     for q in st["name"].split(", "):
-        k = re.match(r"[a-z-]+?(?=\d*\+?$|\d)", q); w = "beacons for the silo" if q == "silo+" else k and WORDS.get(k[0])
+        k = re.match(r"[a-z -]+?(?=\d*\+?$|\d)", q); w = "beacons for the silo" if q == "silo+" else k and WORDS.get(k[0])
         if w and w not in out: out.append(w)
     out.sort(key=lambda w: w in ("iron", "copper", "bricks", "steel"))    # what is new first
     t = ", ".join(out[:3]) + (" and more" if len(out) > 3 else ""); return t[0].upper() + t[1:]
@@ -153,7 +158,7 @@ def main():
     size = " by ".join(str(-10 * int(-(max(e["position"][a] for e in b.ents) - min(e["position"][a] for e in b.ents) + 2) // 10)) for a in "xy")
     drills = Counter(); engines = pumps = 0
     for stages, m in BOOKS.items():
-        m = dict(m); steps = [s for s in doc["steps"] if (ROCKETS[0] if s is doc["steps"][-1] else s["stage"]) in stages]; book = [every[s["id"]] for s in steps]; last = stages[-1]
+        m = dict(m); steps = [s for s in doc["steps"] if s["stage"] in stages]; book = [every[s["id"]] for s in steps]; last = stages[-1]
         for s in steps:
             o = s.get("outside", {}); drills.update(o.get("electric-mining-drill", {})); engines += s["materials"].get("steam-engine", 0); pumps += o.get("pumpjack", 0)
         m["summary"] = m["summary"].replace("@T@", sys.argv[3]).replace("@U@", sys.argv[4]); m["steps"] = [t.replace("@S@", size).replace("@A@", next(s["id"] for s in doc["steps"] if s["stage"] > G.BASIC)) for t in m["steps"]]

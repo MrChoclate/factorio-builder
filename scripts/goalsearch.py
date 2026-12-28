@@ -12,7 +12,7 @@ ROBOTS = 5             # stage that ends with robots
 
 def settings(seed, n):
     r = random.Random(seed)
-    return dict(seed=seed, steps=n, cols=r.choice((3, 4, 4)), gap=r.choice((2, 3, 4)), corr=r.choice((8, 10)), late=4, mix=r.choice((9, 20, 41, 58)), walk=r.choice((.3, .5, 1)), cross=r.choice((15, 25, 40)), small=r.choice((.3, 1, 2)))
+    return dict(seed=seed, steps=n, cols=r.choice((3, 3, 3)), gap=r.choice((2, 3, 4)), corr=r.choice((8, 10)), late=4, mix=r.choice((9, 20, 41, 58)), walk=r.choice((.3, .5, 1)), cross=r.choice((15, 25, 40)), small=r.choice((.3, 1, 2)))
 
 
 def crossings(b, top):
@@ -39,7 +39,7 @@ def run(s):
         b = G.build_base(LIB, log=lambda *a: None, **s); row["why"] = str(b.bad)[:90] if b.bad else "pipes too long" if G.wide(b) else None
         if not row["why"]:
             stages = G.finish(b); row["faults"] = [q for q in verify.check(GAME, b, stages, len(G.STEPS))[0] if q[0] not in verify.NOTE] + goalgame.dark(b); r = steps.run(steps.Base(GAME, goalsteps.document(b)))
-            row.update(minutes=round(r["steps"][-1]["end"] / 60), robots=round(max(x["end"] for x in r["steps"] if "robots" in x["name"]) / 60))
+            row.update(sciences=round(r["base"] / 60), minutes=round(r["steps"][-1]["end"] / 60), robots=round(max(x["end"] for x in r["steps"] if "robots" in x["name"]) / 60))
             for name, top in (("", G.RING - 1), (" until robots", ROBOTS)): row.update({"pieces" + name: sum(e["_s"] <= top for e in b.ents), "crossings" + name: crossings(b, top), "ground" + name: ground(b, top)})
             pickle.dump(b, open(os.path.join(OUT, f"{s['seed']}.pkl"), "wb"))
     except Exception as e: row["why"] = repr(e)[:150]

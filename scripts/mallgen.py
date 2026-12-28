@@ -2,7 +2,7 @@
 Only the list of products, their machines and what comes from outside is given here. planner.py searches the rows, the order in them and the
 lanes of the belts; realize.py builds the plan. Each product goes into a chest of its own that holds one stack. Robots place these blocks.
 
-  python3 scripts/mallgen.py     what each block makes, and which buildings no site makes
+  python3 scripts/mallgen.py     what each block makes
 """
 import json, os
 import planner as P
@@ -34,6 +34,11 @@ def closure(i):
 def add(i):
     """Register a building as a product that ends in a chest; returns its name for the planner."""
     closure(i); c = CHEST + i; P.RECIPES[c] = P.RECIPES[i]; P.LIMITED[c] = 1; return c
+
+
+def products():
+    """The buildings of the late mall."""
+    return sorted(i for items, _ in BLOCKS.values() for i in items)
 
 
 def small():
@@ -73,3 +78,7 @@ def join(parts, seeds=12):
             except AssertionError: continue
             b.powered = True; return b, ins, pipes
     raise AssertionError(("no way for", b.fail))
+
+
+if __name__ == "__main__":
+    for k, (items, fluids) in BLOCKS.items(): print(k + ":", ", ".join(items), "with " + ", ".join(fluids) if fluids else "")

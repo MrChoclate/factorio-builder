@@ -1,0 +1,254 @@
+{
+ "id": "base-6-second-mall",
+ "title": "Whole base 6: second mall",
+ "stage": "space",
+ "order": 3,
+ "summary": "Makes every building of Nauvis that needs no space science and that the base itself does not use: rails, signals, substations, solar panels, accumulators, nuclear power, turrets, combinators, storage and more, each into its own chest. The base runs without it.",
+ "outputs": [
+  {
+   "item": "accumulator",
+   "per_min": 1,
+   "where": "chest in the second mall"
+  },
+  {
+   "item": "arithmetic-combinator",
+   "per_min": 1,
+   "where": "chest in the second mall"
+  },
+  {
+   "item": "big-electric-pole",
+   "per_min": 1,
+   "where": "chest in the second mall"
+  },
+  {
+   "item": "bulk-inserter",
+   "per_min": 1,
+   "where": "chest in the second mall"
+  },
+  {
+   "item": "burner-inserter",
+   "per_min": 1,
+   "where": "chest in the second mall"
+  },
+  {
+   "item": "burner-mining-drill",
+   "per_min": 1,
+   "where": "chest in the second mall"
+  },
+  {
+   "item": "centrifuge",
+   "per_min": 1,
+   "where": "chest in the second mall"
+  },
+  {
+   "item": "constant-combinator",
+   "per_min": 1,
+   "where": "chest in the second mall"
+  },
+  {
+   "item": "decider-combinator",
+   "per_min": 1,
+   "where": "chest in the second mall"
+  },
+  {
+   "item": "display-panel",
+   "per_min": 1,
+   "where": "chest in the second mall"
+  },
+  {
+   "item": "electric-furnace",
+   "per_min": 1,
+   "where": "chest in the second mall"
+  },
+  {
+   "item": "express-splitter",
+   "per_min": 1,
+   "where": "chest in the second mall"
+  },
+  {
+   "item": "express-transport-belt",
+   "per_min": 1,
+   "where": "chest in the second mall"
+  },
+  {
+   "item": "express-underground-belt",
+   "per_min": 1,
+   "where": "chest in the second mall"
+  },
+  {
+   "item": "flamethrower-turret",
+   "per_min": 1,
+   "where": "chest in the second mall"
+  },
+  {
+   "item": "gate",
+   "per_min": 1,
+   "where": "chest in the second mall"
+  },
+  {
+   "item": "heat-exchanger",
+   "per_min": 1,
+   "where": "chest in the second mall"
+  },
+  {
+   "item": "heat-pipe",
+   "per_min": 1,
+   "where": "chest in the second mall"
+  },
+  {
+   "item": "land-mine",
+   "per_min": 1,
+   "where": "chest in the second mall"
+  },
+  {
+   "item": "laser-turret",
+   "per_min": 1,
+   "where": "chest in the second mall"
+  },
+  {
+   "item": "medium-electric-pole",
+   "per_min": 1,
+   "where": "chest in the second mall"
+  },
+  {
+   "item": "nuclear-reactor",
+   "per_min": 1,
+   "where": "chest in the second mall"
+  },
+  {
+   "item": "passive-provider-chest",
+   "per_min": 1,
+   "where": "chest in the second mall"
+  },
+  {
+   "item": "power-switch",
+   "per_min": 1,
+   "where": "chest in the second mall"
+  },
+  {
+   "item": "programmable-speaker",
+   "per_min": 1,
+   "where": "chest in the second mall"
+  },
+  {
+   "item": "pump",
+   "per_min": 1,
+   "where": "chest in the second mall"
+  },
+  {
+   "item": "radar",
+   "per_min": 1,
+   "where": "chest in the second mall"
+  },
+  {
+   "item": "rail",
+   "per_min": 1,
+   "where": "chest in the second mall"
+  },
+  {
+   "item": "rail-chain-signal",
+   "per_min": 1,
+   "where": "chest in the second mall"
+  },
+  {
+   "item": "rail-signal",
+   "per_min": 1,
+   "where": "chest in the second mall"
+  },
+  {
+   "item": "rail-support",
+   "per_min": 1,
+   "where": "chest in the second mall"
+  },
+  {
+   "item": "selector-combinator",
+   "per_min": 1,
+   "where": "chest in the second mall"
+  },
+  {
+   "item": "small-lamp",
+   "per_min": 1,
+   "where": "chest in the second mall"
+  },
+  {
+   "item": "solar-panel",
+   "per_min": 1,
+   "where": "chest in the second mall"
+  },
+  {
+   "item": "steam-turbine",
+   "per_min": 1,
+   "where": "chest in the second mall"
+  },
+  {
+   "item": "storage-chest",
+   "per_min": 1,
+   "where": "chest in the second mall"
+  },
+  {
+   "item": "substation",
+   "per_min": 1,
+   "where": "chest in the second mall"
+  },
+  {
+   "item": "train-stop",
+   "per_min": 1,
+   "where": "chest in the second mall"
+  }
+ ],
+ "requires": [
+  "railway",
+  "nuclear-power",
+  "laser-turret",
+  "electric-energy-accumulators",
+  "solar-energy",
+  "circuit-network",
+  "bulk-inserter",
+  "logistics-3"
+ ],
+ "steps": [
+  "Every step also holds all steps before it, so paste it over what already stands, in the order of the book. Hold Ctrl+Shift when you paste: later steps replace stone furnaces and yellow belts of the smelters by steel furnaces and red belts on the same spot.",
+  "Every chest is limited, so the mall stops by itself once it is full. Roboports come from the robots site.",
+  "The power plant is part of the steps: 255 steam engines at the end of this book, on coal from the east side."
+ ],
+ "expansion": "Next step: better modules, and foundries from Vulcanus.",
+ "inputs": [
+  {
+   "item": "iron-ore",
+   "per_min": 11040,
+   "where": "west side, belts 2, 4, 6 and 7 of 11 from the north; north side, belts 4 and 5 of 6 from the west; east side, belts 2, 3, 4, 8 and 9 of 14 from the north"
+  },
+  {
+   "item": "copper-ore",
+   "per_min": 8280,
+   "where": "west side, belts 3, 5 and 10 of 11 from the north; east side, belts 6, 7, 10 and 11 of 14 from the north"
+  },
+  {
+   "item": "coal",
+   "per_min": 6660,
+   "where": "west side, belt 1 of 11 from the north; north side, belts 1 and 2 of 6 from the west; east side, belts 1, 12, 13 and 14 of 14 from the north"
+  },
+  {
+   "item": "stone",
+   "per_min": 2070,
+   "where": "west side, belts 8, 9 and 11 of 11 from the north; north side, belts 3 and 6 of 6 from the west; east side, belt 5 of 14 from the north"
+  },
+  {
+   "item": "water",
+   "per_min": 46080,
+   "where": "east side, pipe, for the power plant"
+  },
+  {
+   "item": "crude-oil",
+   "per_min": 20600,
+   "where": "north side, pipe"
+  },
+  {
+   "item": "water",
+   "per_min": 57700,
+   "where": "north side, pipe"
+  }
+ ],
+ "power_kw": 154231,
+ "tested": "calculated"
+}

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Goal-down optimiser: cut a finished base into small building steps with the materials of each, for steps.py and the scripted player.
-Usage: goalsteps.py base.pkl steps.json [--cap 2500]
+Usage: goalsteps.py base.pkl steps.json [--cap 3300]
 Inside a stage producers come before consumers, so that a step works as soon as it stands. The bootstrap comes first: burner drills and
 furnaces, then the assemblers of the mall that make parts for all the others, fed by hand until their belts arrive."""
 import base64, json, math, os, pickle, sys, zlib
@@ -43,7 +43,7 @@ def order(b, keys, s):
 def stacks(c): return sum(math.ceil(n / STACK.get(k, 100 if "belt" in k or "wall" in k or "pipe" in k else 50)) for k, n in c.items())
 
 
-def cut(b, cap=2500, ring=False):
+def cut(b, cap=3300, ring=False):
     """[(stage, name, entities, hand fed)]"""
     by = defaultdict(lambda: defaultdict(list)); out = []; ups = defaultdict(list)
     for e in b.ents:
@@ -99,7 +99,7 @@ def wire(b, cuts, silo):
     for x, _, z, _ in b.wires:
         if x in poles and z in poles: near[x].add(z); near[z].add(x)
     done = set(); root = None
-    for s, _, l, _ in place_silo(cuts, silo, lambda c: c[1]):
+    for s, _, l, _ in place_silo(cuts, silo, lambda c: c[1], lambda c: c[0]):
         new = {e["entity_number"] for e in l} & set(poles); done |= new
         if not done: continue
         root = root or min(done); fits = {n for n, e in poles.items() if e["_s"] <= s}
@@ -123,10 +123,10 @@ def wire(b, cuts, silo):
             live = set(reach(root, done))
 
 
-def place_silo(l, silo, name):
-    """The steps with the silo later, because its materials take long to make."""
+def place_silo(l, silo, name, stage):
+    """The steps with the silo later, because its materials take long to make. Only the stages after its own come after it."""
     l = list(l); i = next((i for i, x in enumerate(l) if "silo" in (name(x).split(", ") if isinstance(name(x), str) else name(x))), None)
-    if i is not None: l.insert(min(len(l) - 1, i + silo), l.pop(i))
+    if i is not None: x = l.pop(i); l.insert(min(next((n for n, q in enumerate(l) if stage(q) > stage(x)), len(l)), i + silo), x)
     return l
 
 
@@ -153,7 +153,7 @@ def supply_power(b, cuts, last):
         l.extend(new)
 
 
-def document(b, cap=2500, silo=99):
+def document(b, cap=3300, silo=99):
     """silo: steps that the silo waits, because its processing units take long to make."""
     G.finish(b); last = max(e["_s"] for e in b.ents if e["_s"] < G.RING); at = {}; done = Counter(); steps = []; kw = 0; engines = 0; tier = 0
     ox, oy = b.origin; where = defaultdict(list)
@@ -195,7 +195,7 @@ def document(b, cap=2500, silo=99):
         st["materials"] = dict(m); st["stacks"] = stacks(m)
         if any(e.get("recipe") in BASIC for e in l): st["recipe_first"] = BASIC
         steps.append(st)
-    steps = place_silo(steps, silo, lambda x: x["name"])
+    steps = place_silo(steps, silo, lambda x: x["name"], lambda x: x["stage"])
     for i, x in enumerate(steps): x["id"] = f"{i + 1:02}"
     max((x for x in steps if x["stage"] <= 2), key=lambda x: x["id"])["stop_feeding"] = True      # the first real smelters feed the mall now; bringing coal to the bootstrap costs more than it gives
     most = base.limits({k: max(x["materials"].get(k, 0) for x in steps) for k in {k for x in steps for k in x["materials"]}})      # the mall keeps enough of everything for the biggest step
@@ -209,6 +209,6 @@ def document(b, cap=2500, silo=99):
 
 
 if __name__ == "__main__":
-    b = pickle.load(open(sys.argv[1], "rb")); doc = document(b, int(sys.argv[sys.argv.index("--cap") + 1]) if "--cap" in sys.argv else 2500)
+    b = pickle.load(open(sys.argv[1], "rb")); doc = document(b, int(sys.argv[sys.argv.index("--cap") + 1]) if "--cap" in sys.argv else 3300)
     json.dump(doc, open(sys.argv[2], "w"))
     for s in doc["steps"]: print(s["id"], s["stage"], s["pieces"], s["stacks"], "hand" if s.get("hand_fed") else "", s["name"][:80], s.get("outside", ""), dict(s.get("burner", {})))

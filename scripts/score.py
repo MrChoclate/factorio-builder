@@ -467,6 +467,21 @@ class Sim:
         return b
 
     # ---- run one order through the queues; returns when it is ready and what held it up
+    def by_hand(s, v, lo):
+        """Seconds of crafting that the spare first machine ("hand") takes over, per recipe: from the machines that would finish last, so that all are done at the same time."""
+        g, q, l = s.g, s.q, []
+        for r, n in v.items():
+            if r in g.R and n > 1e-9:
+                k = q[group_of(g, r)]
+                if k.total > 1e-9 and s.handable(r): w = n * g.R[r]["t"]; l.append((r, w, k.serve(w, lo, False), k.total))
+        if not l: return {}
+        a, z = lo, min(1e7, max(x[2] for x in l)); over = lambda T: {r: min(w, (t - T) * c) for r, w, t, c in l if t > T}
+        for _ in range(10):
+            m = (a + z) / 2
+            if q["hand"].serve(sum(over(m).values()), lo, False) < m: z = m
+            else: a = m
+        return over(z)
+
     def order(s, v, now):
         g, q, lo = s.g, s.q, max(0.0, now - s.par["lookback"])
         fin, why, end, last = {}, {}, now, None
@@ -491,6 +506,7 @@ class Sim:
                     if u > t: t, w = u, k
             for o in OIL: fin[o], why[o] = t, w
             if t > end: end, last = t, w
+        share = s.by_hand(v, lo)
         for r in sorted((r for r in v if r in g.R), key=s.depth):
             n = v[r]
             if s.prepaid.get(r):
@@ -501,7 +517,7 @@ class Sim:
                 if fin.get(i, 0) > up: up, uw = fin[i], why[i]
             qk = q[k]
             if qk.total <= 1e-9: k = "hand"
-            elif qk.cap <= 1e-9 and s.handable(r) and q["hand"].serve(n * rec["t"], lo, False) < qk.serve(n * rec["t"], lo, False): k = "hand"
+            elif r in share: up = max(up, q["hand"].serve(share[r], lo)); n -= share[r] / rec["t"]
             t = q[k].serve(n * rec["t"], lo)
             up += rec["t"] if n else 0
             if t >= up: fin[r], why[r] = t, k

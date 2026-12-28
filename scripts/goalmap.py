@@ -6,7 +6,7 @@ from PIL import Image, ImageDraw, ImageFont
 import goalbase
 
 NAMES = {"rg": "red + green", "robots": "robots", "silo": "silo", "pad": "landing pad", "military": "military, ammo", "blue": "blue, engines", "circuits": "green circuits", "circuits2": "green circuits", "advanced": "advanced circuits", "oil": "oil, plastic, rocket fuel", "processing": "processing units",
-         "lds": "low density", "purple": "purple", "yellow": "yellow", "frames": "frames", "workshop": "workshop", "space": "silo parts", "labs": "labs", "mall": "mall", "plant": "power plant", "steel": "steel", "boot": "bootstrap"}
+         "lds": "low density", "purple": "purple", "yellow": "yellow", "frames": "frames", "workshop": "workshop", "space": "silo parts", "labs": "labs", "mall": "mall", "late mall": "second mall", "plant": "power plant", "steel": "steel", "boot": "bootstrap"}
 STAGE = {1: (226, 160, 70), 2: (214, 200, 90), 3: (190, 140, 110), 4: (92, 168, 226), 5: (110, 130, 220), 6: (226, 110, 120), 7: (240, 150, 170), 8: (190, 120, 220), 9: (160, 90, 190), 10: (150, 205, 120), 11: (90, 200, 190), goalbase.RING: (200, 200, 200), goalbase.WALL: (130, 130, 130)}
 
 if __name__ == "__main__":
@@ -25,6 +25,6 @@ if __name__ == "__main__":
         X = bl.box; X = (34, -3, 41, 4) if k == "pad" else X; cx, cy = at(x + (X[0] + X[2] + 1) / 2, y + (X[1] + X[3] + 1) / 2); f = font(30 if bl.bp and X[3] - X[1] > 12 else 24); t = d.textbbox((cx, cy), name, font=f, anchor="mm")
         d.rectangle((t[0] - 5, t[1] - 4, t[2] + 5, t[3] + 4), fill=(20, 20, 24)); d.text((cx, cy), name, font=f, anchor="mm", fill=(255, 255, 255))
     x = 12
-    for s, t in ((1, "start, mall"), (2, "red, green"), (3, "ammo, steel"), (4, "blue"), (5, "robots"), (6, "purple"), (7, "upgrades"), (8, "yellow"), (9, "rocket/min"), (goalbase.RING, "ring, wall")):
-        d.rectangle((x, 14, x + 26, 40), fill=STAGE[s]); d.text((x + 36, 27), t, font=font(24), anchor="lm", fill=(255, 255, 255)); x += 190
+    for s, t in ((1, "start, mall"), (2, "red, green"), (3, "ammo, steel"), (4, "blue"), (5, "robots"), (6, "purple"), (7, "upgrades"), (8, "yellow"), (9, "rocket/min"), (10, "second mall"), (goalbase.RING, "ring, wall")):
+        d.rectangle((x, 14, x + 26, 40), fill=STAGE[s]); d.text((x + 36, 27), t, font=font(24), anchor="lm", fill=(255, 255, 255)); x += 175
     im.save(sys.argv[2]); print(im.size)
