@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build the platforms in orbit in a headless Factorio, measure them, then fly the ship around the inner planets.
 Usage: python3 scripts/test_space.py <factorio dir> [minutes] [space-science inner-ship]
-SEED=1 starts with a full hub, LEVEL is the turret damage research, TRACE=1 and DETAIL=1 print more.
+PARK is the minutes parked at each planet of ROUTE (default 1, vulcanus,fulgora,gleba). SEED=1 starts with a full hub, LEVEL is the turret damage research, TRACE=1 and DETAIL=1 print more.
 SHIP=<file> flies another ship blueprint instead, without marking it as tested."""
 import json, os, re, shutil, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
@@ -10,13 +10,16 @@ LUA = r'''
 local BP = helpers.json_to_table([==[@BP@]==])
 local FLY = @FLY@
 local function lost() local n = 0; for _, k in pairs(storage.lost or {}) do n = n + k end; return n end
-local ROUTE = {"vulcanus", "nauvis", "fulgora", "nauvis", "gleba", "nauvis"}
+local ROUTE = {@ROUTE@}
 local function used(p)  -- totals of a platform: thruster fluids, electricity, ammo
   local t, f = {}, game.forces.player.get_fluid_production_statistics(p.surface)
   for _, n in pairs{"thruster-fuel", "thruster-oxidizer"} do t[#t+1] = n .. " made " .. math.floor(f.get_input_count(n)) .. " burned " .. math.floor(f.get_output_count(n)) end
   local i, st = game.forces.player.get_item_production_statistics(p.surface), p.surface.global_electric_network_statistics
   t[#t+1] = "magazines made " .. i.get_input_count("firearm-magazine") .. " used " .. i.get_output_count("firearm-magazine")
   if st then local e = 0; for _, v in pairs(st.input_counts) do e = e + v end; t[#t+1] = "MJ " .. math.floor(e / 1e6) end
+  local mods, wait = 0, p.surface.count_entities_filtered{name="item-request-proxy"}
+  for _, e in pairs(p.surface.find_entities_filtered{type={"assembling-machine", "furnace"}}) do mods = mods + e.get_module_inventory().get_item_count() end
+  t[#t+1] = "modules in machines " .. mods .. " machines still waiting " .. wait
   t[#t+1] = "slots " .. #p.hub.get_inventory(defines.inventory.hub_main)
   return table.concat(t, " ")
 end
@@ -56,8 +59,6 @@ local function put(p, str, id)
   n = s.count_entities_filtered{name="tile-ghost"}
   if n > 0 then log("RESULT " .. id .. " FLOOR NOT CONNECTED " .. n) end
   for pass = 1, 2 do for _, g in pairs(s.find_entities_filtered{name="entity-ghost"}) do if g.valid then g.revive() end end end
-  -- the modules the hub would bring
-  for _, g in pairs(s.find_entities_filtered{name="item-request-proxy"}) do local m = g.proxy_target.get_module_inventory(); for _, i in pairs(g.item_requests) do m.insert{name=i.name, count=i.count} end g.destroy() end
   local left = {}; for _, g in pairs(s.find_entities_filtered{name="entity-ghost"}) do left[g.ghost_name] = (left[g.ghost_name] or "") .. " " .. g.position.x .. "," .. g.position.y end
   if next(left) then log("RESULT " .. id .. " GHOST LEFT " .. serpent.line(left)) end
   log("RESULT " .. id .. " built, entities " .. before .. " -> " .. s.count_entities_filtered{force="player"} .. " tiles " .. s.count_tiles_filtered{name="space-platform-foundation"})
@@ -74,8 +75,10 @@ script.on_init(function()
     local p = f.create_space_platform{name=id, planet="nauvis", starter_pack="space-platform-starter-pack"}
     p.apply_starter_pack()
     put(p, BP[id], id)
+    -- the hub has to install the modules by itself, as in a real build
+    for _, g in pairs(p.surface.find_entities_filtered{name="item-request-proxy"}) do for _, i in pairs(g.item_requests) do p.hub.insert{name=i.name, count=i.count} end end
     if @SEED@ then for _, k in pairs(p.surface.find_entities_filtered{name="storage-tank"}) do k.insert_fluid{name=k.position.x < -1 and "thruster-fuel" or "thruster-oxidizer", amount=25000} end end
-    if @SEED@ then for n, k in pairs{["firearm-magazine"]=1100, ["iron-ore"]=200, carbon=200, ice=200} do p.hub.insert{name=n, count=k} end end
+    if @SEED@ then for n, k in pairs{["firearm-magazine"]=@MAGS@, ["iron-ore"]=200, carbon=200, ice=200} do p.hub.insert{name=n, count=k} end end
     storage.p[id] = p; storage.last[id] = {}
   end
 end)
@@ -83,6 +86,7 @@ script.on_event(defines.events.on_entity_died, function(ev)
   if ev.entity.force.name ~= "player" then return end
   local n = ev.entity.name
   storage.lost = storage.lost or {}; storage.lost[n] = (storage.lost[n] or 0) + 1
+  log("RESULT lost " .. n .. " at " .. ev.entity.position.x .. "," .. ev.entity.position.y .. " to " .. (ev.cause and ev.cause.name or "?") .. " minute " .. math.floor(ev.tick / 3600))
   if n == "space-platform-hub" then log("RESULT SHIP DESTROYED"); storage.p = {} end
 end)
 script.on_event(defines.events.on_space_platform_changed_state, function(ev)
@@ -95,7 +99,7 @@ script.on_event(defines.events.on_tick, function(ev)
     for _, id in pairs{"inner-ship"} do if storage.p[id] then
       local recs = {}
       for _, n in pairs(ROUTE) do
-        local w = {{type="time", compare_type="and", ticks=3600}}
+        local w = {{type="time", compare_type="and", ticks=n == "nauvis" and 3600 or @PARK@ * 3600}}
         -- fill up with ammo at Nauvis, where nothing attacks; elsewhere just unload and go
         if n == "nauvis" then w[2] = {type="item_count", compare_type="and", condition={first_signal={type="item", name="firearm-magazine"}, comparator=">=", constant=@MAGS@}} end
         recs[#recs+1] = {station=n, wait_conditions=w}
@@ -161,15 +165,16 @@ if __name__ == "__main__":
     minutes = int(sys.argv[2]) if len(sys.argv) > 2 else 45
     bp = {i: open(os.path.join(ROOT, "blueprints", i + ".txt")).read().strip() for i in ("space-science", "inner-ship")}
     if os.environ.get("SHIP"): bp["inner-ship"] = open(os.environ["SHIP"]).read().strip()  # compare with another ship
+    route = os.environ.get("ROUTE", "vulcanus,fulgora,gleba").split(",")
     def one(i):
-        lua = LUA.replace("@BP@", json.dumps(bp)).replace("@FLY@", os.environ.get("FLY", "1")).replace("@MAGS@", os.environ.get("MAGS", "900")).replace("@SEED@", "true" if os.environ.get("SEED") else "false").replace("@TRACE@", "true" if os.environ.get("TRACE") else "false").replace("@LEVEL@", os.environ.get("LEVEL", "5")).replace("@IDS@", '{"%s"}' % i).replace("@DETAIL@", "true" if os.environ.get("DETAIL") else "false")
+        lua = LUA.replace("@BP@", json.dumps(bp)).replace("@FLY@", os.environ.get("FLY", "1")).replace("@MAGS@", os.environ.get("MAGS", "900")).replace("@SEED@", "true" if os.environ.get("SEED") else "false").replace("@TRACE@", "true" if os.environ.get("TRACE") else "false").replace("@PARK@", os.environ.get("PARK", "1")).replace("@ROUTE@", ", ".join(f'"{x}", "nauvis"' for x in route)).replace("@LEVEL@", os.environ.get("LEVEL", "5")).replace("@IDS@", '{"%s"}' % i).replace("@DETAIL@", "true" if os.environ.get("DETAIL") else "false")
         out = factorio(sys.argv[1], lua, minutes * 3600 + 1)
         ok = not any(w in l for l in out for w in ("GHOST LEFT", "REMOVES", "NOT CONNECTED", "DESTROYED", "rror"))
         if i == "space-science":
             rate = re.findall(r"space-science-pack \+([\d.]+)", "\n".join(out)); steady = [float(x) for x in rate[1:]]; ok = ok and sum(steady) / len(steady) >= 58
         else:  # back at Nauvis from every planet without losing a single building
             stops = re.findall(r" at (\w+) minute [\d.]+ lost 0", "\n".join(out))
-            ok = ok and {"vulcanus", "fulgora", "gleba"} <= set(stops) and stops[-1] == "nauvis"
+            ok = ok and set(route) <= set(stops) and stops[-1] == "nauvis"
         return out + [f"{i} {'PASS' if ok else 'FAIL'}"], ok
     ids = sys.argv[3:] or ["space-science", "inner-ship"]
     path = os.path.join(ROOT, "scripts", "tested.json")

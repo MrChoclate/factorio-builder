@@ -47,11 +47,16 @@ function bounds(list) {
   return list.length ? { x: a, y: b, width: Math.ceil(c - a), height: Math.ceil(d - b) } : { x: 0, y: 0, width: 0, height: 0 };
 }
 
+/** The modules in a building, as [name, how many]. */
+const modules = e => (Array.isArray(e.items) ? e.items : []).filter(i => /-module/.test(i.id?.name))
+  .map(i => [i.id.name, (i.items?.in_inventory ?? []).reduce((n, q) => n + (q.count ?? 1), 0)]);
+
 export function summarise(bp) {
   const counts = {};
   for (const e of bp.entities ?? []) {
     const n = (e.quality && e.quality !== 'normal' ? e.quality + '-' : '') + e.name;
     counts[n] = (counts[n] ?? 0) + 1;
+    for (const [name, n] of modules(e)) counts[name] = (counts[name] ?? 0) + n;
   }
   const { width, height } = bounds(boxes(bp));
   return { width, height, counts: Object.entries(counts).sort((a, b) => b[1] - a[1]) };
@@ -150,8 +155,28 @@ function drawSprites(g, list, b, s, art, seen) {
   const around = (x, y, test) => DIRS.map(([dx, dy]) => test(at(x, y), at(x + dx, y + dy)) ? 1 : 0);
   const ground = [], standing = [], arms = [], icons = [], shadows = [];
 
+  // cargo bays join the hub or the bay they touch
+  const cargo = list.filter(i => /^cargo-bay$|^space-platform-hub$/.test(i.e.name));
+  cargo.forEach((p, i) => cargo.slice(i + 1).forEach(q => {
+    const x = Math.max(p.x, q.x), y = Math.max(p.y, q.y), w = Math.min(p.x + p.w, q.x + q.w) - x, h = Math.min(p.y + p.h, q.y + q.h) - y;
+    if (Math.max(w, h) < 1 || Math.min(w, h) !== 0) return;
+    const X = (x + w / 2 - b.x) * s, Y = (y + h / 2 - b.y) * s, W = (w ? Math.min(w, 2) : 1.6) * s, H = (h ? Math.min(h, 2) : 1.6) * s;
+    arms.push(() => {
+      g.fillStyle = '#2b2d2f'; g.fillRect(X - W / 2, Y - H / 2, W, H);
+      g.fillStyle = '#8d8f8c'; g.fillRect(X - W / 2 + s * .12, Y - H / 2 + s * .12, W - s * .24, H - s * .24);
+      g.fillStyle = '#c9a13b'; g.fillRect(X - (w ? W / 2 - s * .12 : s * .1), Y - (h ? H / 2 - s * .12 : s * .1), w ? W - s * .24 : s * .2, h ? H - s * .24 : s * .2);
+    });
+  }));
+
   for (const item of list) {
     const { e, tile, dir, w, h } = item;
+    // modules sit in a row along the bottom edge
+    const slots = tile ? [] : modules(e).flatMap(([name, n]) => Array(n).fill(name));
+    slots.forEach((name, i) => icons.push(() => {
+      const z = Math.min(s * .8, w * s / slots.length), X = (e.position.x - b.x) * s + (i - (slots.length - 1) / 2) * z, Y = (item.y + h - b.y) * s - z * .55;
+      g.fillStyle = 'rgb(20 20 20 / .75)'; g.fillRect(X - z / 2, Y - z / 2, z, z);
+      art.icon(g, name, X, Y, z * .92);
+    }));
     if (tile) { ground.push(() => { g.fillStyle = '#6a6760'; g.fillRect((item.x - b.x) * s, (item.y - b.y) * s, s, s); }); continue; }
     const { x, y } = e.position, n = e.name, [dx, dy] = DIRS[dir];
     if (isBelt(n)) {
