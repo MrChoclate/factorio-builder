@@ -10,23 +10,25 @@ Builds a whole base from the goal (60 of each science a minute) instead of chang
 | 4. Places | `layout.py` | Simulated annealing: short belts, few and short trips from the mall |
 | 5. Belts and pipes | `compose.py`, `beltroute.c` | Splitters, pipes, then all belts at once |
 | 6. Search | `goalsearch.py` | Many layouts, each with its pieces, belt crossings, ground and estimated time; seeded and bounded |
+| 6b. Is a change better? | `bench.py` | Builds the same 8 layouts after every change of the generator and prints the means, in 45 seconds |
+| 6c. Order of building | `schedule.py` | For one layout: moves parts between steps of the same stage and keeps what makes the estimate better; four minutes for 45 rounds |
 | 7. Check | `verify.py` | In five seconds: does every machine of every stage get its inputs, its power and an exit for its product |
 | 8. Proof | `goalgame.py` | Runs the ten stages in a headless Factorio; `goalmap.py` draws the base |
 | 9. Steps | `goalsteps.py`, `steps.py` | Cuts the base into 30 building steps with their materials, and scores the time to build them; `playthrough/play.py` lets a scripted player build them in the game |
 
-    python3 scripts/goalsearch.py OUT --first 70 --n 100                    # about 10 minutes on 4 cores; needs networkx
-    python3 scripts/verify.py OUT/143.pkl                                   # must end with "faults: 0"
-    python3 scripts/goalsteps.py OUT/143.pkl steps.json && python3 scripts/steps.py steps.json      # estimated times
-    python3 scripts/goalpublish.py OUT/143.pkl - "5 h 52 min" "4 h 55 min"  # writes blueprints/base-*; the times are estimates
+    python3 scripts/goalsearch.py OUT --first 135 --n 14                     # about 10 minutes on 4 cores; needs networkx
+    python3 scripts/verify.py OUT/138.pkl                                   # must end with "faults: 0"
+    python3 scripts/goalsteps.py OUT/138.pkl steps.json && python3 scripts/steps.py steps.json      # estimated times
+    python3 scripts/goalpublish.py OUT/138.pkl - "6 h 14 min" "5 h 14 min"  # writes blueprints/base-*; the times are estimates
 
 Do not play the whole base for every change. Compare layouts with the estimate (it said 4 h 55 min for a base that took 4 h 45 min in the game), check them with `verify.py`, and use the game only for one block or a few steps when the script cannot settle a question:
 
-    python3 scripts/goalgame.py FACTORIO_DIR OUT/143.pkl 1 15 1 20 10 25 15 30 180 1 1 > GAME_LOG      # full production test; give GAME_LOG instead of - to goalpublish.py
+    python3 scripts/goalgame.py FACTORIO_DIR OUT/138.pkl 1 15 1 20 10 25 15 30 180 1 1 > GAME_LOG      # full production test; give GAME_LOG instead of - to goalpublish.py
     python3 scripts/playthrough/play.py FACTORIO_DIR steps.json 95 --out PLAY --last 14                # the first 14 steps, 95 minutes of play
 
 The published base is six books of small steps on one 32-tile grid, the ammo ring with its turrets, and the wall. The blueprint of a step also holds all steps before it, so it is clear where to paste it; its description lists only the new pieces. The first ten steps are the bootstrap (`bootstrap()` in `blocks.py`): burner drills and furnaces, then assemblers fed by hand that make the parts of the mall. The plan assumes that a burner drill may stand anywhere on ore.
 
-The published base is layout 143. Its times are estimates: 2 h 27 min until robots, 4 h 55 min until all sciences run, 5 h 52 min until the last piece, of which the second mall takes the last half hour. `verify.py` finds no fault. It was not played.
+The published base is layout 138 with the building order of `schedule.py`. Estimated: 2 h 33 min until robots, 5 h 14 min until all sciences run, 6 h 14 min until the last piece, of which the second mall takes the last 40 minutes. In the game the scripted player had robots at 3 h 06 min; the layout before it (143) needed 3 h 26 min and was estimated at 2 h 45 min. Compare times only between runs of the same version of the estimate: it was made slower twice to fit the game.
 
 The score of handwork (`handwork()` in `score.py`): 2 seconds for each turn of a piece, a new aim for each row of inserters that is not beside the last one, less time for a machine that touches an equal one in line, more for one that is out of line, and one drag for a straight belt. Ore, coal, stone, water and oil count as supplied where a belt or pipe for them starts.
 
@@ -46,7 +48,16 @@ The score of handwork (`handwork()` in `score.py`): 2 seconds for each turn of a
 - The second mall stands last (stage 10) and makes every building that needs no space science and that no other site makes. The base runs without it.
 - Inserters of one type and direction stand side by side where the machines allow it (`group_arms()` in `bplib.py`).
 
+## How to work on it
+1. Find what costs the most time (`steps.py --log`), change one thing, run `bench.py`. Drop a change that does not gain within a quarter of an hour of work.
+2. `schedule.py` on the best layout.
+3. `playthrough/play.py ... 160 --last 16` builds the first two hours in the game in three minutes. Do this after every change of the bootstrap or the mall: the estimate said that three of four bootstraps were good, and the game showed 10 to 40 minutes of waiting for one starved part.
+
 ## What we learned
+- The mall's pipe makers stand last on the iron belt and get nothing in the first two hours. A pipe maker in the bootstrap ended a wait of ten minutes for three pipes.
+- Gears hold up the bootstrap: more makers of drills and splitters took them away from everything else and cost 40 minutes, two more gear makers saved 15.
+- The first smelters stand at the bottom of the west line, beside the mall (`upend()` in `layout.py`), so the first belts are short.
+- Water for the power plant comes from the south: the pipe from the east needed 190 pipes before the first real machine ran.
 - The estimate jumped by 25 minutes between nearly equal layouts, because the spare first assembler helped either with cable or with nothing. It now helps the machine that would finish last (`by_hand()` in `score.py`), and good layouts differ by a few minutes only.
 - Steps of up to 3,300 pieces are about 20 minutes faster than steps of up to 2,500, because fewer steps wait for a full set of materials.
 - Layouts with four columns fail with the second mall, because their pipes get too long.

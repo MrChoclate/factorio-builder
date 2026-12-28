@@ -125,7 +125,7 @@ def describe(p, st, better):
     if drill: t.append("Drills on ore: " + ", ".join(f"{n} {k} on {name(j)}" for j, (n, k) in drill.items()) + ".")
     rest = [f"{n} {name(j)}" for j, n in o.items() if j != "electric-mining-drill"]
     if rest: t.append("Not in the blueprint: " + ", ".join(rest) + ".")
-    if st["materials"].get("offshore-pump"): t.append("The offshore pump goes on the nearest shore: lead its water to the pipe on the " + ("side where the oil comes in." if st["stage"] > 1 else "east side of the base."))
+    if st["materials"].get("offshore-pump"): t.append("The offshore pump goes on the nearest shore: lead its water to the pipe on the " + ("side where the oil comes in." if st["stage"] > 1 else "south side of the base, below the power plant."))
     if better: t.append(f"{better} pieces replace older ones on the same spot: paste this step with Ctrl+Shift (super force build), or the old pieces stay.")
     p["label"] = f"{st['id']} {title(st)}"; p["description"] = "\n".join(t)
 
@@ -163,7 +163,7 @@ def main():
             o = s.get("outside", {}); drills.update(o.get("electric-mining-drill", {})); engines += s["materials"].get("steam-engine", 0); pumps += o.get("pumpjack", 0)
         m["summary"] = m["summary"].replace("@T@", sys.argv[3]).replace("@U@", sys.argv[4]); m["steps"] = [t.replace("@S@", size).replace("@A@", next(s["id"] for s in doc["steps"] if s["stage"] > G.BASIC)) for t in m["steps"]]
         m["inputs"] = [row(j, n * goalsteps.PER_DRILL, where(b, j, last)) for j, n in drills.items()]
-        m["inputs"].append(row("water", 360 * math.ceil(engines / 2), "east side, pipe, for the power plant"))
+        m["inputs"].append(row("water", 360 * math.ceil(engines / 2), "south side, pipe, for the power plant"))
         if pumps: m["inputs"] += [row(j, 100 * round(made[j] / 100 * pumps / sum(s.get("outside", {}).get("pumpjack", 0) for s in doc["steps"])), f"{'north' if b.wells[j][1] < b.ring[1] + 40 else 'south'} side, pipe") for j in made]
         m["steps"] = ([SAME] if stages != (1,) else []) + m["steps"] + [f"The power plant is part of the steps: {engines} steam engines at the end of this book, on coal from the east side."]
         book = {"blueprint_book": {"item": "blueprint-book", "label": m["title"], "blueprints": [{**d, "index": i} for i, d in enumerate(book)], "active_index": 0, "version": book[0]["blueprint"]["version"]}}

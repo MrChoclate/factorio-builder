@@ -32,36 +32,36 @@
  ],
  "steps": [
   "Every step also holds all steps before it, so paste it over what already stands, in the order of the book. Hold Ctrl+Shift when you paste: later steps replace stone furnaces and yellow belts of the smelters by steel furnaces and red belts on the same spot.",
-  "The refineries start on basic oil. Step 18 switches them to advanced oil, which the robots need, so research advanced oil processing before you paste it.",
+  "The refineries start on basic oil. Step 22 switches them to advanced oil, which the robots need, so research advanced oil processing before you paste it.",
   "The base places no roboports: put them where you want robots to work, then drop robots in.",
   "The power plant is part of the steps: 62 steam engines at the end of this book, on coal from the east side."
  ],
  "expansion": "Go on with the last book.",
  "inputs": [
   {
-   "item": "iron-ore",
-   "per_min": 4320,
-   "where": "west side, belts 2, 4, 6 and 7 of 11 from the north"
-  },
-  {
    "item": "copper-ore",
    "per_min": 1920,
-   "where": "west side, belts 3 and 5 of 11 from the north"
+   "where": "west side, belts 5 and 9 of 11 from the north"
   },
   {
-   "item": "coal",
-   "per_min": 2160,
-   "where": "west side, belt 1 of 11 from the north; north side, belt 1 of 6 from the west; east side, belt 12 of 14 from the north"
+   "item": "iron-ore",
+   "per_min": 4320,
+   "where": "west side, belts 3, 6, 7 and 8 of 11 from the north"
   },
   {
    "item": "stone",
    "per_min": 480,
-   "where": "west side, belts 8 and 11 of 11 from the north"
+   "where": "west side, belts 4 and 11 of 11 from the north"
+  },
+  {
+   "item": "coal",
+   "per_min": 2160,
+   "where": "west side, belt 10 of 11 from the north; north side, belt 1 of 6 from the west; east side, belt 12 of 14 from the north"
   },
   {
    "item": "water",
    "per_min": 11160,
-   "where": "east side, pipe, for the power plant"
+   "where": "south side, pipe, for the power plant"
   },
   {
    "item": "crude-oil",
@@ -74,6 +74,6 @@
    "where": "north side, pipe"
   }
  ],
- "power_kw": 53327,
+ "power_kw": 54135,
  "tested": "calculated"
 }

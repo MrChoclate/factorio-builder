@@ -32,10 +32,10 @@ import score as S
 from flow import trace
 
 # hand_share (part of the time a hand-fed machine really works), carry_factor, detour, pickup and coal_visit (seconds to refuel one
-# furnace and its drill) were fitted to game runs. The 37-step base ends step 28 at 4:05 here and 4:16 in the game, and the last
-# piece at 5:58 and 5:36; two older 28-step bases end within 4%. fill: in four runs all six sciences ran at 60 a minute 13 to 19 minutes
-# after the last piece that they need. The score does not see an empty lane in the mall.
-HAND = dict(fill=900.0, coal_visit=2.0, detour=1.8, pickup=3.0, feed=0.35, visit_work=60.0, coal_work=300.0, hand_share=0.2, mall_share=1.0, carry_factor=1.0, visit_walk=1.0, round_work=100.0, belt_speed=1.875, chest_s=300.0, stacks=80, cell=14.0)
+# furnace and its drill) were fitted to game runs. Layout 138 ends step 15 at 2:00 here and 2:01 in the game, and step 22 at 4:37 and 4:44.
+# Runs in which a part of the mall starved were up to 40 minutes slower in the game: the score does not see an empty lane.
+# fill: in four runs all six sciences ran at 60 a minute 13 to 19 minutes after the last piece that they need.
+HAND = dict(fill=900.0, coal_visit=2.0, detour=2.2, pickup=6.0, feed=0.35, visit_work=60.0, coal_work=300.0, hand_share=0.1, carry_factor=1.0, visit_walk=1.0, round_work=100.0, belt_speed=1.875, chest_s=300.0, stacks=80, cell=14.0)
 VIRTUAL = ("electric-mining-drill", "burner-mining-drill", "steam-engine", "boiler", "offshore-pump", "pumpjack")
 SM = {"iron-plate": "iron-ore", "copper-plate": "copper-ore", "stone-brick": "stone", "steel-plate": "iron-plate"}
 count = lambda v: sum(v.values()) if isinstance(v, dict) else v
@@ -319,7 +319,7 @@ def run(b, rate=60, par=None):
             if not h and byhand[grp] > 0 and grp != "lab":         # belts feed this now: nobody carries for the hand-fed ones any more
                 for m in b.mach:
                     if m[8] and m[3] == grp and b.at[m[0]] <= k and m[0] not in off and not (grp == "smelt" and m[0] in b.drilled): off.add(m[0]); byhand[grp] -= 1; s.q[grp].add(end, -g.M[m[1]]["speed"] * par["hand_share"])
-            s.activate(grp, end + d / par["belt_speed"], g.M[speed[i] if i in speed else n]["speed"] * ok * (par["mall_share"] if not h and r in g.E else 1.0) * (par["hand_share"] if h and i not in b.drilled and n != "lab" else 1.0))
+            s.activate(grp, end + d / par["belt_speed"], g.M[speed[i] if i in speed else n]["speed"] * ok * (par["hand_share"] if h and i not in b.drilled and n != "lab" else 1.0))
             if h and i not in off: byhand[grp] += 1
             if grp == "refinery" and not s.adv_stage: s.adv_stage = [end]; s.adv = max(end, s.unlock.get("advanced-oil-processing", math.inf))
         for i, o, n in b.swap.get(k, []):                      # a faster machine on the spot of an old one
