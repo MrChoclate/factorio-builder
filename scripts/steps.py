@@ -301,18 +301,18 @@ def run(b, rate=60, par=None):
         issue, prev = max(now, prev), start; P = end; pos = p2
     while s.techs:
         if not s.research(max(s.TR, 0.0), 99): break
-    s.stages, s.size = [], []; r = result(s, b)
+    s.stages, s.size = [], []; r = result(s, b, par["fill"])
     r.update(steps=log, spent=dict(spent), stuck=stuck, power_short=short, placed=P)
     return r
 
 
-def result(s, b):
+def result(s, b, fill):
     """When everything that stands can carry the target, with the furnaces and miners that are really there."""
     target = {p: s.rate / 60 for p in S.SCIENCES}; need = s.loads(s.g.vector(target)); out = {}
     for p in S.SCIENCES:
         t, short = s.when(s.loads(s.g.vector({p: s.rate / 60}))); out[p] = (max(t, s.unlock.get(p, math.inf)), short)
     t, short = s.when(need); t = max([t] + [s.unlock.get(p, math.inf) for p in S.SCIENCES]); silo = s.unlock.get("rocket-silo", math.inf)
-    t += par["fill"]                                        # after the last piece the chains still have to fill
+    t += fill                                        # after the last piece the chains still have to fill
     return dict(score=max(t, silo), silo=silo, base=t, missing=short, sciences={p: a for p, (a, _) in out.items()}, techs=dict(s.unlock), blame={k: round(v) for k, v in sorted(s.blame["steps"].items(), key=lambda x: -x[1])[:6]})
 
 
