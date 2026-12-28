@@ -75,6 +75,7 @@ def south(ys, wet):
     return max(ys) + 16 - min(wet) <= max(wet) - min(ys) + 28
 
 
+SMALL = .3           # tiles of belt that one tile of ground until robots is worth
 CROSS = 25           # tiles that one crossing of two belts is worth
 CORE = 5             # up to this stage, which brings the robots, everything is placed by hand
 
@@ -107,7 +108,7 @@ def cost(site, links):
     for f, ts in P.items():                                     # pipes wider than PIPE_SPAN stand still in the game
         u = [t[0] for t in ts]; v = [t[1] for t in ts] + [a[1] - 14] * (f in ("crude", "water")); w, h = max(u) - min(u), max(v) - min(v); pipe += 2 * (w + h); over = max(w, h) - PIPE_SPAN + 12
         if over > 0: pipe += 600 + 40 * over
-    return L + CROSS * X + WALK * far + pipe + .1 * area(a) + .3 * area(e)
+    return L + CROSS * X + WALK * far + pipe + .1 * area(a) + SMALL * area(e)
 
 
 def shuffled(item, rnd):

@@ -38,6 +38,7 @@ The published base is layout 717. Its times are estimates. In the game: every st
 - The mall (`mall.py`): machines in rows with a shared pair of belts on each side, one input lane per material, so that few belts serve many machines. The makers of parts stand in the middle, and the makers of belts last, because they use the most.
 
 ## What we learned
+- Ground until robots is mostly the sites themselves (74 %); belts between sites are 20 %, pipes and poles 6 %. Tighter gaps and more weight on that ground (`small` in `goalsearch.py`) gave 33,000 to 32,000 tiles instead of 35,000, but with 25 to 45 % more crossings until robots and up to 10 minutes more. A gap under 8 tiles between columns fails. The room left is inside the oil, circuit and military sites, which keep space free for machines of later stages.
 - Why a compact mall is better: the old one had 18 belts per machine and its chests were 123 tiles apart. The new one makes the same with 1,093 pieces instead of 1,490, and in the game with 80 % more value a minute after 40 minutes. In the first 11 minutes it makes a little less.
 - Modules, beacons and steel furnaces take the shops half an hour. The steps that need them come after yellow science is placed, so the player builds meanwhile: 45 minutes less in the game.
 - A belt full of yellow ammo does not block red ammo: turrets take what comes once they are empty. With 190 firing turrets none ran dry in two hours after the switch.

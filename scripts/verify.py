@@ -54,6 +54,7 @@ def main(a):
     for k in [int(v) for v in a[1:]] or range(1, len(G.STEPS) + 1):
         bad, slow, f = check(g, b, stages, k); wrong += k == len(G.STEPS) and sum(q[0] not in NOTE for q in bad)
         print(f"stage {k}: {len(f.mach)} machines, {sum(not m['ok'] for m in f.mach)} do not work"); [print("  note" if q[0] in NOTE else "  FAULT" if k == len(G.STEPS) else "  waits", *q) for q in bad]; [print("  slow", q) for q in slow]
+        if k == len(G.STEPS): print("  a minute:", ", ".join(f"{p[:-13]} {f.made(p):.0f}" for p in sorted({m["recipe"] for m in f.mach if (m["recipe"] or "").endswith("science-pack")})))
     print("faults:", wrong); return 1 if wrong else 0
 
 

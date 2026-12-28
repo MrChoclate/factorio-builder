@@ -12,7 +12,7 @@ ROBOTS = 5             # stage that ends with robots
 
 def settings(seed, n):
     r = random.Random(seed)
-    return dict(seed=seed, steps=n, cols=r.choice((3, 4, 4)), gap=r.choice((3, 4, 5, 6)), corr=r.choice((6, 8, 10, 12)), late=r.choice((4, 4, 5)), mix=r.choice((9, 20, 41, 58)), walk=r.choice((.3, .5, 1)), cross=r.choice((15, 25, 40)))
+    return dict(seed=seed, steps=n, cols=r.choice((3, 4, 4)), gap=r.choice((2, 3, 4)), corr=r.choice((8, 10)), late=4, mix=r.choice((9, 20, 41, 58)), walk=r.choice((.3, .5, 1)), cross=r.choice((15, 25, 40)), small=r.choice((.3, 1, 2)))
 
 
 def crossings(b, top):
@@ -34,7 +34,7 @@ def ground(b, top):
 
 
 def run(s):
-    row = dict(s); s = dict(s); t = time.time(); G.layout.WALK, G.layout.CROSS = s.pop("walk"), s.pop("cross")
+    row = dict(s); s = dict(s); t = time.time(); G.layout.WALK, G.layout.CROSS, G.layout.SMALL = s.pop("walk"), s.pop("cross"), s.pop("small")
     try:
         b = G.build_base(LIB, log=lambda *a: None, **s); row["why"] = str(b.bad)[:90] if b.bad else "pipes too long" if G.wide(b) else None
         if not row["why"]:
