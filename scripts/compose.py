@@ -124,7 +124,7 @@ def compose(site, links, label="Goal-down base", margin=14, iters=80, pipe_order
     own = {}
     for k, (bl, x, y, st) in site.items(): b.tag = st; n0 = len(b.ents); b.paste(bl.bp, x, y, k); own.update({i: k for i in range(n0 + 1, len(b.ents) + 1)})
     for bl, x, y, _ in site.values(): b.keepout |= {(x + t[0], y + t[1]) for t in getattr(bl.bp, "room", ())}
-    b.nets, b.ports, nets, b.net_users = {}, {}, [], []; b.part = own      # part: entity number: key of the block it belongs to
+    b.nets, b.ports, nets, b.net_users, b.net_rate, b.trunk = {}, {}, [], [], [], {}; b.part = own      # part: entity number: key of the block it belongs to
     def mine(k): b.part.update({i: k for i in range(b_n[0] + 1, len(b.ents) + 1)}); b_n[0] = len(b.ents)
     b_n = [len(b.ents)]
     users = defaultdict(list); feeds = defaultdict(list)
@@ -137,7 +137,8 @@ def compose(site, links, label="Goal-down base", margin=14, iters=80, pipe_order
         bl, x, y, st = site[p]; (tx, ty), d, _ = bl.outs[o]; tx += x; ty += y
         (dx, dy), (sx, sy) = VEC[d], ((0, 1) if d in (E, W) else (1, 0)); b.tag = st      # s: across the belt
         us.sort(key=lambda u: (site[u[1]][3], len(feeds[u[1], u[0]]) > 1, site[u[1]][2]))
-        n = len(us)
+        n = len(us); n0 = len(b.ents); left = sum(u[2] for u in us)
+        def mark(rate): b.trunk.update({e['entity_number']: rate for e in b.ents[n0:] if e['entity_number'] not in b.trunk})      # items a minute on the belt behind the output
         for i, (j, c, r) in enumerate(us):
             if i == n - 1: start[p, o, c, j] = ((tx, ty), d); break
             free = lambda up: all((tx + dx * q + sx * m, ty + dy * q + sy * m) not in busy and (tx + dx * q + sx * m, ty + dy * q + sy * m) not in b.tile for q in (0, 1, 2) for m in ([-1] if up else [1]))
@@ -146,10 +147,10 @@ def compose(site, links, label="Goal-down base", margin=14, iters=80, pipe_order
                 if up is not None: break
                 b.add("transport-belt", tx, ty, d); tx += dx; ty += dy
             assert up is not None, ("no room to split", p, o)
-            b.splitter(tx - sx * up, ty - sy * up, d); pass
+            b.splitter(tx - sx * up, ty - sy * up, d); mark(left); left -= r
             if len(feeds[c, j]) == 1 and len(feeds[us[-1][1], us[-1][0]]) > 1: b.ents[-1]["output_priority"] = "left" if up == (d in (E, N)) else "right"
             tx += dx; ty += dy; m = -1 if up else 1; start[p, o, c, j] = ((tx + sx * m, ty + sy * m), d)
-            b.add("transport-belt", tx, ty, d); tx += dx; ty += dy
+            b.add("transport-belt", tx, ty, d); mark(left); tx += dx; ty += dy
         mine(p)
     for (c, j), fs in feeds.items():
         bl, x, y, st = site[c]; (tx, ty), d, _ = bl.ins[j]; tx += x; ty += y; goals = [((tx, ty), d)]
@@ -159,7 +160,7 @@ def compose(site, links, label="Goal-down base", margin=14, iters=80, pipe_order
             else: b.add("transport-belt", tx, ty, d); b.splitter(tx, ty - dy, d); goals = [((tx, ty - 2 * dy), d), ((tx + 1, ty - 2 * dy), d)]
             mine(c); fs = sorted(fs, key=lambda f: start[f[0], f[1], c, j][0][1])
         for (p, o, r), (g, gd) in zip(fs, goals):
-            s, sd = start[p, o, c, j]; b.net_users.append((p, c)); nets.append((s, sd, g, gd, max(st, site[p][3], 0 if p == "boot" else getattr(bl, "start", {}).get(j, 0))))
+            s, sd = start[p, o, c, j]; b.net_users.append((p, c)); b.net_rate.append(r); nets.append((s, sd, g, gd, max(st, site[p][3], 0 if p == "boot" else getattr(bl, "start", {}).get(j, 0), getattr(site[p][0], "first", {}).get(o, 0))))
     xs, ys = [t[0] for t in b.tile], [t[1] for t in b.tile]
     box = box or (min(xs), min(ys), max(xs) + margin, max(ys) + margin)
     # pipes first; belts pass under them. Tiles in front of belt ends stay free.

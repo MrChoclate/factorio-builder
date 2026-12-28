@@ -1,47 +1,53 @@
-"""Goal-down optimiser, step 5: try many layouts of the whole base, with the score of its building steps. Bounded by the number of layouts, repeatable.
-First --n fresh layouts, then --rounds rounds that change the best eight a little.
-Usage: goalsearch.py OUT_FOLDER [--first 0] [--n 64] [--rounds 0] [--jobs 4] [--late STAGE] [--from LOG]     --from: go on from the layouts of an earlier search"""
+#!/usr/bin/env python3
+"""Goal-down optimiser, step 5: try many layouts of the whole base. Bounded by the number of layouts, repeatable by seed.
+Usage: goalsearch.py OUT_FOLDER [--first 0] [--n 64] [--steps 25000] [--jobs 4]
+Writes OUT/<seed>.pkl for each base that works and OUT/log.jsonl: pieces, belt crossings, ground and the estimated time, whole and until robots. Needs networkx."""
 import json, os, pickle, random, sys, time
 from multiprocessing import Pool
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import goalbase as G, goalsteps, score as S, steps
-from goalbase import encode
+
+ROBOTS = 5             # stage that ends with robots
 
 
-def settings(seed):
-    rnd = random.Random(seed)
-    return dict(seed=seed, steps=rnd.choice((10000, 20000)), cols=rnd.choice((2, 2, 3)), gap=rnd.choice((4, 5, 6, 7)), corr=rnd.choice((12, 14, 16, 18)), late=LATE or rnd.choice((5, 6, 8, 99)), walk=rnd.choice((.7, 1, 1.5, 2)))
+def settings(seed, n):
+    r = random.Random(seed)
+    return dict(seed=seed, steps=n, cols=r.choice((3, 4, 4)), gap=r.choice((3, 4, 5, 6)), corr=r.choice((6, 8, 10, 12)), late=r.choice((4, 4, 5)), mix=r.choice((9, 20, 41, 58)), walk=r.choice((.3, .5, 1)), cross=r.choice((15, 25, 40)))
 
 
-def change(seed, row):
-    """Settings for a small change of a finished layout."""
-    rnd = random.Random(seed); s = {k: row[k] for k in ("cols", "gap", "corr", "late", "walk")}
-    s["gap"] = max(3, s["gap"] + rnd.choice((-1, 0, 0, 1))); s["corr"] = max(9, s["corr"] + rnd.choice((-2, -1, 0, 0, 1))); s["walk"] = round(s["walk"] * rnd.choice((.7, 1, 1, 1.4)), 2)
-    return dict(s, seed=seed, steps=rnd.choice((20, 100, 400, 1500)), start=row["columns"])
+def crossings(b, top):
+    """Spots where one belt runs under another one, among the pieces up to a stage."""
+    level, upright = set(), set(); born = {t: e["_s"] for t, e in b.tile.items()}
+    for flat, p, q in b.bsegs:
+        if born.get(p, 99) <= top: (level if flat else upright).update((x, y) for x in range(p[0], q[0] + 1) for y in range(p[1], q[1] + 1))
+    n = len(level & upright)
+    for t in level ^ upright:
+        e = b.tile.get(t)
+        if e and "transport-belt" in e["name"] and e["_s"] <= top: n += (e.get("direction", 0) in (4, 12)) != (t in level)
+    return n
+
+
+def ground(b, top):
+    """Tiles of the 8 x 8 squares with pieces up to a stage, without the power plant, the ammo ring and the belt that feeds it."""
+    feed = lambda n: n in b.net_of and b.net_users[b.net_of[n]][1] == "ring"
+    return 64 * len({(t[0] // 8, t[1] // 8) for t, e in b.tile.items() if e["_s"] <= top and b.part.get(e["entity_number"]) not in ("plant", "ring") and not feed(e["entity_number"])})
 
 
 def run(s):
-    s = settings(s) if isinstance(s, int) else s; seed = s["seed"]; t = time.time(); row = dict(s, score=None)
-    G.layout.WALK = s.pop("walk")
+    row = dict(s); s = dict(s); t = time.time(); G.layout.WALK, G.layout.CROSS = s.pop("walk"), s.pop("cross")
     try:
-        b = G.build_base(LIB, log=lambda *a: None, **s); row.update(cost=round(b.cost), columns=b.columns)
-        if b.bad: row["why"] = "belts: " + str(b.bad)[:80]
-        else:
-            r = steps.run(steps.Base(GAME, goalsteps.document(b))); row.update(score=r["score"] if not r["stuck"] else None, silo=r["silo"], why=r["stuck"], pieces=len(b.ents), spent={k: round(v / 60) for k, v in r["spent"].items()})
-            if not r["stuck"] and r["score"] < float("inf"): pickle.dump(b, open(os.path.join(OUT, f"{seed}.pkl"), "wb"))
-            else: row["score"], row["why"] = None, row["why"] or "not at 60: " + str(r["missing"])[:300]
-    except Exception as e: row["why"] = repr(e)[:120]
-    row["seconds"] = round(time.time() - t, 1); return row
+        b = G.build_base(LIB, log=lambda *a: None, **s); row["why"] = str(b.bad)[:90] if b.bad else "pipes too long" if G.wide(b) else None
+        if not row["why"]:
+            G.finish(b); r = steps.run(steps.Base(GAME, goalsteps.document(b)))
+            row.update(minutes=round(r["steps"][-1]["end"] / 60), robots=round(max(x["end"] for x in r["steps"] if "robots" in x["name"]) / 60))
+            for name, top in (("", G.RING - 1), (" until robots", ROBOTS)): row.update({"pieces" + name: sum(e["_s"] <= top for e in b.ents), "crossings" + name: crossings(b, top), "ground" + name: ground(b, top)})
+            pickle.dump(b, open(os.path.join(OUT, f"{s['seed']}.pkl"), "wb"))
+    except Exception as e: row["why"] = repr(e)[:150]
+    row["seconds"] = round(time.time() - t); return row
 
 
 if __name__ == "__main__":
     a = sys.argv; opt = lambda n, d: int(a[a.index(n) + 1]) if n in a else d
-    LATE = opt("--late", 0); OUT = a[1]; os.makedirs(OUT, exist_ok=True); LIB = G.library(); GAME = S.Game(); t = time.time()
-    n, first = opt("--n", 64), opt("--first", 0); rows = [json.loads(l) for l in open(a[a.index("--from") + 1])] if "--from" in a else []; old = rows
-    with Pool(opt("--jobs", 4)) as p, open(os.path.join(OUT, "log.jsonl"), "a") as log:
-        for k in range(bool(old), 1 + opt("--rounds", 0)):
-            best = sorted((r for r in rows if r["score"]), key=lambda r: r["score"])[:8]; ids = range(first + k * n, first + k * n + n)
-            for r in p.imap_unordered(run, [change(i, best[i % len(best)]) for i in ids] if k else ids):
-                rows.append(r); log.write(json.dumps(r) + "\n"); log.flush()
-            print(f"round {k}: best {min([r['score'] for r in rows if r['score']], default=0) / 60:.1f} min after {time.time() - t:.0f} s", flush=True)
-    print("search", round(time.time() - t), "s")
+    OUT = a[1]; os.makedirs(OUT, exist_ok=True); LIB = G.library(); GAME = S.Game(); first = opt("--first", 0)
+    with Pool(opt("--jobs", 4)) as p, open(os.path.join(OUT, "log.jsonl"), "a") as f:
+        for r in p.imap_unordered(run, [settings(k, opt("--steps", 25000)) for k in range(first, first + opt("--n", 64))]): f.write(json.dumps(r) + "\n"); f.flush(); print(r, flush=True)

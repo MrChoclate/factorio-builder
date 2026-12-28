@@ -4,14 +4,14 @@ import numpy as np
 N, E, S, W = 0, 4, 8, 12
 VEC = {N: (0, -1), E: (1, 0), S: (0, 1), W: (-1, 0)}
 OPP = {N: S, S: N, E: W, W: E}
-SIZE = {"assembling-machine-1": 3, "assembling-machine-2": 3, "chemical-plant": 3, "oil-refinery": 5,
+SIZE = {"assembling-machine-1": 3, "assembling-machine-2": 3, "assembling-machine-3": 3, "chemical-plant": 3, "oil-refinery": 5,
         "storage-tank": 3, "stone-furnace": 2, "burner-mining-drill": 2, "steel-furnace": 2, "beacon": 3, "gun-turret": 2, "roboport": 4, "lab": 3, "rocket-silo": 9, "cargo-landing-pad": 8}
 CHEM = [((-1, -2), "in"), ((1, -2), "in"), ((-1, 2), "out"), ((1, 2), "out")]
 PORTS = {"chemical-plant": CHEM,
          "oil-refinery": [((-1, 3), "in"), ((1, 3), "in"), ((-2, -3), "out"), ((0, -3), "out"), ((2, -3), "out")],
-         "assembling-machine-2": [((0, -2), "in")],
+         "assembling-machine-2": [((0, -2), "in")], "assembling-machine-3": [((0, -2), "in")],
          "storage-tank": [((-1, -2), "any"), ((2, 1), "any"), ((1, 2), "any"), ((-2, -1), "any")]}
-KW = {"assembling-machine-1": 75, "assembling-machine-2": 150, "chemical-plant": 210, "oil-refinery": 420, "lab": 60, "rocket-silo": 250,
+KW = {"assembling-machine-1": 75, "assembling-machine-2": 150, "assembling-machine-3": 375, "chemical-plant": 210, "oil-refinery": 420, "lab": 60, "rocket-silo": 250,
       "beacon": 480, "roboport": 100, "inserter": 13, "long-handed-inserter": 18, "fast-inserter": 46}
 POLES = {"medium-electric-pole": (3, 9.0), "small-electric-pole": (2, 7.5)}
 
@@ -59,7 +59,7 @@ class BP:
         """fluids: {port index: net name}"""
         e = self.add(name, x, y, d, recipe=recipe, **kw)
         for i, (p, _) in enumerate(PORTS.get(name, [])):
-            if name == "assembling-machine-2" and not fluids:
+            if name in ("assembling-machine-2", "assembling-machine-3") and not fluids:
                 break
             dx, dy = rot(p, d)
             t = (x + dx, y + dy)
@@ -223,12 +223,18 @@ class BP:
         self.bsegs += [(a, mv(p), mv(q)) for a, p, q in sub.bsegs]
 
     def mirror(self):
-        """Mirror left to right (belts, inserters and machines without fluids)."""
-        flip = {E: W, W: E}
+        """Mirror left to right. Machines with fluids must have their ports in the middle of their north and south sides."""
+        flip = {E: W, W: E}; side = {"left": "right", "right": "left"}; m = lambda t: (-t[0] - 1, t[1])
         for e in self.ents:
             e["position"]["x"] = -e["position"]["x"]
             if e.get("direction", 0) in flip:
                 e["direction"] = flip[e["direction"]]
+            for k in ("input_priority", "output_priority"):
+                if e.get(k) in side: e[k] = side[e[k]]
+        self.pipes = {m(t): (n, {flip.get(o, o) for o in d}) for t, (n, d) in self.pipes.items()}
+        self.segs = [(a, *sorted((m(p), m(q)))) for a, p, q in self.segs]
+        self.ports = {m(t): [(flip.get(i, i), n) for i, n in l] for t, l in self.ports.items()}
+        if hasattr(self, "room"): self.room = {m(t) for t in self.room}
         self.tile = {(-x - 1, y): e for (x, y), e in self.tile.items()}
         self.bsegs = [(a, *sorted(((-p[0] - 1, p[1]), (-q[0] - 1, q[1])))) for a, p, q in self.bsegs]
         return self
@@ -349,6 +355,7 @@ class BP:
             if e["_s"] == k or (e["_s"] < k and not only):
                 num[e["entity_number"]] = len(num) + 1; up = e.get("_up")      # _up: (stage, name) of the better piece that replaces this one
                 out.ents.append({**{a: v for a, v in e.items() if a[0] != "_"}, "entity_number": len(num), "name": up[1] if up and up[0] <= k else e["name"]})
+                if e.get("_ms", 0) > k: out.ents[-1].pop("items")                # _ms: stage that brings the modules
         out.tile = {t: out.ents[num[e["entity_number"]] - 1] for t, e in self.tile.items() if e["entity_number"] in num}
         out.wires = [[num[a], c, num[b], d] for a, c, b, d in self.wires if a in num and b in num]
         out.powered = True

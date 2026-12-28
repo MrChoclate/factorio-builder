@@ -9,18 +9,29 @@ Builds a whole base from the goal (60 of each science a minute) instead of chang
 | 3. Plan | `goalbase.py` | From the science blocks down to plates and ore: one source per consumer, columns of furnaces made to measure |
 | 4. Places | `layout.py` | Simulated annealing: short belts, few and short trips from the mall |
 | 5. Belts and pipes | `compose.py`, `beltroute.c` | Splitters, pipes, then all belts at once |
-| 6. Search | `goalsearch.py` | Many layouts with the real score, then small changes of the best ones; seeded and bounded |
-| 7. Proof | `goalgame.py` | Runs the eleven stages in a headless Factorio; `goalmap.py` draws the base |
-| 8. Steps | `goalsteps.py`, `steps.py` | Cuts the base into 36 building steps with their materials, and scores the time to build them; `playthrough/play.py` lets a scripted player build them in the game |
+| 6. Search | `goalsearch.py` | Many layouts, each with its pieces, belt crossings, ground and estimated time; seeded and bounded |
+| 7. Proof | `goalgame.py` | Runs the nine stages in a headless Factorio; `goalmap.py` draws the base |
+| 8. Steps | `goalsteps.py`, `steps.py` | Cuts the base into 30 building steps with their materials, and scores the time to build them; `playthrough/play.py` lets a scripted player build them in the game |
 
-    python3 scripts/goalsearch.py OUT --first 25000 --n 68 --jobs 4       # 3 minutes; --from OLD/log.jsonl goes on from an earlier search
-    python3 scripts/goalgame.py FACTORIO_DIR OUT/94047.pkl 1 20 1 20 1 20 15 1 1 30 150 5 5 > GAME_LOG      # minutes per stage; ring and wall come last
-    python3 scripts/goalsteps.py OUT/94047.pkl steps.json && python3 scripts/steps.py steps.json --log
-    python3 scripts/goalpublish.py OUT/94047.pkl GAME_LOG "5 h 30 min" "4 h 21 min"               # writes blueprints/base-*
+    python3 scripts/goalsearch.py OUT --first 700 --n 48                    # about 10 minutes on 4 cores; needs networkx
+    python3 scripts/goalgame.py FACTORIO_DIR OUT/719.pkl 1 15 1 20 10 25 15 30 180 1 1 > GAME_LOG      # minutes per stage; ring and wall come last
+    python3 scripts/goalsteps.py OUT/719.pkl steps.json && python3 scripts/playthrough/play.py FACTORIO_DIR steps.json 330 --out PLAY
+    python3 scripts/goalpublish.py OUT/719.pkl GAME_LOG "4 h 45 min" "4 h 18 min"               # writes blueprints/base-*
 
 The published base is five books of small steps on one 32-tile grid, the ammo ring with its turrets, and the wall. The blueprint of a step also holds all steps before it, so it is clear where to paste it; its description lists only the new pieces. The first ten steps are the bootstrap (`bootstrap()` in `blocks.py`): burner drills and furnaces, then assemblers fed by hand that make the parts of the mall. The plan assumes that a burner drill may stand anywhere on ore.
 
+The published base is layout 719 with three poles added by hand at the silo; the blocks have them now, so a new search gives a base that differs a little (26,073 instead of 26,213 pieces).
+
+## The plan of the base
+- One site per product. Only smelters, and green circuits, stand at more than one place, because one red belt cannot carry them. Parts such as cable, gears and pipes are made beside their users, because they need more belt than what they become.
+- Sites that must run before purple science start with assembler 2. A late step turns them into assembler 3 with modules and beacons on the same spot; the workshop makes these.
+- Ore for purple and yellow science comes in from the east. Which smelter feeds which site is chosen with a planarity test (`tangle()` in `goalbase.py`): the belts between sites form a graph, and the fewest links that have to go before it can be drawn flat is a floor for the crossings.
+- All ammo comes from the military site. Its belt passes the science first and the rest goes to the ring. The filter of one inserter decides between yellow and red ammo for the ring.
+
 ## What we learned
+- Modules, beacons and steel furnaces take the shops half an hour. The steps that need them come after yellow science is placed, so the player builds meanwhile: 45 minutes less in the game.
+- A belt full of yellow ammo does not block red ammo: turrets take what comes once they are empty. With 190 firing turrets none ran dry in two hours after the switch.
+- Four silo beacons without power cost 40 % of the rockets, and nothing complained. `dark()` in `goalgame.py` now checks every machine before a game starts.
 - A trip to the mall costs as much time as placing many belts. Counting trips per kind of machine, instead of machines, took the score from 3:45 to 3:20.
 - The game found what the checker missed: a pipe beside a fluid port that the recipe does not use fills with the wrong fluid (`shut()` in `blocks.py`), and one block made 17 instead of 20 a minute because its lanes were uneven.
 - The score does not see that the mall hangs on one belt. In the game its iron lane ran dry, so gears got their own iron belt, whose rest refills the lane for the south row (`makers` in `base.py`).
@@ -44,7 +55,7 @@ The published base is five books of small steps on one 32-tile grid, the ammo ri
 - Purple science takes every productivity module from the belt, and the player waited an hour for four of them. A chest beside one module maker (`module_chest()`) keeps enough, and the step then waits for nothing.
 - Test the last stage for three hours, not one. The first version made a rocket a minute until its belts were empty, then fell to 0.65: each fuel site has one plant for cracking light oil, which is too few, so light oil backed up, the refineries ran at 71 % and petroleum gas ran short. Productivity modules in the solid fuel plants did not help. Three speed modules in each of the four crackers did: 0.97 rockets a minute in the staged test and 1.05 when everything is pasted at once, both steady for more than an hour.
 - Machines whose modules come later (`late()` in `goalsteps.py`) stand without them first; pasting the later step adds the modules.
-- Layout 94047 in the game: all science sites at 4 h 21 min, last piece at 5 h 30 min, power plant included.
+- Layout 94047 in the game: all science sites at 4 h 21 min, last piece at 5 h 30 min, power plant included. Layout 719, with one site per product: 4 h 18 min and 4 h 45 min.
 - The mall needs chests as big as the biggest step and full belts of iron, or the player waits for it (seen in the scripted game run, not in the score).
 - Bigger steps are faster than many small ones once the mall runs, because every step costs a walk. Only the bootstrap gains from tiny steps, since each pair of drill and furnace pays for the next.
 - Gears are the bottleneck of the first hour. One more gear assembler, fed by a belt instead of by hand, brings the mall forward by 15 minutes in the score.
@@ -52,4 +63,4 @@ The published base is five books of small steps on one 32-tile grid, the ammo ri
 - Advanced oil needs blue science, so the refineries have to start on basic oil.
 
 ## Not in a generated base
-Mines, pumpjacks and the two offshore pumps. Some intermediates are made in several blocks (circuits, gears). Red chests were replaced by steel chests, because the mall has no advanced circuits.
+Mines, pumpjacks and the two offshore pumps. Red chests were replaced by steel chests, because the mall has no advanced circuits.

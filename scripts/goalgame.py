@@ -6,7 +6,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import goalbase as G, test_base as T
 from bplib import encode
 
-PACKS = {1: 1, 2: 2, 3: 2, 4: 3, 5: 4, 6: 4, 7: 5, 8: 6, 9: 6, 10: 7, 11: 7}      # colours that a stage has
+ORDER = [p + "-science-pack" for p in ("automation", "logistic", "chemical", "military", "production", "utility", "space")]
+PACKS = {1: 1, 2: 2, 3: 2, 4: 3, 5: 3, 6: 5, 7: 5, 8: 6, 9: 7}      # colours that a stage has
 
 
 def ports(b, stages):
@@ -19,11 +20,28 @@ def ports(b, stages):
         s = stages[{G.RING: last, G.WALL: last + 1}.get(k, k - 1)]
         n = min(k, last); have = {(t, e["_s"]) for t, e in b.tile.items() if t in starts}
         belts = [[j, *(outer[t] if k >= G.RING else t)] for t, j in starts.items() if any(u == t and st <= n for u, st in have)]
-        out.append(dict(id=str(k), string=encode(s.obj()), belts=belts, sinks=[], fluids=[[f.split("#")[0], *t] for f, t in (b.outer_pipes if k >= G.RING else b.wells).items() if n > 3 or "#" in f], packs=T.PACKS[:PACKS[n]]))
+        out.append(dict(id=str(k), string=encode(s.obj()), belts=belts, sinks=[], fluids=[[f.split("#")[0], *t] for f, t in (b.outer_pipes if k >= G.RING else b.wells).items() if n > 3 or "#" in f], packs=ORDER[:PACKS[n]]))
+    return out
+
+
+REACH = {"medium-electric-pole": 3.5, "small-electric-pole": 2.5, "substation": 9}
+HALF = {"beacon": 1.5, "oil-refinery": 2.5, "electric-furnace": 1.5, "lab": 1.5, "chemical-plant": 1.5, "rocket-silo": 4.5}
+
+
+def dark(b):
+    """Machines, beacons and inserters that no pole reaches, found before the game starts."""
+    near = {}; at = lambda e: (e["position"]["x"], e["position"]["y"])
+    for e in b.ents:
+        if e["name"] in REACH: x, y = at(e); near.setdefault((x // 16, y // 16), []).append((x, y, REACH[e["name"]]))
+    out = []
+    for e in b.ents:
+        r = HALF.get(e["name"], 1.5 if e["name"].startswith("assembling") else .15 if "inserter" in e["name"] else 0); x, y = at(e)
+        if r and not any(abs(u - x) < r + q - .01 and abs(v - y) < r + q - .01 for i in (-1, 0, 1) for j in (-1, 0, 1) for u, v, q in near.get((x // 16 + i, y // 16 + j), ())): out.append((e["name"], x, y))
     return out
 
 
 def run(game, b, minutes, echo=True):
+    assert not dark(b), ("no power", dark(b)[:5])
     game = os.path.abspath(game); st = ports(b, G.finish(b))
     for s, m in zip(st, (*minutes, 1, 1)): s["minutes"] = m
     c = dict(own_power="--grid" not in sys.argv, stages=st, dx=-b.origin[0], dy=-b.origin[1], watch=T.WATCH, stocked=False, probe=[])

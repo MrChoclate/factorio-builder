@@ -13,7 +13,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 RECIPES = json.load(open(os.path.join(HERE, "recipes.json")))["recipes"]
 COST = json.load(open(os.path.join(HERE, "recipes.json")))["raw"]
 LANE = 425            # items per minute to plan on one lane of a yellow belt (the limit is 450)
-SPEED = {"assembling-machine-1": .5, "assembling-machine-2": .75, "chemical-plant": 1, "oil-refinery": 1, "stone-furnace": 1}
+A3 = "assembling-machine-3"
+SPEED = {"assembling-machine-1": .5, "assembling-machine-2": .75, A3: 2.25, "chemical-plant": 1, "oil-refinery": 1, "stone-furnace": 1}
 
 
 def demand(targets, external):
@@ -120,7 +121,7 @@ class Layout:
             for q, t, i in links:
                 if i == j and t is not None: eff[q] = eff.get(q, 0) + need[t][j]
             for p, q in eff.items():                                 # a row of makers writes one lane
-                d = [min(450, sum(G[i].rate for i in direct[p, j] if row[i] == r)) for r in {row[i] for i in direct.get((p, j), ())}]
+                d = [min(1.06 * lane(), sum(G[i].rate for i in direct[p, j] if row[i] == r)) for r in {row[i] for i in direct.get((p, j), ())}]
                 if d and q > sum(d) * 1.03: bad += .5 + q / sum(d); why.append(("lane", p, j))
             keys = list(eff)
             for m in range(1, 1 << len(keys)):
@@ -136,7 +137,7 @@ class Layout:
                 d = [row[i] for i in direct.get((p, j), ())]
                 if j in incoming[p]:
                     if d: bad += 2; why.append(("mixed", p, j))
-                    k = math.ceil(need[p][j] / LANE - .01)
+                    k = math.ceil(need[p][j] / lane() - .01)
                     free += [j] * max(1, k)
                 else:
                     if any(r == p for r in d): north.append(j)        # row below writes the north lane
@@ -243,20 +244,24 @@ STAGES.update({
     "yellow": (A2, {"utility-science-pack": 60}, ("utility-science-pack",)),
 })
 LIMITED = {"construction-robot": 2, "logistic-robot": 2, "rocket-silo": 1, "cargo-landing-pad": 1, "space-platform-starter-pack": 1}  # goes into a chest; stacks to keep
+RED = set()   # stages on red belts: twice as much on every lane
+CURRENT = [None]                                                # stage that is laid out now
+lane = lambda: LANE * (1 + (CURRENT[0] in RED))
+KIND = {}      # (stage, item): machine that makes it, if it is not the one of the stage; A3 stands with four speed modules
 EXTRA = {"yellow": {"low-density-structure"}}   # made in another block of the same stage
 CIRCUIT_SPARE = {"purple": 1.07, "yellow": 1.2}   # spare circuit assemblers
 SPREAD = {"purple": 130, "yellow": 130}   # most items per minute that one machine may put out
-CELL = {A1: 3, A2: 5}   # assemblers in one circuit cell: cable, circuit, cable (, circuit, cable)
+CELL = {A1: 3, A2: 5, A3: 5}   # assemblers in one circuit cell: cable, circuit, cable (, circuit, cable)
 
 
 def groups(stage, part=8):
     """Shared machine groups for a stage. Big groups are cut into parts of at most `part` machines so they can sit on both sides of a belt."""
-    asm, targets, _ = STAGES[stage]
+    CURRENT[0] = stage; asm, targets, _ = STAGES[stage]
     need, order = demand(targets, EXTERNAL | FLUIDS | EXTRA.get(stage, set()))
     out, count = [], {}
     for i in order:
-        kind = CH if i in CHEMISTRY else asm
-        rate = need[i] - (3 * need["electronic-circuit"] if i == "copper-cable" else 0)  # circuits have their own cable assemblers beside them
+        kind = CH if i in CHEMISTRY else KIND.get((stage, i), asm)
+        rate = need[i] - (3 * need.get("electronic-circuit", 0) if i == "copper-cable" else 0)  # circuits have their own cable assemblers beside them
         if rate < 1e-6: continue
         rec = RECIPES[i]; each = rec["out"] * 60 * SPEED[kind] / rec["time"]
         n = max(1, math.ceil(rate * (CIRCUIT_SPARE.get(stage, 1) if i == "electronic-circuit" else 1) / each - 1e-6))   # circuits need some spare
@@ -274,13 +279,13 @@ def groups(stage, part=8):
         if i == "piercing-rounds-magazine": n = 3
         count[i] = (n, kind, rate / each)
         m = math.ceil(n / part)
-        if stage in ("purple", "yellow"): m = max(m, math.ceil(rate / LANE - .01))   # one group fills one lane
+        if stage in ("purple", "yellow"): m = max(m, math.ceil(rate / lane() - .01))   # one group fills one lane
         for k in range(m):
             c = n // m + (k < n % m); r = min(c * each, rate * c / n * 1.02)
             robot = i in LIMITED
             out.append(Group(i + (f" {k + 1}" if m > 1 else ""), i, kind, c, {j: a * r / rec["out"] for j, a in solid.items()},
                              None if robot or i in FLUIDS else i, 3 * c + (2 if robot else 0), c * each, fluid))
-    if stage == "robots":  # one roboport assembler; its gears wait in a buffer chest
+    if stage == "robots" and (stage, "roboport") not in KIND:  # one roboport assembler; its gears wait in a buffer chest
         out.append(Group("roboport", "roboport", A2, 1, {"iron-gear-wheel": 5, "steel-plate": 5, "advanced-circuit": 1}, None, 7, 0))
         count["roboport"] = (1, A2, 0)
     return out, count, need

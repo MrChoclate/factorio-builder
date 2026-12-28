@@ -16,7 +16,6 @@ PER_DRILL = 30                                                  # ore a minute o
 BASIC = {"advanced-oil-processing": "basic-oil-processing"}
 
 
-WAIT = ((6, 8), (10, 10), (99, 11))      # upgrades of smelters needed up to stage 6 come after stage 8, the others after stage 10: the mall makes the red belts and steel furnaces meanwhile, and the player never waits for them
 
 
 def group(b, e):
@@ -33,8 +32,9 @@ def order(b, keys, s):
     after = defaultdict(set)
     for _, p, _, c, _, _ in b.links:
         if p in keys and c in keys and p != c: after[c].add(p)
-    first = {"power", "pipes", "beacons"} | after["beacons"]      # the shop needs time to make its beacons and modules
-    out, todo = [], sorted(keys, key=lambda k: (k not in ("power", "pipes"), k not in first, k))
+    first = {"power", "pipes", "workshop", "space", "processing"} | after["workshop"] | (after["space"] - {"processing", "lds"})      # the shop needs time to make its beacons and modules
+    after["space"] -= {"processing", "lds"}                      # its concrete takes longest, so it need not wait for the rest of the silo's parts
+    out, todo = [], sorted(keys, key=lambda k: (k not in ("power", "pipes"), k not in first, k != "space", k))
     while todo:
         k = next((k for k in todo if not after[k] - set(out)), todo[0]); todo.remove(k); out.append(k)
     return out
@@ -48,7 +48,9 @@ def cut(b, cap=2500, ring=False):
     by = defaultdict(lambda: defaultdict(list)); out = []; ups = defaultdict(list)
     for e in b.ents:
         by[e["_s"]][group(b, e)].append(e)
-        if "_up" in e: s = next(w for t, w in WAIT if e["_up"][0] <= t); ups[s].append({**{k: v for k, v in e.items() if k != "_up"}, "_s": s, "name": e["_up"][1]})      # replaces the piece on the same spot
+        if "_up" in e or "_ms" in e:                           # replaces the piece on the same spot, or brings its modules
+            s, name = e.get("_up", (e.get("_ms"), e["name"])); fast = "furnace" not in name and "belt" not in name and "splitter" not in name; s = s if fast else max(s, G.FASTER)      # the mall makes the red belts and steel furnaces meanwhile
+            ups[s, fast].append({**{k: v for k, v in e.items() if k not in ("_up", "_ms")}, "_s": s, "name": name})
     for s in sorted(by):
         g = by[s]
         if s >= G.RING and not ring: continue
@@ -63,13 +65,18 @@ def cut(b, cap=2500, ring=False):
                 parts += [(f"bootstrap {i + 1}: {BOOT.get(q, 'belts and belt makers')}", by_step[q], True, q) for i, q in enumerate(sorted(by_step))]
             else: parts.append((k, l, False, 0 if k == "power" and s > 1 else 11))
         if s == 1: parts.sort(key=lambda p: p[3])
+        plates = lambda k: k.startswith(("iron-plate", "copper-plate"))
+        if s == 2: parts.sort(key=lambda p: (p[0] not in ("power", "pipes"), not plates(p[0])))      # the first real smelters are a step of their own: they feed the mall while the player places the rest
         cur = None
         for k, l, hand, _ in parts:
             if not l: continue
-            if cur and not hand and not cur[3] and len(cur[2]) + len(l) <= cap and stacks(Counter(e["name"] for e in cur[2] + l)) <= 70: cur[1].append(k); cur[2].extend(l)
+            if cur and not hand and not (s == 2 and not plates(k) and any(map(plates, cur[1]))) and not cur[3] and len(cur[2]) + len(l) <= cap and stacks(Counter(e["name"] for e in cur[2] + l)) <= 70: cur[1].append(k); cur[2].extend(l)
             else: cur = [s, [k], list(l), hand]; out.append(cur)
-        l = sorted(ups[s], key=lambda e: (e["position"]["y"] // 12, e["position"]["x"]))
-        for i in range(0, len(l), cap): out.append([s, ["upgrade smelters"], l[i:i + cap], False])
+        for fast in (True, False):
+            l = sorted(ups[s, fast], key=lambda e: (e["position"]["y"] // 12, e["position"]["x"]))
+            for i in range(0, len(l), cap): out.append([s, ["fastest assemblers and modules" if fast else "upgrade smelters"], l[i:i + cap], False])
+    late = [c for c in out if c[0] == G.FASTER]                # the shops make modules, beacons and steel furnaces while the player builds the next stage
+    if G.FASTER + 1 in by: out = [c for c in out if c[0] != G.FASTER]; n = max(i for i, c in enumerate(out) if c[0] <= G.FASTER + 1 and c[1] != ["upgrade smelters"]) + 1; out[n:n] = [[G.FASTER + 1, *c[1:]] for c in late]
     return out
 
 
@@ -81,7 +88,7 @@ def ores(b, s, plant=True):
     for j, p, _, c, r, i in b.links:
         if p.startswith("raw ") and max(B[c][1], getattr(B[c][0], "start", {}).get(i, 0)) <= s: out[p, j] = out.get((p, j), 0) + r
     for k, (bl, _, _, st) in b.site.items():                     # coal for the columns from the west edge
-        if k.endswith(" coal") and bl.west and st <= s: out[k, "coal"] = sum(r / 900 * 65 for q, r in d.items() if B[q][0].west and b.site[q][1] < 100) / 2
+        if k.endswith(" coal") and bl.west and st <= s: out[k, "coal"] = sum(r / 900 * 65 for q, r in d.items() if B[q][0].west and getattr(B[q][0], "half", "west") == getattr(bl, "half", "west"))
     if plant and s in b.boilers: out["plant", "coal"] = 27 * b.boilers[s]
     return out
 
@@ -123,11 +130,6 @@ def place_silo(l, silo, name):
     return l
 
 
-def late(e):
-    """The speed modules of a chemical plant: the shop makes them long after the plant stands, so they come with the beacons of the silo."""
-    return e["name"] == "chemical-plant" and any(q["id"]["name"] == "speed-module" for q in e.get("items", ()))
-
-
 def stock(ents, most):
     """Set the limits of the mall's chests."""
     full = []
@@ -163,7 +165,7 @@ def document(b, cap=2500, silo=99):
     for n, (s, names, l, hand) in enumerate(cuts):
         p = BP("Step", ["transport-belt"], ""); p.powered = True; p.grid, p.origin, p.absolute = (32, 32), b.origin, True
         drills = [e for e in l if e["name"] == "burner-mining-drill"]; keep = [e for e in l if e["name"] != "burner-mining-drill"]
-        p.ents = [{**{a: v for a, v in e.items() if a[0] != "_" and not (a == "items" and late(e))}, "entity_number": i + 1} for i, e in enumerate(keep)]
+        p.ents = [{**{a: v for a, v in e.items() if a[0] != "_" and not (a == "items" and "_ms" in e)}, "entity_number": i + 1} for i, e in enumerate(keep)]
         num = {e["entity_number"]: i + 1 for i, e in enumerate(keep)}; p.wires = [[num[a], c, num[z], d] for a, c, z, d in b.wires if a in num and z in num]
         name = names if isinstance(names, str) else ", ".join(names); st = dict(id=f"{n + 1:02}", name=name, stage=min(s, 90), blueprint=encode(p.obj()), pieces=len(l)); out = defaultdict(Counter); extra = Counter()
         if drills:
@@ -180,16 +182,16 @@ def document(b, cap=2500, silo=99):
                 if s > 1 and c > pulled[k, ore] and (b.site[k][3] < s or any(q == k for q in (names if not isinstance(names, str) else [names]))):
                     out["electric-mining-drill"][ore] += c - pulled[k, ore]; pulled[k, ore] = c
         ref = sum(e["name"] == "oil-refinery" for e in l)
-        if ref: out["pumpjack"] = 2 * ref
+        if ref and "fastest assemblers and modules" not in names: out["pumpjack"] = 2 * ref
         if out: st["outside"] = {k: dict(v) if isinstance(v, Counter) else v for k, v in out.items() if v}
-        m = Counter(e["name"] for e in l) + extra; d = sum(out["electric-mining-drill"].values()) if "electric-mining-drill" in out else 0
+        same = {(e["position"]["x"], e["position"]["y"]): e["name"] for e in b.ents} if "fastest assemblers and modules" in names else {}
+        m = Counter(e["name"] for e in l if same.get((e["position"]["x"], e["position"]["y"])) != e["name"]) + extra; d = sum(out["electric-mining-drill"].values()) if "electric-mining-drill" in out else 0
         for k, v in out.items(): m[k] += sum(v.values()) if isinstance(v, Counter) else v
         if d: m["small-electric-pole"] += math.ceil(d / 2); m["transport-belt"] += 2 * d
         for k in ("boiler", "oil-refinery"):                      # one pump on the shore for the plant, one for the oil
             if m[k] and k not in at: m["offshore-pump"] += 1; at[k] = 1
         for e in l:
-            for q in () if late(e) else e.get("items", ()): m[q["id"]["name"]] += len(q["items"]["in_inventory"])
-        if "silo+" in names: m["speed-module"] += 3 * sum(map(late, b.ents))
+            for q in () if "_ms" in e else e.get("items", ()): m[q["id"]["name"]] += len(q["items"]["in_inventory"])
         st["materials"] = dict(m); st["stacks"] = stacks(m)
         if any(e.get("recipe") in BASIC for e in l): st["recipe_first"] = BASIC
         steps.append(st)
@@ -197,6 +199,7 @@ def document(b, cap=2500, silo=99):
     for i, x in enumerate(steps): x["id"] = f"{i + 1:02}"
     max((x for x in steps if x["stage"] <= 2), key=lambda x: x["id"])["stop_feeding"] = True      # the first real smelters feed the mall now; bringing coal to the bootstrap costs more than it gives
     most = base.limits({k: max(x["materials"].get(k, 0) for x in steps) for k in {k for x in steps for k in x["materials"]}})      # the mall keeps enough of everything for the biggest step
+    for i in ("steel-furnace", "assembling-machine-2", "chemical-plant", "fast-splitter"): most[i] = sum(x["materials"].get(i, 0) for x in steps)      # they take long to make, so the mall may collect all of them while the player builds
     for x in steps:
         d = json.loads(zlib.decompress(base64.b64decode(x["blueprint"][1:]))); stock(d["blueprint"]["entities"], most); x["blueprint"] = encode(d)
     supply = [[j, x - ox, y - oy] for (x, y, lane), j in G.supplied(b).items() if lane]
