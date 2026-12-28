@@ -44,7 +44,7 @@ PARAMS = dict(
     place_drag=0.10,       # seconds per piece for things placed in rows: belts, pipes, poles, inserters, walls
     rotate=2.0,            # seconds to turn the next piece by hand when it faces another way than the one before
     aim=0.25,              # seconds more for every inserter that does not stand right beside one of the same type and direction
-    beside=0.15,           # seconds to place a machine right beside an identical one: the button stays down
+    beside=0.15,           # seconds to place a machine that touches an identical one and stands in line with it: the button stays down
     run=0.5,               # seconds more for every straight piece of belt: a new start
     crooked=1.0,           # seconds more for a machine that stands out of line with the one beside it
     pickup=0.5,            # seconds to take one kind of item out of the mall
@@ -249,18 +249,13 @@ def belt_runs(g, ents):
 
 
 def rows_of(g, ents):
-    """(machines right beside an identical one, machines out of line with their neighbour of the same size). Beside: at most 2 tiles between them."""
+    """(machines that touch an identical one and stand in line with it, machines out of line with one of the same size at most 2 tiles away)"""
     at = {(e["position"]["x"], e["position"]["y"]): (tuple(g.size.get(e["name"], (1, 1))), e["name"]) for e in ents if e["name"] in g.M}
     beside = crooked = 0
-    for (x, y), (size, n) in at.items():
-        line, same, off = False, False, False
-        for i in range(-2 * size[0] - 4, 2 * size[0] + 5):
-            for j in range(-2 * size[1] - 4, 2 * size[1] + 5):
-                o = at.get((x + i / 2, y + j / 2)) if i or j else None
-                if not o or o[0] != size: continue
-                if i == 0 or j == 0: line = True; same = same or o[1] == n and (i or j) < 0
-                elif abs(i / 2) < size[0] or abs(j / 2) < size[1]: off = True
-        beside += same; crooked += off and not line
+    for (x, y), ((w, h), n) in at.items():
+        beside += at.get((x - w, y), ("", ""))[1] == n or at.get((x, y - h), ("", ""))[1] == n
+        near = [(i / 2, j / 2) for i in range(-2 * w - 4, 2 * w + 5) for j in range(-2 * h - 4, 2 * h + 5) if (i or j) and at.get((x + i / 2, y + j / 2), ("",))[0] == (w, h)]
+        crooked += not any(i == 0 or j == 0 for i, j in near) and any(abs(i) < w or abs(j) < h for i, j in near)
     return beside, crooked
 
 
