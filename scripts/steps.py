@@ -294,10 +294,10 @@ def run(b, rate=60, par=None):
             if b.at[i] == k or i in fresh: cells.setdefault((e["position"]["x"] // par["cell"], e["position"]["y"] // par["cell"]), (e["position"]["x"], e["position"]["y"]))
         d2, p2 = tour(cells.values(), p1)
         clicks = sum(c for i, c in need.items() if g.E.get(i) in S.CLICKED); drags = sum(need.values()) - clicks
-        turns = S.rotations(g, [e for i, e in enumerate(b.ents) if b.at[i] == k or i in fresh], par["cell"])
+        new = [e for i, e in enumerate(b.ents) if b.at[i] == k or i in fresh]; turns, rows = S.rotations(g, new, par["cell"]), S.groups(g, new)
         away = sum(1 for i, q in b.gone.items() if q == k)
-        t = dict(carry=carry, walking=(d1 + max(0, d2 - par["reach"])) * walk, taking=len(need) * par["pickup"], placing=clicks * par["place_click"] + (drags + away) * par["place_drag"], turning=turns * par["rotate"])
-        start = max(ready, P + carry); end = start + t["walking"] + t["taking"] + t["placing"] + t["turning"]
+        t = dict(carry=carry, walking=(d1 + max(0, d2 - par["reach"])) * walk, taking=len(need) * par["pickup"], placing=clicks * par["place_click"] + (drags + away) * par["place_drag"], turning=turns * par["rotate"], aiming=rows * par["aim"])
+        start = max(ready, P + carry); end = start + t["walking"] + t["taking"] + t["placing"] + t["turning"] + t["aiming"]
         for a, c in t.items(): spent[a] += c
         spent["waiting"] += max(0.0, ready - P - carry); s.blame["steps"][why if ready > P + carry else "player"] += end - P
         out = dict(st.get("outside") or {}); el, bu = count(out.get("electric-mining-drill", 0)), count(st.get("burner") or {}) + count(out.get("burner-mining-drill", 0))
@@ -370,7 +370,7 @@ def main(a):
     if r["missing"]: print("Short for the target (have/need): " + ", ".join(f"{k} {v:.0%}" for k, v in r["missing"].items()))
     print(f"{len(b.mach)} machines, {sum(m[6] == math.inf for m in b.mach)} never fed, {sum(b.at[m[0]] < m[6] < math.inf for m in b.mach)} fed only in a later step than their own")
     if "--log" in a:
-        for x in r["steps"]: print(f"{x['step'] + 1:4} {str(x['name'])[:34]:34} ready {hm(x['ready'])} ({x['why']}) start {hm(x['start'])} end {hm(x['end'])}  {x['pieces']:.0f} pieces, walk {x['walking']:.0f} s, place {x['placing']:.0f} s, turn {x['turning']:.0f} s, carry {x['carry']:.0f} s")
+        for x in r["steps"]: print(f"{x['step'] + 1:4} {str(x['name'])[:34]:34} ready {hm(x['ready'])} ({x['why']}) start {hm(x['start'])} end {hm(x['end'])}  {x['pieces']:.0f} pieces, walk {x['walking']:.0f} s, place {x['placing']:.0f} s, turn {x['turning']:.0f} s, aim {x['aiming']:.0f} s, carry {x['carry']:.0f} s")
     print(f"Read in {t1 - t0:.1f} s, scored in {(t2 - t1) * 1000:.0f} ms.")
 
 

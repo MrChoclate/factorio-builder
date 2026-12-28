@@ -42,7 +42,8 @@ PARAMS = dict(
     # guesses about the player
     place_click=0.35,      # seconds to place one machine by hand
     place_drag=0.10,       # seconds per piece for things placed in rows: belts, pipes, poles, inserters, walls
-    rotate=0.5,            # seconds to turn the next piece by hand when it faces another way than the one before
+    rotate=2.0,            # seconds to turn the next piece by hand when it faces another way than the one before
+    aim=0.25,              # seconds more for every inserter that does not stand right beside one of the same type and direction
     pickup=0.5,            # seconds to take one kind of item out of the mall
     detour=1.3,            # walked distance / straight distance
     robots=50,             # construction robots ordered as soon as the base can make them (0: never)
@@ -232,6 +233,12 @@ def rotations(g, ents, cell=14.0):
     return turns
 
 
+def groups(g, ents):
+    """How many separate rows of inserters there are: neighbours side by side, of the same type and direction, are placed in one go."""
+    ins = {(e["position"]["x"], e["position"]["y"]): (e["name"], e.get("direction", 0)) for e in ents if g.E.get(e["name"]) == "inserter"}
+    return sum(ins.get((x, y - 1) if q[1] % 8 == 4 else (x - 1, y)) != q for (x, y), q in ins.items())
+
+
 def part(m):
     """Share of full speed that a traced machine reaches."""
     if not m["ok"]: return 0.0
@@ -277,7 +284,7 @@ def load(g, blueprint, label=None, traced=None):
                 basic="basic-oil-processing" in {m[1] for m in mach}, advanced="advanced-oil-processing" in {m[1] for m in mach},
                 upgrade=upgrade,
                 mall=(sum(p[0] for p in mall) / len(mall), sum(p[1] for p in mall) / len(mall)) if len(mall) > 5 else None,
-                turns=rotations(g, ents) / max(1, len(ents)),
+                turns=rotations(g, ents) / max(1, len(ents)), rows=groups(g, ents) / max(1, len(ents)),
                 keys={(e["name"], e["position"]["x"], e["position"]["y"]) for e in ents})
 
 
@@ -308,7 +315,7 @@ def stages_of(g, loaded):
             else: gain = c[1] - p[1]
             if abs(gain) > 1e-6: convert.append((grp, gain))
         extra = {i: max(0, c - prevo[i]) for i, c in b["others"].items() if i in g.E}
-        out.append(dict(label=b["label"], build=build, convert=convert, extra={i: c for i, c in extra.items() if c}, turns=b["turns"], advanced=b["advanced"], upgrade=b["upgrade"]))
+        out.append(dict(label=b["label"], build=build, convert=convert, extra={i: c for i, c in extra.items() if c}, turns=b["turns"], rows=b["rows"], advanced=b["advanced"], upgrade=b["upgrade"]))
         if over: pc, po, pk = b["groups"], b["others"], b["keys"]
         else: pc, po, pk = b["groups"], b["others"], b["keys"]
     return out
@@ -560,8 +567,8 @@ class Sim:
             drills(b * BOILER_COAL)
         return items
 
-    def place(s, items, dist, walk, ready, now, turns=0.0):
-        """Walking and placing; turns: rotations per piece, by hand only. Robots take over when they are faster."""
+    def place(s, items, dist, walk, ready, now, turns=0.0, rows=0.0):
+        """Walking and placing; turns, rows: rotations and separate rows of inserters per piece, by hand only. Robots take over when they are faster."""
         if not s.placing: return ready, False
         p = s.par; clicks = drags = 0.0
         for i, c in items.items():
@@ -569,7 +576,7 @@ class Sim:
             else: drags += c
         kinds = sum(1 for c in items.values() if c > .5)
         trip = (2 * max(0.0, dist - p["reach"]) + walk) * p["detour"] / p["walk_speed"]
-        hand = trip + kinds * p["pickup"] + clicks * p["place_click"] + drags * p["place_drag"] + (clicks + drags) * turns * p["rotate"]
+        hand = trip + kinds * p["pickup"] + clicks * p["place_click"] + drags * p["place_drag"] + (clicks + drags) * (turns * p["rotate"] + rows * p["aim"])
         if s.robots_at <= now:
             bot = (clicks + drags) * (2 * min(dist, 55.0) / p["robot_speed"] + p["robot_handling"]) / p["robots"]
             if bot < hand:
@@ -620,7 +627,7 @@ class Sim:
         v = s.g.vector(items)
         for r, w in s.loads(v).items(): s.W[r] -= w
         ready, why = s.order(v, now)
-        end, slow = s.place(items, dist, walk, ready, now, st.get("turns", 0.0))
+        end, slow = s.place(items, dist, walk, ready, now, st.get("turns", 0.0), st.get("rows", 0.0))
         s.blame[st["label"]]["walking and placing" if slow else why] += end - now
         heapq.heapreplace(s.slots, end)
         s.last_stage_time[k] = max(s.last_stage_time.get(k, 0), end)
