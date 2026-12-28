@@ -563,6 +563,18 @@ class Flow:
         for k, pick in zip(keys, may):
             inside |= pick[0]
             for m in groups[k]: m["may"] = [pick]
+        if s.supply is not None:                             # the ore that reaches a furnace settles what it makes
+            ore = [0] * n; start = []
+            for parts in s.belt.values():
+                for q in parts:
+                    if isinstance(q, tuple):
+                        for i in (0, 1):
+                            j = s.supply.get((*q[0], i))
+                            if j: ore[q[1 + i]] |= s.b(j); start.append(q[1 + i])
+            s.spread(ore, start)
+            for m in furn:
+                l = [x for x in sm if x[2] != "steel-plate" and ore[m["in"]] & x[1]]
+                if len(l) == 1: x = l[0]; m["may"] = [(x[0], x[1], x[2])]; inside |= x[0]
         want = [0] * n                                       # again, now that every furnace has one product
         for m in s.mach: want[m["in"]] = m["accept"] if m["kind"] != "furnace" else m["may"][0][1] | (coal if m.get("burner") else 0)
         for m in furn: m["accept"] = want[m["in"]]

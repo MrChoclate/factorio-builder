@@ -324,7 +324,7 @@ def ring(b, rect, tag, start, sides, inputs, pipes_in, wall_from=None):
                 out = y0 - 6 - w
                 b.add("transport-belt", x, out - 1, S); b.ug((x, out), (x, y0 - 5), S); b.ug((x, y0 - 4), (x, y0 + 1), S); b.belt((x, y0 + 2), (x, y - 1), last=S)
                 outer.setdefault(j, []).append((x, out - 1)); continue
-            d, edge, f = (E, x0, -1) if x < (x0 + x1) / 2 else (W, x1, 1)        # f points outward
+            d, edge, f = (E, x0, -1) if b.tile[x, y].get("direction", 0) != W and x < (x0 + x1) / 2 else (W, x1, 1)        # f points outward
             out = edge + f * (6 + w)                                             # first tile outside the wall
             b.add("transport-belt", out + f, y, d); b.ug((out, y), (edge + 5 * f, y), d); b.ug((edge + 4 * f, y), (edge - f, y), d); b.belt((edge - 2 * f, y), (x + f, y), last=d)
             outer.setdefault(j, []).append((out + f, y))

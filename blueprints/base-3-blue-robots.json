@@ -32,7 +32,7 @@
  ],
  "steps": [
   "Every step also holds all steps before it, so paste it over what already stands, in the order of the book. Hold Ctrl+Shift when you paste: later steps replace stone furnaces and yellow belts of the smelters by steel furnaces and red belts on the same spot.",
-  "The refineries start on basic oil. Step 18 switches them to advanced oil, which the robots need, so research advanced oil processing before you paste it.",
+  "The refineries start on basic oil. Step 17 switches them to advanced oil, which the robots need, so research advanced oil processing before you paste it.",
   "The base places no roboports: put them where you want robots to work, then drop robots in.",
   "The power plant is part of the steps: 70 steam engines at the end of this book, on coal from the east side."
  ],
@@ -40,23 +40,23 @@
  "inputs": [
   {
    "item": "iron-ore",
-   "per_min": 4950,
-   "where": "west side, belts 2, 3, 5, 6, 8 and 9 of 12 from the north"
+   "per_min": 5130,
+   "where": "west side, belts 2, 4, 5 and 6 of 10 from the north"
   },
   {
    "item": "copper-ore",
-   "per_min": 3180,
-   "where": "west side, belts 4 and 7 of 12 from the north"
+   "per_min": 3210,
+   "where": "west side, belts 3 and 7 of 10 from the north"
   },
   {
    "item": "coal",
-   "per_min": 2460,
-   "where": "west side, belts 1 and 11 of 12 from the north; north side, belt 1 of 5 from the west; east side, belts 12 and 13 of 14 from the north"
+   "per_min": 2400,
+   "where": "west side, belts 1 and 9 of 10 from the north; north side, belt 1 of 5 from the west; east side, belts 12 and 13 of 14 from the north"
   },
   {
    "item": "stone",
-   "per_min": 270,
-   "where": "west side, belt 12 of 12 from the north"
+   "per_min": 420,
+   "where": "west side, belt 10 of 10 from the north"
   },
   {
    "item": "water",
@@ -74,6 +74,6 @@
    "where": "north side, pipe"
   }
  ],
- "power_kw": 57535,
- "tested": "in-game"
+ "power_kw": 56308,
+ "tested": "calculated"
 }

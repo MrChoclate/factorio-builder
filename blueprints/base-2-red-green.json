@@ -31,36 +31,36 @@
  ],
  "steps": [
   "Every step also holds all steps before it, so paste it over what already stands, in the order of the book. Hold Ctrl+Shift when you paste: later steps replace stone furnaces and yellow belts of the smelters by steel furnaces and red belts on the same spot.",
-  "The power plant is part of the steps: 28 steam engines at the end of this book, on coal from the east side."
+  "The power plant is part of the steps: 30 steam engines at the end of this book, on coal from the east side."
  ],
  "expansion": "Go on with the third book.",
  "inputs": [
   {
    "item": "iron-ore",
-   "per_min": 2550,
-   "where": "west side, belts 2, 3, 5 and 6 of 12 from the north"
+   "per_min": 2880,
+   "where": "west side, belts 2, 4, 5 and 6 of 10 from the north"
   },
   {
    "item": "copper-ore",
-   "per_min": 270,
-   "where": "west side, belt 4 of 12 from the north"
+   "per_min": 330,
+   "where": "west side, belt 3 of 10 from the north"
   },
   {
    "item": "coal",
    "per_min": 750,
-   "where": "west side, belts 1 and 11 of 12 from the north; east side, belt 12 of 14 from the north"
+   "where": "west side, belts 1 and 9 of 10 from the north; east side, belt 12 of 14 from the north"
   },
   {
    "item": "stone",
-   "per_min": 270,
-   "where": "west side, belt 12 of 12 from the north"
+   "per_min": 420,
+   "where": "west side, belt 10 of 10 from the north"
   },
   {
    "item": "water",
-   "per_min": 5040,
+   "per_min": 5400,
    "where": "east side, pipe, for the power plant"
   }
  ],
- "power_kw": 21531,
- "tested": "in-game"
+ "power_kw": 23125,
+ "tested": "calculated"
 }

@@ -205,7 +205,7 @@ def document(b, cap=2500, silo=99):
     supply = [[j, x - ox, y - oy] for (x, y, lane), j in G.supplied(b).items() if lane]
     for k, (bl, x, y, _) in b.site.items():
         if k == "boot": supply += [["iron-plate", x - ox, y + 5 - oy], ["iron-plate", x - ox, y + 17 - oy], ["copper-plate", x - ox, y + 29 - oy], ["stone", x + 11 - ox, y + 33 - oy]]
-    return {"grid": [32, 32], "origin_note": "all blueprints on the absolute 32-tile grid of the published base", "steps": steps, "supply": supply, "stock": most}
+    return {"grid": [32, 32], "origin_note": "all blueprints on the absolute 32-tile grid of the published base", "steps": steps, "sized": True, "supply": supply, "stock": most}
 
 
 if __name__ == "__main__":

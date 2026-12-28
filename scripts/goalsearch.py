@@ -5,7 +5,7 @@ Writes OUT/<seed>.pkl for each base that works and OUT/log.jsonl: pieces, belt c
 import json, os, pickle, random, sys, time
 from multiprocessing import Pool
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import goalbase as G, goalsteps, score as S, steps
+import goalbase as G, goalgame, goalsteps, score as S, steps, verify
 
 ROBOTS = 5             # stage that ends with robots
 
@@ -38,7 +38,7 @@ def run(s):
     try:
         b = G.build_base(LIB, log=lambda *a: None, **s); row["why"] = str(b.bad)[:90] if b.bad else "pipes too long" if G.wide(b) else None
         if not row["why"]:
-            G.finish(b); r = steps.run(steps.Base(GAME, goalsteps.document(b)))
+            stages = G.finish(b); row["faults"] = [q for q in verify.check(GAME, b, stages, len(G.STEPS))[0] if q[0] not in verify.NOTE] + goalgame.dark(b); r = steps.run(steps.Base(GAME, goalsteps.document(b)))
             row.update(minutes=round(r["steps"][-1]["end"] / 60), robots=round(max(x["end"] for x in r["steps"] if "robots" in x["name"]) / 60))
             for name, top in (("", G.RING - 1), (" until robots", ROBOTS)): row.update({"pieces" + name: sum(e["_s"] <= top for e in b.ents), "crossings" + name: crossings(b, top), "ground" + name: ground(b, top)})
             pickle.dump(b, open(os.path.join(OUT, f"{s['seed']}.pkl"), "wb"))

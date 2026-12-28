@@ -288,25 +288,25 @@ def build_base(lib, seed=0, steps=3000, cols=3, gap=5, corr=14, mix=0, log=print
         edge = lambda x: "east" if getattr(B[x[2][0]][0], "half", "") == "east" or x[2][0] in EAST else "west" if x[0] < 4 else "north"      # what the mall and the first steel need comes in beside the mall
         for part in ("north", "west", "east"):
             for st, _, _, us in pack([x for x in w if edge(x) == part], [], lambda us: 1 if sum(u[1] for u in us) <= 900 else 1e6):
-                n = f"raw {j}{sum(r[0].startswith('raw ' + j) for r in raws)}"; raws.append((n, lib["raw:" + j], st, part)); links += [(j, n, "out", c, r, jj) for _, r, (c, jj) in us]
+                n = f"raw {j}{sum(r[0].startswith('raw ' + j) for r in raws)}"; raws.append((n, lib[("raw west:" if part == "west" else "raw:") + j], st, part)); links += [(j, n, "out", c, r, jj) for _, r, (c, jj) in us]
     done = {w[0] for w in wall + steel} | {i.parts[-1][0] for i in items} | {"labs", "ring", "mall", "boot"}
     items += [one(k) for k in B if k not in done] + [Item([("labs", lib["labs"], 0, 0, blocks["labs"][1]), ("labs+", lib["labs+"], 15, 0, blocks["blue"][1]), ("pad", lib["pad"], 0, 0, blocks["silo"][1])])]
     def raw(site):
         s = dict(site); all_ = list(s.values()); x0, x1 = min(x + b.box[0] for b, x, _, _ in all_), max(x + b.box[2] for b, x, _, _ in all_); low = max(y + b.box[3] for b, x, y, _ in all_)
-        mx = x0 + 72 + 10 + (x1 - x0 > 330) * (x1 - x0 - 330) // 2; my = low + 12 - lib["mall"].box[1] + 2; s["mall"] = (B["mall"][0], mx, my, 1); s["boot"] = (B["boot"][0], mx - 72, my - 14, 1)
+        top = low + 6 + 5 * sum(r[3] == "west" for r in raws); mx = x0 + 4 - lib["mall"].box[0]; my = top + 2 - lib["mall"].box[1]; s["mall"] = (B["mall"][0], mx, my, 1); s["boot"] = (B["boot"][0], x0 - 3 - B["boot"][0].bp.ring, top + 3, 1)      # the bootstrap stands outside the ring, beside the ore
         s["plant"] = (lib["plant"], mx + lib["mall"].box[2] + 14 + 105, low + 26, 1)
         y = min(y + b.box[1] for b, x, y, _ in all_) - 14; a = x0 + fixed["west"][0].x1 - fixed["west"][0].x0 + 8; z = x1 - (fixed["east"][0].x1 - fixed["east"][0].x0) - 8; i = k = q = 0
         for n, b, st, part in raws:
-            if part == "west": s[n] = (b, x0 + 14 - 7 * q, low + 4 + 5 * q, st); q += 1
+            if part == "west": s[n] = (b, x0, low + 4 + 5 * q, st); q += 1
             elif part == "east": s[n] = (b, z - 5 * k, y, st); k += 1
             else: s[n] = (b, a + 5 * i, y, st); i += 1
-        all_ = [v for k, v in s.items() if k != "plant"]; s["ring"] = (lib["ring entry"], mx + 20, max(y + b.box[3] for b, x, y, _ in all_) + 12, 1)
+        all_ = [v for k, v in s.items() if k not in ("plant", "boot")]; s["ring"] = (lib["ring entry"], mx + 20, max(y + b.box[3] for b, x, y, _ in all_) + 12, 1)
         return s
     log(f"{len(wall)} plate columns with {sum(round(48 * w[1].bp_size) for w in wall)} furnaces, {len(steel)} of steel with {sum(round(48 * w[1].bp_size) for w in steel)}")
     c, columns, gaps, corrs, offs = place(fixed["west"], items, cols, seed, steps, gap, corr, raw, links, start, fixed["east"]); site = raw(put(columns, gaps, corrs, offs))
     log(f"placed, cost {c:.0f}, {time.time() - t:.1f} s:", [[i.parts[0][0] for i in col] for col in columns])
-    ends = lambda n: [(x if n % 2 == 0 else y) + b.box[n] for k, (b, x, y, _) in site.items()]; px, py = (site["plant"][i + 1] + lib["plant"].water[i] for i in (0, 1))
-    rx, ry = site["ring"][1:3]; ring = (min(ends(0)) - 3, min(ends(1)) - 3, max(max(ends(2)) + 12, px + 12), max(ry, max(ends(3)) + 6) + 3); site["ring"] = (site["ring"][0], rx, ring[3] - 3, 1)
+    ends = lambda n: [(x if n % 2 == 0 else y) + b.box[n] for k, (b, x, y, _) in site.items() if k != "boot"]; px, py = (site["plant"][i + 1] + lib["plant"].water[i] for i in (0, 1))
+    rx, ry = site["ring"][1:3]; ring = (min(ends(0)) - 3, min(ends(1)) - 3, max(max(ends(2)) + 12, px + 12), max(ry, max(ends(3)) + 6) + 3); site["ring"] = (site["ring"][0], rx, ring[3] - 3, 1); boot = site["boot"]; site["boot"] = (boot[0], ring[0] - boot[0].bp.ring, boot[2], 1)
     ox = site["oil"][1] - 8; low = ring[3] - 2
     while any(abs(ox + 1 - site[k][1]) < 5 for k, *_ in raws): ox -= 1     # the raw belts come in here too
     w = BP("Water line", []); w.powered = True                 # water for the power plant comes in from the east; the oil's own water is far away
@@ -403,7 +403,7 @@ def finish(b, n=len(STEPS)):
                     e = b.tile.get((q, b.site["plant"][2] + t[1]))
                     if e and e["_s"] >= RING and e["name"] in FAST and e.get("direction", 0) == W: e["name"] = FAST[e["name"]]
         assert not missing(b), ("the mall does not make", missing(b))
-        pad = b.site["pad"]; b.origin = tuple(v - 20 - (v - 20 - p) % 2 for v, p in ((x0, pad[1] + 34), (y0, pad[2] - 3)))      # the game only places the landing pad on even tiles of its grid
+        pad = b.site["pad"]; b.origin = tuple(v - 20 - (v - 20 - p) % 2 for v, p in ((min(x0, b.site["boot"][1]), pad[1] + 34), (y0, pad[2] - 3)))      # the game only places the landing pad on even tiles of its grid
     assert not wide(b), ("pipes too wide", wide(b))
     out = []
     for e in b.ents:

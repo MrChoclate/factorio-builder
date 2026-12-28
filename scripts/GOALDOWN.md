@@ -5,22 +5,28 @@ Builds a whole base from the goal (60 of each science a minute) instead of chang
 | Step | File | Does |
 |---|---|---|
 | 1. Numbers | `goaldown.py` | Exact machine counts and a build order for a base without a layout; a quick estimate, not used by the steps below |
-| 2. Blocks | `blocks.py` | Library with inputs, outputs and rates; lays out the small blocks, reuses the published ones |
+| 2. Blocks | `blocks.py`, `mall.py` | The mall has a file of its own. Library with inputs, outputs and rates; lays out the small blocks, reuses the published ones |
 | 3. Plan | `goalbase.py` | From the science blocks down to plates and ore: one source per consumer, columns of furnaces made to measure |
 | 4. Places | `layout.py` | Simulated annealing: short belts, few and short trips from the mall |
 | 5. Belts and pipes | `compose.py`, `beltroute.c` | Splitters, pipes, then all belts at once |
 | 6. Search | `goalsearch.py` | Many layouts, each with its pieces, belt crossings, ground and estimated time; seeded and bounded |
-| 7. Proof | `goalgame.py` | Runs the nine stages in a headless Factorio; `goalmap.py` draws the base |
-| 8. Steps | `goalsteps.py`, `steps.py` | Cuts the base into 30 building steps with their materials, and scores the time to build them; `playthrough/play.py` lets a scripted player build them in the game |
+| 7. Check | `verify.py` | In five seconds: does every machine of every stage get its inputs, its power and an exit for its product |
+| 8. Proof | `goalgame.py` | Runs the nine stages in a headless Factorio; `goalmap.py` draws the base |
+| 9. Steps | `goalsteps.py`, `steps.py` | Cuts the base into 30 building steps with their materials, and scores the time to build them; `playthrough/play.py` lets a scripted player build them in the game |
 
     python3 scripts/goalsearch.py OUT --first 700 --n 48                    # about 10 minutes on 4 cores; needs networkx
-    python3 scripts/goalgame.py FACTORIO_DIR OUT/719.pkl 1 15 1 20 10 25 15 30 180 1 1 > GAME_LOG      # minutes per stage; ring and wall come last
-    python3 scripts/goalsteps.py OUT/719.pkl steps.json && python3 scripts/playthrough/play.py FACTORIO_DIR steps.json 330 --out PLAY
-    python3 scripts/goalpublish.py OUT/719.pkl GAME_LOG "4 h 45 min" "4 h 18 min"               # writes blueprints/base-*
+    python3 scripts/verify.py OUT/717.pkl                                   # must end with "faults: 0"
+    python3 scripts/goalsteps.py OUT/717.pkl steps.json && python3 scripts/steps.py steps.json      # estimated times
+    python3 scripts/goalpublish.py OUT/717.pkl - "4 h 20 min" "3 h 38 min"  # writes blueprints/base-*; the times are estimates
+
+Do not play the whole base for every change. Compare layouts with the estimate (it said 4 h 55 min for a base that took 4 h 45 min in the game), check them with `verify.py`, and use the game only for one block or a few steps when the script cannot settle a question:
+
+    python3 scripts/goalgame.py FACTORIO_DIR OUT/717.pkl 1 15 1 20 10 25 15 30 180 1 1 > GAME_LOG      # full production test; give GAME_LOG instead of - to goalpublish.py
+    python3 scripts/playthrough/play.py FACTORIO_DIR steps.json 95 --out PLAY --last 14                # the first 14 steps, 95 minutes of play
 
 The published base is five books of small steps on one 32-tile grid, the ammo ring with its turrets, and the wall. The blueprint of a step also holds all steps before it, so it is clear where to paste it; its description lists only the new pieces. The first ten steps are the bootstrap (`bootstrap()` in `blocks.py`): burner drills and furnaces, then assemblers fed by hand that make the parts of the mall. The plan assumes that a burner drill may stand anywhere on ore.
 
-The published base is layout 719 with three poles added by hand at the silo; the blocks have them now, so a new search gives a base that differs a little (26,073 instead of 26,213 pieces).
+The published base is layout 717. Its times are estimates. In the game: every step pastes without leftovers, and the scripted player built the first 13 steps in 90 minutes (estimated: 80). Layout 719, the one before, has the same blocks except the mall and the bootstrap, and was played to the end.
 
 ## The plan of the base
 - One site per product. Only smelters, and green circuits, stand at more than one place, because one red belt cannot carry them. Parts such as cable, gears and pipes are made beside their users, because they need more belt than what they become.
@@ -28,7 +34,11 @@ The published base is layout 719 with three poles added by hand at the silo; the
 - Ore for purple and yellow science comes in from the east. Which smelter feeds which site is chosen with a planarity test (`tangle()` in `goalbase.py`): the belts between sites form a graph, and the fewest links that have to go before it can be drawn flat is a floor for the crossings.
 - All ammo comes from the military site. Its belt passes the science first and the rest goes to the ring. The filter of one inserter decides between yellow and red ammo for the ring.
 
+- The bootstrap stands outside the ammo ring on the west side, where the ore comes in. Its belts pass under the ring into the mall.
+- The mall (`mall.py`): machines in rows with a shared pair of belts on each side, one input lane per material, so that few belts serve many machines. The makers of parts stand in the middle, and the makers of belts last, because they use the most.
+
 ## What we learned
+- Why a compact mall is better: the old one had 18 belts per machine and its chests were 123 tiles apart. The new one makes the same with 1,093 pieces instead of 1,490, and in the game with 80 % more value a minute after 40 minutes. In the first 11 minutes it makes a little less.
 - Modules, beacons and steel furnaces take the shops half an hour. The steps that need them come after yellow science is placed, so the player builds meanwhile: 45 minutes less in the game.
 - A belt full of yellow ammo does not block red ammo: turrets take what comes once they are empty. With 190 firing turrets none ran dry in two hours after the switch.
 - Four silo beacons without power cost 40 % of the rockets, and nothing complained. `dark()` in `goalgame.py` now checks every machine before a game starts.

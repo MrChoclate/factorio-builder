@@ -203,7 +203,13 @@ need = function(i, n)                                  -- how many are in hand; 
           if src.valid_for_read or m.e.is_crafting() then
             if m.pt == i then short = short - math.floor((src.valid_for_read and src.count or 0) / per) - 1
               if (src.valid_for_read and src.count or 0) < 8*per then l[#l+1] = m end end
-          elseif m.e.get_output_inventory().is_empty() or m.e.get_output_inventory()[1].name == i then l[#l+1] = m end
+          else
+            local o = m.e.get_output_inventory()
+            if not o.is_empty() and o[1].name ~= i then        -- a leftover of another plate would block the furnace: it goes in hand on the next visit
+              S.inv[o[1].name] = (S.inv[o[1].name] or 0) + o[1].count; o.clear()
+            end
+            l[#l+1] = m
+          end
         end
       end end
       if short > 0 and #l > 0 then

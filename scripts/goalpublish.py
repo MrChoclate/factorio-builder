@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Goal-down optimiser: publish a generated base on the site as books of small building steps, each with its materials.
-Usage: goalpublish.py <base.pkl> <log of goalgame.py for the same base> <hours of the scripted player, e.g. "6 h 10 min"> <the same until all sciences stand>
-Writes blueprints/base-*.txt and .json, and marks them as tested if the log shows a clean run."""
+Usage: goalpublish.py <base.pkl> <log of goalgame.py for the same base, or -> <estimated time of the last piece, e.g. "4 h 19 min"> <the same until all sciences stand>
+Writes blueprints/base-*.txt and .json. Without a log, verify.py has to find no fault, and the books are marked as calculated instead of tested."""
 import base64, json, math, os, pickle, re, sys, zlib
 from collections import Counter, defaultdict
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import goalbase as G, goalsteps
+import goalbase as G, goalsteps, verify
 from bplib import encode
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
@@ -19,11 +19,11 @@ WORDS = {"copper-plate": "copper", "iron-plate": "iron", "stone-brick": "bricks"
 ROCKETS = (9,)          # the book with the last stage; the silo step is in it too
 BOOKS = {
  (1,): dict(id="base-1-bootstrap", title="Whole base 1: bootstrap and mall", stage="start", order=1,
-   summary="Starts with one assembler and one furnace: ten tiny steps with burner drills, then the mall. You make nothing by hand. A scripted player built the whole base in the game in @T@.",
+   summary="Starts with one assembler and one furnace: ten tiny steps with burner drills, then the mall. You make nothing by hand. The estimated time to build the whole base is @T@.",
    outputs=[row("automation-science-pack", 15, "straight into three labs")], requires=[],
    steps=["Pick a flat place of about @S@ tiles for the whole base with its ring. The blueprints move in steps of 32 tiles, so they all line up by themselves.",
           "Every step also holds all steps before it: paste it over what already stands, and only the new pieces are added. Its description lists the materials of the new pieces; start when you have them all.",
-          "The burner drills need ore under them. The ones on coal, and the first two on stone, are not in the blueprint, because they can stand on any patch. Put the bootstrap on ore if you can; otherwise mine the ore elsewhere and carry it to the furnaces.",
+          "The burner drills need ore under them. The ones on coal, and the first two on stone, are not in the blueprint, because they can stand on any patch. The bootstrap stands outside the ammo ring on the west side, where the ore comes in, so put that side on your ore; otherwise mine the ore elsewhere and carry it to the furnaces. Its belts pass under the ring into the mall.",
           "The first boilers need coal on the belt from the east side: three drills are enough for this book.",
           "Put the parts into the five assemblers of the bootstrap by hand until their belts arrive, and wood in the chest beside the small pole assembler."],
    expansion="Go on with the second book: nothing has to be removed."),
@@ -37,7 +37,7 @@ BOOKS = {
    requires=["chemical-science-pack", "oil-processing", "battery", "automation-2", "fast-inserter", "construction-robotics", "logistic-robotics"],
    steps=["The refineries start on basic oil. Step @A@ switches them to advanced oil, which the robots need, so research advanced oil processing before you paste it.", "The base places no roboports: put them where you want robots to work, then drop robots in."], expansion="Go on with the last book."),
  (6, 7, 8): dict(id="base-4-purple-yellow", title="Whole base 4: military, purple and yellow science", stage="space", order=1,
-   summary="Adds military, purple and yellow science at 60 a minute and turns the early sites into fast ones on the same spot. All sciences but the white one run at the end of this book; a scripted player got there in @U@.",
+   summary="Adds military, purple and yellow science at 60 a minute and turns the early sites into fast ones on the same spot. All sciences but the white one run at the end of this book; that is after an estimated @U@.",
    outputs=labs("military", "production", "utility") + [row("piercing-rounds-magazine", 30, "for the ammo ring once you switch it to red")],
    requires=["military-science-pack", "low-density-structure", "processing-unit", "concrete", "production-science-pack", "utility-science-pack", "advanced-material-processing-2", "productivity-module", "speed-module", "automation-3", "effect-transmission", "robotics"],
    steps=["Ore and plates for purple and yellow science come in from the east side.", "New belts take 20 to 40 minutes to fill, and the older sciences run slower meanwhile.",
@@ -53,11 +53,11 @@ BOOKS = {
 }
 META = {
  G.RING: dict(id="base-ring", title="Whole base: ammo ring", stage="start", order=2,
-   summary="Ammo belt with 190 gun turrets around the whole base, with the ore belts and pipes already passing underneath.",
+   summary="Ammo belt with @N@ gun turrets around the whole base, with the ore belts and pipes already passing underneath.",
    inputs=[row("firearm-magazine", 55, "from the base, south side; switch to red with the small blueprint of this book")], outputs=[], requires=["gun-turret", "logistics"],
    steps=["Paste it on the same spot as the first book; it lines up by itself.", "Move the ore belts to the underground belts outside the ring.", "The second blueprint of the book is the same ring with red ore belts. Paste it over the first with Ctrl+Shift once the smelters behind it have red belts."], expansion="Add turrets between the others along the belt."),
  G.WALL: dict(id="base-wall", title="Whole base: wall", stage="robots", order=2,
-   summary="1,544 wall pieces around the ammo ring. It is separate because it can wait until blue science.",
+   summary="@N@ wall pieces around the ammo ring. It is separate because it can wait until blue science.",
    inputs=[row("stone-wall", 10, "from the mall; any rate is fine")], outputs=[], requires=["stone-wall"],
    steps=["Paste it on the same spot, after the ammo ring.", "Each side has a gap so that you can walk out."], expansion="Double it where attacks are heavy."),
 }
@@ -132,9 +132,13 @@ def switch(b, item="piercing-rounds-magazine"):
     p.ents = [{**{k: v for k, v in e.items() if k[0] != "_"}, "entity_number": 1, "filters": [{**e["filters"][0], "name": item}]}]; p.wires = []; return p.obj()
 
 
+FLUIDS = {"crude-oil": 20580, "water": 57675}      # a minute, from the last full production test; the same oil site stands in every layout
+
+
 def main():
-    b = pickle.load(open(sys.argv[1], "rb")); log = open(sys.argv[2]).read(); doc = goalsteps.document(b); st = G.finish(b); every = dict(zip((s["id"] for s in doc["steps"]), pages(b, doc["steps"], st[:-2], doc["stock"])))
-    rate = [float(v) for v in re.findall(r"labs ([\d.]+)", log)]; made = {j: max(float(v) for v in re.findall(rf" {j} \+[\d.]+ -([\d.]+)", log)) for j in ("crude-oil", "water")}
+    b = pickle.load(open(sys.argv[1], "rb")); log = "" if sys.argv[2] == "-" else open(sys.argv[2]).read(); doc = goalsteps.document(b); st = G.finish(b); every = dict(zip((s["id"] for s in doc["steps"]), pages(b, doc["steps"], st[:-2], doc["stock"])))
+    rate = [float(v) for v in re.findall(r"labs ([\d.]+)", log)]; made = {j: max([float(v) for v in re.findall(rf" {j} \+[\d.]+ -([\d.]+)", log)] or [n]) for j, n in FLUIDS.items()}
+    if not log and verify.main([sys.argv[1], str(len(G.STEPS))]): sys.exit("verify.py found faults: nothing published")
     ok = bool(rate) and rate[-1] >= 55 and not any(w in log for w in ("GHOST LEFT", "REMOVED", "SPLIT", "UNPOWERED", "no belt", "rror"))
     path = os.path.join(ROOT, "scripts", "tested.json"); tested = {k: v for k, v in json.load(open(path)).items() if not k.startswith("base-")}
     for f in os.listdir(os.path.join(ROOT, "blueprints")):
@@ -142,6 +146,7 @@ def main():
 
     def write(m, text, kw):
         if ok: tested[m["id"]] = text
+        m = {**m, "summary": m["summary"].replace("@N@", f"{sum(e['name'] == ('gun-turret' if m['id'] == 'base-ring' else 'stone-wall') for e in b.ents):,}")}
         out = os.path.join(ROOT, "blueprints", m["id"]); open(out + ".txt", "w").write(text + "\n")
         json.dump({**m, "power_kw": kw, "tested": "in-game" if ok else "calculated"}, open(out + ".json", "w"), indent=1); print(m["id"], len(text), kw, "tested" if ok else "calculated")
 

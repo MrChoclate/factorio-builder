@@ -12,6 +12,7 @@ steps.json: {"steps": [step, ...]} in building order. A step has
   burner       {ore: n} burner drills that stand anywhere
   drills       [[drill, ore, x, y], ...] drills that drop their ore on the furnace or belt at this tile (part of outside/burner)
   (top level) start [x, y]: where the first assembler and furnace stand
+  (top level) sized   true: the sites are made to measure, so science packs come at the speed of their machines
   (top level) supply  [[item, x, y], ...] belt tiles where ore from the mines, or plates of drill-fed furnaces, come in
   needs        technologies      recipe_first  {recipe: the one to use until it is researched}
   stop_feeding true: from the end of this step on the player no longer brings coal to the bootstrap
@@ -75,6 +76,9 @@ class Base:
         main = b.keep
         sup = {(x, y, lane): i for i, x, y in doc.get("supply", []) for lane in (0, 1)} or None      # what comes in where, else flow.py guesses it
         b.f = trace(g, [b.ents[i] for i in main], None, sup); b.main = main
+        if doc.get("sized"):                                   # every site of a planned base is as big as its users need; the check asks all stocks for full speed at once and would starve the sciences
+            for m in b.f.mach:
+                if (m["recipe"] or "").endswith("science-pack") and m["ok"]: m["fed"] = 1.0
         b.connect()
         b.mach = []                                            # (piece, name, recipe, group, x, y, step it counts from, delay, by hand)
         for m in b.f.mach:

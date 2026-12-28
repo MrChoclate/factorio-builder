@@ -4,7 +4,7 @@ Published blocks come from build.py; the small blocks for military, purple and y
 and realize.py. The library takes about two minutes to build and is kept in goal-blocks.pkl next to the temporary files.
 """
 import copy, functools, os, zlib, pickle, sys, tempfile
-import base, build, planner as P, realize as Z
+import base, build, mall as the_mall, nauvis, planner as P, realize as Z
 from bplib import *
 from compose import Block
 import math, random
@@ -131,8 +131,12 @@ def bootstrap(n=10):
         x = 11 + 2 * i
         for e, t in ((b.add(D, x, 31, S), (x + 1, 33)), (b.add(D, x, 34), (x, 33))): at(7, e); b.drills.append(("stone", t))
     b.belt((11, 33), (end, 33))
+    # it stands outside the ammo ring, where the ore is: its belts pass under the wall, the turrets and the ammo belt, as nauvis.ring() does for the ore
+    w = nauvis.WALL_LAYERS; b.ring = R = end + 8 + w
+    for y in (5, 17, 29, 33): b.add("transport-belt", end + 1, y, E); b.ug((end + 2, y), (R - 5, y), E); b.ug((R - 4, y), (R + 1, y), E); b.add("transport-belt", R + 2, y, E)
+    b.poles += [(R - 5, 16), (R + 2, 16)]
     b.poles = [p for p in dict.fromkeys(b.poles) if p not in b.tile]; b.power("small-electric-pole")
-    out = lambda y, item, r: ((end + 1, y), E, {item: r})
+    out = lambda y, item, r: ((R + 3, y), E, {item: r})
     b.room = {(x, y) for x in range(9, 21) for y in range(22, 29)} - set(b.tile)      # for the assembler and the furnace that the game starts with; no belt may pass here
     return Block("bootstrap", b, {}, {"gear iron": out(5, "iron-plate", 60 * n // 2), "iron": out(17, "iron-plate", 60 * n // 2), "copper": out(29, "copper-plate", 120), "stone": out(33, "stone", 120)})
 
@@ -146,8 +150,11 @@ def hub(item, k, rate):
     return Block("hub", b, ins, {"out": ((4 * k - 3, 0), E, {item: sum(rate)})})
 
 
-def raw(item):
-    b = BP(item, [item]); b.add("transport-belt", 0, 0, S)
+def raw(item, west=False):
+    """Where ore comes in. On the west side its first tiles belong to it, so that no other belt cuts it off from the edge."""
+    b = BP(item, [item])
+    if west: b.belt((0, 0), (3, 0)); return Block("raw " + item, b, {}, {"out": ((4, 0), E, {item: 900})})
+    b.add("transport-belt", 0, 0, S)
     return Block("raw " + item, b, {}, {"out": ((0, 1), S, {item: 900})})
 
 
@@ -262,7 +269,7 @@ def frames(n=5):
         b.segs.append((False, (x, -2), (x, 0)))
     for x in range(-1, 12): pipe("lubricant", x, -3)
     b.belt((-1, -1), (w - 1, -1)); b.belt((0, 5), (w, 5)); b.belt((-1, 6), (w, 6)); b.belt((-2, 12), (w - 1, 12)); b.belt((-5, 13), (-4, 13)); b.ug((-3, 13), (0, 13), E); b.belt((1, 13), (w - 1, 13))
-    for k in range(n): x = 1 + 3 * k; b.machine(A3, x, 9, "flying-robot-frame", items=fill("speed-module", 4, 4)); b.ins(x - 1, 7, N); b.ins(x, 7, S, L); b.ins(x, 11, S, F)
+    for k in range(n): x = 1 + 3 * k; b.machine(A3, x, 9, "flying-robot-frame", items=fill("speed-module", 4, 4)); b.ins(x, 7, N); b.ins(x - 1, 7, S, L); b.ins(x, 11, S, F)
     for k in range(4): x = 1 + 4 * k; b.machine("chemical-plant", x, 16, "battery", S, items=fill("speed-module", 3, 4)); b.ins(x - 1, 14, N, F); b.ins(x, 14, S, L)
     for x in range(0, 16): pipe("acid", x, 18)
     b.ports, b.nets = {}, {}; b.power("medium-electric-pole"); b.powered = True; b.belt((-2, 6), (-2, 6), last=E)
@@ -495,13 +502,9 @@ def battery(n=2):
     return Block("battery", b, {"iron-plate": ((-4, -1), S, 22), "copper-plate": ((-4, 1), N, 22)}, {"out": ((3 * n, 1), E, {"battery": 11 * n})}, {"acid": [((-2, 7), E)]})
 
 
-MORE = ((), ("stone-furnace", ">|", "assembling-machine-1", ">|", "pipe-to-ground", ">|", "electric-mining-drill", ">|", "|<", "underground-belt", "<", "transport-belt", ">", "fast-transport-belt", ">|", "steel-furnace", ">|", "steel-furnace", ">|"))      # extra machines of the mall; the south row, because the north one is longer
-
-
-def mall(limit=None, more=MORE, makers=3):
-    b = base.mall(limit or base.limits({}), more, makers); e = b.ends
-    r = {"iron": ("iron-plate", 300), "gear iron": ("iron-plate#gears", 660), "copper": ("copper-plate", 60), "steel": ("steel-plate", 150), "stone": ("stone", 260), "coal": ("coal", 10)}
-    return Block("mall", b, {j: (e[k], E, q) for k, (j, q) in r.items() if k in e})
+def mall(limit=None):
+    b = the_mall.mall(limit); r = {"iron": ("iron-plate", 300), "gear iron": ("iron-plate#gears", 840), "copper": ("copper-plate", 100), "steel": ("steel-plate", 150), "stone": ("stone", 420), "coal": ("coal", 20)}
+    return Block("mall", b, {j: (b.ends[k], E, q) for k, (j, q) in r.items()})
 
 
 def plain_chests(b):
@@ -535,7 +538,7 @@ def library(log=print, fresh=False):
     m = lib["space"]; m.ins = {j: (t, d, r * .4) for j, (t, d, r) in m.ins.items()}
     for k in ("purple", "processing", "lds", "yellow", "space", "silo"): lib[k] = flipped(lib[k])
     lib["labs"], lib["labs+"] = labs(), labs(head=False)
-    for j in ("coal", "stone", "iron-ore"): lib["raw:" + j] = raw(j)
+    for j in ("coal", "stone", "iron-ore"): lib["raw:" + j], lib["raw west:" + j] = raw(j), raw(j, True)
     pickle.dump(lib, open(f, "wb"))
     return lib
 

@@ -36,23 +36,23 @@
  "inputs": [
   {
    "item": "iron-ore",
-   "per_min": 10770,
-   "where": "west side, belts 2, 3, 5, 6, 8 and 9 of 12 from the north; north side, belt 3 of 5 from the west; east side, belts 2, 3, 4, 6 and 11 of 14 from the north"
+   "per_min": 10980,
+   "where": "west side, belts 2, 4, 5 and 6 of 10 from the north; north side, belt 3 of 5 from the west; east side, belts 2, 3, 5, 6 and 11 of 14 from the north"
   },
   {
    "item": "copper-ore",
-   "per_min": 8010,
-   "where": "west side, belts 4 and 7 of 12 from the north; east side, belts 7, 8, 9 and 10 of 14 from the north"
+   "per_min": 8040,
+   "where": "west side, belts 3 and 7 of 10 from the north; east side, belts 7, 8, 9 and 10 of 14 from the north"
   },
   {
    "item": "coal",
-   "per_min": 6270,
-   "where": "west side, belts 1 and 11 of 12 from the north; north side, belts 1, 2 and 5 of 5 from the west; east side, belts 1, 12, 13 and 14 of 14 from the north"
+   "per_min": 6210,
+   "where": "west side, belts 1 and 9 of 10 from the north; north side, belts 1, 2 and 5 of 5 from the west; east side, belts 1, 12, 13 and 14 of 14 from the north"
   },
   {
    "item": "stone",
-   "per_min": 1620,
-   "where": "west side, belts 10 and 12 of 12 from the north; north side, belt 4 of 5 from the west; east side, belt 5 of 14 from the north"
+   "per_min": 1770,
+   "where": "west side, belts 8 and 10 of 10 from the north; north side, belt 4 of 5 from the west; east side, belt 4 of 14 from the north"
   },
   {
    "item": "water",
@@ -70,6 +70,6 @@
    "where": "north side, pipe"
   }
  ],
- "power_kw": 142253,
- "tested": "in-game"
+ "power_kw": 140922,
+ "tested": "calculated"
 }
