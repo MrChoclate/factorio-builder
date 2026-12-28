@@ -106,14 +106,14 @@ def bootstrap(n=10):
         b.belt((x0, y0 + 5), (end, y0 + 5)); b.poles += [(x0 + 4 * k + 1, y0 + 4) for k in range((n + 1) // 2)]
     b.poles = [(-1, y) for y in range(4, 29, 6)]; X = 2 * n; end = X + 15
     smelt(0, 0, n, "iron-plate", ((2, 1), (5, 4), (n, 6)), end); smelt(0, 12, n, "iron-plate", ((n, 9),), end); smelt(0, 24, 4, "copper-plate", ((1, 2), (4, 7)), end)
-    for y, m, i, o in ((2, 4, N, 0), (8, 6, S, 10)):             # gears go straight into the belt assembler, belts into a chest
+    for y, m, i, o in ((2, 4, S, 0), (8, 6, N, 10)):             # gears go straight into the belt assembler, belts into a chest
         for x in (X + 1, ):
             b.machine(A1, x + 1, y, "iron-gear-wheel"); b.machine(A1, x + 5, y, "transport-belt"); b.ins(x + 3, y, W); b.ins(x + 1, m, i); b.ins(x + 5, m, i)
             b.ins(x + 7, y, W); b.add("iron-chest", x + 8, y)
         b.poles += [(X + 4, m), (X + 8, m)]
     for i, r in enumerate(("iron-gear-wheel", "copper-cable", "electronic-circuit", "inserter", "iron-gear-wheel")):      # fed by hand at first; iron comes from the second belt later
         x = X + 2 + 3 * i; at(5 if i < 4 else 8, b.machine(A1, x, 14, r))
-        if i != 1: b.ins(x, 16, N)
+        if i != 1: b.ins(x, 16, S)
     at(5, b.machine(A1, X + 13, 9, "assembling-machine-1"))
     b.poles += [(X + 4, 16), (X + 10, 16), (X + 13, 11), (X + 13, 16)]
     for i in range(3):

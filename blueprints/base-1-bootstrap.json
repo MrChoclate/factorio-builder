@@ -3,7 +3,7 @@
  "title": "Whole base 1: bootstrap and mall",
  "stage": "start",
  "order": 1,
- "summary": "Starts with one assembler and one furnace: ten tiny steps with burner drills, then the mall. You make nothing by hand. A scripted player built the whole base in the game in 5 h 40 min, and all six sciences ran at 60 a minute after about 5 h 50 min.",
+ "summary": "Starts with one assembler and one furnace: ten tiny steps with burner drills, then the mall. You make nothing by hand. A scripted player built the whole base in the game in 4 h 46 min.",
  "outputs": [
   {
    "item": "automation-science-pack",

@@ -26,6 +26,7 @@ FULL_MALL = 3          # stage that adds the machines of the mall that need stee
 CORE = {"transport-belt", "underground-belt", "splitter", "inserter", "long-handed-inserter", "assembling-machine-1", "electric-mining-drill", "steam-engine", "boiler", "offshore-pump",
         "stone-furnace", "lab", "iron-chest", "small-electric-pole", "copper-cable", "electronic-circuit", "iron-gear-wheel", "pipe"}
 FAST = {"transport-belt": "fast-transport-belt", "underground-belt": "fast-underground-belt", "splitter": "fast-splitter"}
+RED = False            # whether smelters may also get red belts: that saves columns, but in the game the player waited half an hour for each batch of belts
 BASIC = 4              # up to this stage the refineries run on the basic recipe
 RING, WALL = 90, 91  # tags of the ammo ring with its turrets and of the wall around it, blueprints of their own: the wall costs most and can wait for stage 2
 
@@ -59,7 +60,7 @@ class Column:
         stages = range(min(u[0] for u in us), len(STEPS) + 1); early = max([c.load(s) for s in stages if s < red], default=0); can = item != "stone-brick"      # one inserter is too slow for bricks in a steel furnace
         size = lambda rate, f: 6 * math.ceil(min(24 * per * f, 1.05 * rate) / (6 * per * f) - .01)
         c.n = max(6, size(early, 1), size(c.total, 2)) if can else size(c.total, 1)
-        c.ok = early <= belt + .5 and c.total <= belt * (2 if can else 1) + .5
+        c.ok = early <= belt + .5 and c.total <= belt * (2 if can and RED else 1) + .5
         c.up = next((s for s in stages if s >= red and can and (stages[0] >= red or 1.05 * c.load(s) > per * c.n + .5 or c.load(s) > belt)), None); c.red = c.total > belt + .5
         c.grow = (c.up, early) if c.up and c.up > stages[0] else None
         c.cost = c.n + 4 + 3 * c.red
