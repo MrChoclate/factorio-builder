@@ -42,6 +42,7 @@ PARAMS = dict(
     # guesses about the player
     place_click=0.35,      # seconds to place one machine by hand
     place_drag=0.10,       # seconds per piece for things placed in rows: belts, pipes, poles, inserters, walls
+    rotate=0.5,            # seconds to turn the next piece by hand when it faces another way than the one before
     pickup=0.5,            # seconds to take one kind of item out of the mall
     detour=1.3,            # walked distance / straight distance
     robots=50,             # construction robots ordered as soon as the base can make them (0: never)
@@ -200,6 +201,37 @@ def decode(text):
     return walk(b)
 
 
+TURNED = {"transport-belt", "underground-belt", "splitter", "lane-splitter", "loader", "inserter", "pump", "boiler", "mining-drill", "offshore-pump"}
+AXIS = {"pipe-to-ground", "generator", "storage-tank", "gate"}   # looks the same after half a turn, or the game turns the second end itself
+
+
+def facing(g, e):
+    """Which way a piece has to be turned before it is placed; None if that does not matter."""
+    t, d = g.E.get(e["name"]), e.get("direction", 0)
+    if t in TURNED: return d
+    if t in AXIS: return d % 8
+    if t in ("assembling-machine", "furnace") and any(i in g.fluids for i in (*g.R.get(e.get("recipe"), {"i": ()})["i"], *g.R.get(e.get("recipe"), {"o": ()})["o"])): return d
+    return None
+
+
+def rotations(g, ents, cell=14.0):
+    """How often the player has to turn the piece in hand. They work through the site in areas that they can reach from one spot,
+    one kind of piece at a time, and place everything that faces the same way together."""
+    areas = {}
+    for e in ents:
+        d = facing(g, e)
+        if d is not None: areas.setdefault((e["position"]["x"] // cell, e["position"]["y"] // cell), {}).setdefault(e["name"], set()).add(d)
+    turns, now = 0, None
+    for _, kinds in sorted(areas.items()):
+        left = dict(kinds)
+        while left:
+            n = next((n for n in sorted(left) if now in left[n]), None) or min(left)      # first a kind that goes on with the direction in hand
+            ways = left.pop(n); turns += len(ways) - (now in ways or now is None)
+            rest = sorted(ways - {now}) if len(ways) > 1 else sorted(ways)
+            now = next((d for d in rest if any(d in w for w in left.values())), rest[0])     # end with a direction that the next kind needs
+    return turns
+
+
 def part(m):
     """Share of full speed that a traced machine reaches."""
     if not m["ok"]: return 0.0
@@ -245,6 +277,7 @@ def load(g, blueprint, label=None, traced=None):
                 basic="basic-oil-processing" in {m[1] for m in mach}, advanced="advanced-oil-processing" in {m[1] for m in mach},
                 upgrade=upgrade,
                 mall=(sum(p[0] for p in mall) / len(mall), sum(p[1] for p in mall) / len(mall)) if len(mall) > 5 else None,
+                turns=rotations(g, ents) / max(1, len(ents)),
                 keys={(e["name"], e["position"]["x"], e["position"]["y"]) for e in ents})
 
 
@@ -275,7 +308,7 @@ def stages_of(g, loaded):
             else: gain = c[1] - p[1]
             if abs(gain) > 1e-6: convert.append((grp, gain))
         extra = {i: max(0, c - prevo[i]) for i, c in b["others"].items() if i in g.E}
-        out.append(dict(label=b["label"], build=build, convert=convert, extra={i: c for i, c in extra.items() if c}, advanced=b["advanced"], upgrade=b["upgrade"]))
+        out.append(dict(label=b["label"], build=build, convert=convert, extra={i: c for i, c in extra.items() if c}, turns=b["turns"], advanced=b["advanced"], upgrade=b["upgrade"]))
         if over: pc, po, pk = b["groups"], b["others"], b["keys"]
         else: pc, po, pk = b["groups"], b["others"], b["keys"]
     return out
@@ -527,8 +560,8 @@ class Sim:
             drills(b * BOILER_COAL)
         return items
 
-    def place(s, items, dist, walk, ready, now):
-        """Walking and placing. Robots take over when they are faster."""
+    def place(s, items, dist, walk, ready, now, turns=0.0):
+        """Walking and placing; turns: rotations per piece, by hand only. Robots take over when they are faster."""
         if not s.placing: return ready, False
         p = s.par; clicks = drags = 0.0
         for i, c in items.items():
@@ -536,7 +569,7 @@ class Sim:
             else: drags += c
         kinds = sum(1 for c in items.values() if c > .5)
         trip = (2 * max(0.0, dist - p["reach"]) + walk) * p["detour"] / p["walk_speed"]
-        hand = trip + kinds * p["pickup"] + clicks * p["place_click"] + drags * p["place_drag"]
+        hand = trip + kinds * p["pickup"] + clicks * p["place_click"] + drags * p["place_drag"] + (clicks + drags) * turns * p["rotate"]
         if s.robots_at <= now:
             bot = (clicks + drags) * (2 * min(dist, 55.0) / p["robot_speed"] + p["robot_handling"]) / p["robots"]
             if bot < hand:
@@ -587,7 +620,7 @@ class Sim:
         v = s.g.vector(items)
         for r, w in s.loads(v).items(): s.W[r] -= w
         ready, why = s.order(v, now)
-        end, slow = s.place(items, dist, walk, ready, now)
+        end, slow = s.place(items, dist, walk, ready, now, st.get("turns", 0.0))
         s.blame[st["label"]]["walking and placing" if slow else why] += end - now
         heapq.heapreplace(s.slots, end)
         s.last_stage_time[k] = max(s.last_stage_time.get(k, 0), end)

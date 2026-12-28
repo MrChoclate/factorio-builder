@@ -148,7 +148,7 @@ function drawSprites(g, list, b, s, art, seen) {
   const feeds = beltFeeds(list), links = pipeLinks(list, art), walls = new Set(list.filter(i => isWall(i.e.name)).map(i => at(i.e.position.x, i.e.position.y)));
   const heat = new Set(list.filter(i => isHeat(i.e.name)).map(i => at(i.e.position.x, i.e.position.y)));
   const around = (x, y, test) => DIRS.map(([dx, dy]) => test(at(x, y), at(x + dx, y + dy)) ? 1 : 0);
-  const ground = [], standing = [], arms = [], icons = [], shadows = [];
+  const ground = [], standing = [], arms = [], arrows = [], icons = [], shadows = [];
 
   for (const item of list) {
     const { e, tile, dir, w, h } = item;
@@ -190,6 +190,16 @@ function drawSprites(g, list, b, s, art, seen) {
         g.drawImage(art.image, ...hand.slice(0, 4), -hand[2] * k / 2, -r * 1.05, hand[2] * k, r * .55);
         g.restore();
       });
+      // the arm at rest does not show where items go, so an arrow points at the side it drops on
+      if (s >= 12) arrows.push(() => {
+        const r = art.reach[n] * s;
+        g.save(); g.translate((x - b.x) * s, (y - b.y) * s); g.rotate(dir * Math.PI / 2);
+        g.lineJoin = 'round'; g.beginPath(); g.moveTo(0, r - s * .1);
+        g.lineTo(-s * .2, r - s * .42); g.lineTo(-s * .07, r - s * .42); g.lineTo(-s * .07, s * .12);
+        g.lineTo(s * .07, s * .12); g.lineTo(s * .07, r - s * .42); g.lineTo(s * .2, r - s * .42); g.closePath();
+        g.strokeStyle = '#1b1c1d'; g.lineWidth = Math.max(1, s * .06); g.stroke(); g.fillStyle = '#ffe14d'; g.fill();
+        g.restore();
+      });
     } else {
       const key = [dir, dir % 2, 0].map(d => `${n}/${d}`).find(q => art.sprites[q]);
       if (key) {
@@ -211,6 +221,7 @@ function drawSprites(g, list, b, s, art, seen) {
   g.globalAlpha = .4; shadows.forEach(f => f()); g.globalAlpha = 1;
   standing.sort((a, c) => a[0] - c[0]).forEach(f => f[1]());
   arms.forEach(f => f());
+  arrows.forEach(f => f());
   icons.forEach(f => f());
 }
 
