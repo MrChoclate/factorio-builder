@@ -3,13 +3,13 @@
  "title": "Inner planets ship",
  "stage": "space",
  "order": 20,
- "summary": "Flies cargo between Nauvis, Vulcanus, Fulgora and Gleba, and makes its own fuel and ammo. It can stay parked at any of them. Two cargo bays give 99 slots.",
+ "summary": "Flies cargo between Nauvis, Vulcanus, Fulgora and Gleba, and makes its own fuel and ammo. It never has to wait between trips, and can stay parked at any of them. Two cargo bays give 99 slots.",
  "inputs": [],
  "outputs": [
   {
    "item": "firearm-magazine",
-   "per_min": 25,
-   "where": "for its own turrets; stops at 1,500 in the hub"
+   "per_min": 90,
+   "where": "for its own turrets; stops at 500 in the hub"
   }
  ],
  "requires": [
@@ -22,10 +22,11 @@
  ],
  "steps": [
   "Launch a space platform starter pack, then paste this on the new platform with the two hubs exactly on top of each other. The hub asks for the parts by itself.",
-  "Add a schedule that returns to Nauvis after each planet. At Nauvis, wait until the hub holds 1,300 firearm magazines: about 70 minutes the first time, 30 to 45 after a trip. That covers the flight out and back with no other stop. Leaving again without waiting destroys the ship.",
+  "Let the hub reach 450 firearm magazines before the first flight: about 30 minutes.",
+  "Add a schedule that returns to Nauvis after each planet. It needs no wait for ammo or fuel: a round trip takes about 16 minutes, and the ship makes more ammo than it uses.",
   "It can stay parked at Vulcanus, Fulgora or Gleba: turrets cover the front and both sides, and it makes more ammo than it uses there.",
-  "The pumps let fuel through one tick in 24, which halves the fuel for each trip. A lower number in the decider combinator makes the ship faster."
+  "The pumps let fuel through one tick in 115, which sets the speed. A lower number in the decider combinator makes the ship faster, but then it uses more ammo than it makes. Research more physical damage before you lower it."
  ],
- "expansion": "For more cargo, move the two solar panels below the cargo bays further down and add bays there: each one must touch the hub or another bay. It is not strong enough for Aquilo.",
+ "expansion": "For more cargo, move the solar panels below the cargo bays further down and add bays there: each one must touch the hub or another bay. It is not strong enough for Aquilo.",
  "tested": "in-game"
 }
