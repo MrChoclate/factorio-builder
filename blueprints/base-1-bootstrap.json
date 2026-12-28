@@ -3,7 +3,7 @@
  "title": "Whole base 1: bootstrap and mall",
  "stage": "start",
  "order": 1,
- "summary": "Starts with one assembler and one furnace: ten tiny steps with burner drills, then the mall. You make nothing by hand. On paper the whole base takes 4 h; a first run in the game was slower, because the mall ran short.",
+ "summary": "Starts with one assembler and one furnace: ten tiny steps with burner drills, then the mall. You make nothing by hand. The whole base takes an estimated 5 h 11 min to build.",
  "outputs": [
   {
    "item": "automation-science-pack",

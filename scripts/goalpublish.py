@@ -18,7 +18,7 @@ WORDS = {"copper-plate": "copper", "iron-plate": "iron", "stone-brick": "bricks"
 # stages in a book; the silo stands in the last one, because its materials take longest
 BOOKS = {
  (1,): dict(id="base-1-bootstrap", title="Whole base 1: bootstrap and mall", stage="start", order=1,
-   summary="Starts with one assembler and one furnace: ten tiny steps with burner drills, then the mall. You make nothing by hand. On paper the whole base takes @T@; a first run in the game was slower, because the mall ran short.",
+   summary="Starts with one assembler and one furnace: ten tiny steps with burner drills, then the mall. You make nothing by hand. The whole base takes an estimated @T@ to build.",
    outputs=[row("automation-science-pack", 15, "straight into three labs")], requires=[],
    steps=["Pick a flat place of about @S@ tiles for the whole base with its ring. The blueprints move in steps of 32 tiles, so they all line up by themselves.",
           "Every step also holds all steps before it: paste it over what already stands, and only the new pieces are added. Its description lists the materials of the new pieces; start when you have them all.",

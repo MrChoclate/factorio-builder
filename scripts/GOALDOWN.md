@@ -16,7 +16,7 @@ Builds a whole base from the goal (60 of each science a minute) instead of chang
     python3 scripts/goalsearch.py OUT --first 25000 --n 68 --jobs 4       # 3 minutes; --from OLD/log.jsonl goes on from an earlier search
     python3 scripts/goalgame.py FACTORIO_DIR OUT/26136.pkl 1 15 1 30 15 15 1 35 5 70 > GAME_LOG      # minutes per stage; ring and wall come last
     python3 scripts/goalsteps.py OUT/26136.pkl steps.json && python3 scripts/steps.py steps.json --log
-    python3 scripts/goalpublish.py OUT/26136.pkl GAME_LOG "4 h"               # writes blueprints/base-*
+    python3 scripts/goalpublish.py OUT/26136.pkl GAME_LOG "5 h 11 min"               # writes blueprints/base-*
 
 The published base is four books of small steps on one 32-tile grid, the ammo ring with its turrets, and the wall. The blueprint of a step also holds all steps before it, so it is clear where to paste it; its description lists only the new pieces. The first ten steps are the bootstrap (`bootstrap()` in `blocks.py`): burner drills and furnaces, then assemblers fed by hand that make the parts of the mall. The plan assumes that a burner drill may stand anywhere on ore.
 
