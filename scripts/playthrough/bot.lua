@@ -32,6 +32,13 @@ local function setup()
   S.eei.electric_buffer_size = 1e9; S.eei.power_usage = 0
 end
 
+-- an assembler without a fluid recipe forgets the direction it was placed in, so give it again with the recipe
+local function recipe(e, r, q)
+  e.set_recipe(r)
+  if q and q.d and e.direction ~= q.d then e.direction = q.d end
+  if q and q.mirror and not e.mirroring then e.mirroring = true end
+end
+
 local function register(k, e)
   local q = E[k]; local t = e.type
   if q and q.c and q.c < 1e6 and false then end
@@ -41,8 +48,8 @@ local function register(k, e)
     local key = t == "furnace" and "smelt" or t == "lab" and "LAB" or m.r or "?"
     S.by = S.by or {}; S.by[key] = S.by[key] or {}; table.insert(S.by[key], m)
     if t == "assembling-machine" and m.r then
-      if f.recipes[m.r] and f.recipes[m.r].enabled then e.set_recipe(m.r) else S.wait[#S.wait+1] = m
-        if q.r0 and f.recipes[q.r0].enabled then e.set_recipe(q.r0) end end
+      if f.recipes[m.r] and f.recipes[m.r].enabled then recipe(e, m.r, q) else S.wait[#S.wait+1] = m
+        if q.r0 and f.recipes[q.r0].enabled then recipe(e, q.r0, q) end end
     end
     return m
   end
@@ -51,6 +58,24 @@ end
 local function put(k)
   local q = E[k]
   local a = {name=q.n, position={q.x,q.y}, direction=q.d, force="player", type=q.type, create_build_effect_smoke=false, raise_built=false, mirror=q.mirror}
+  -- a better piece of the same kind takes the spot of an older one and keeps what that holds; the old piece comes back to the hand
+  local old = s.find_entities_filtered{position={q.x,q.y}, radius=0.1, type=prototypes.entity[q.n].type, force="player"}[1]
+  if old and old.name ~= q.n then
+    local ok, on = nil, old.name; for j, x in pairs(ent) do if x == old then ok = j; break end end
+    local m0; for _, m in pairs(S.mach) do if m.e == old then m0 = m; break end end
+    a.fast_replace = true; a.spill = false
+    local e = s.create_entity(a)
+    if not e then lg("CANNOT REPLACE " .. on .. " by " .. q.n .. " " .. q.x .. "," .. q.y); return end
+    if old.valid then old.destroy() end
+    ent[k] = e; S.ent[k] = e; if ok then ent[ok] = e; S.ent[ok] = e end
+    S.inv[on] = (S.inv[on] or 0) + 1; S.replaced = (S.replaced or 0) + 1
+    if m0 then m0.e = e; m0.k = k; m0.burner = e.burner ~= nil end
+    if q.filter then e.splitter_filter = {name=q.filter.name} end
+    if q.output_priority then e.splitter_output_priority = q.output_priority end
+    if q.input_priority then e.splitter_input_priority = q.input_priority end
+    if e.type ~= "furnace" then S.lines = {} end
+    return
+  end
   local e = s.create_entity(a)
   if not e then lg("CANNOT PLACE " .. q.n .. " " .. q.x .. "," .. q.y); return end
   ent[k] = e; S.ent[k] = e
@@ -249,6 +274,12 @@ local function current() for _, t in ipairs(P.techs) do if not f.technologies[t]
     if ok then return t end end end end
 
 local function think()
+  -- a step that waits five minutes for its materials: the player looks after the machines that make them, by hand
+  if S.headk ~= S.k then S.headk, S.headt = S.k, game.tick end
+  if S.done > 10 and game.tick - S.headt > 18000 and (S.idle2 or 0) < 70 then
+    if S.helped ~= S.k then S.helped = S.k; lg("HELP by hand at step " .. S.k) end
+    S.idle2 = 70
+  end
   jobs, res, depth, seen, ores = {}, {}, 0, {}, {}
   -- orders first in line whose things are all in hand can be placed
   agg = {}; local q = 0
@@ -537,9 +568,16 @@ script.on_event(defines.events.on_tick, function(ev)
       if key ~= "smelt" then local m = (S.by[key] or {})[key == "LAB" and 12 or 2]; if m then local q = {}; for _, x in pairs(m.e.get_inventory(key == "LAB" and defines.inventory.lab_input or defines.inventory.crafter_input).get_contents()) do q[#q+1] = x.count .. " " .. x.name end; lg("DIAG   one holds " .. table.concat(q, ", ")) end end
     end
   end
+  -- the machines that use or make a fluid and stand still, with the fluids that they hold
+  if t % 108000 == 0 and t > 200000 then
+    local nm = {}; for k, v in pairs(defines.entity_status) do nm[v] = k end
+    for _, key in ipairs{"sulfuric-acid","sulfur","plastic-bar","lubricant","processing-unit","advanced-oil-processing","heavy-oil-cracking","light-oil-cracking","concrete"} do for n, m in pairs(S.by[key] or {}) do if n <= 6 then
+      local q = {}; for i, x in pairs(m.e.get_fluid_contents()) do q[#q+1] = string.format("%.0f %s", x, i) end
+      lg(string.format("FLUID %s (%.1f,%.1f) %s: %s", key, m.e.position.x, m.e.position.y, nm[m.e.status] or "?", table.concat(q, ", "))) end end end
+  end
   if t % 108000 == 0 and t > 200000 then local ok, er = pcall(function()
     local function has(b) local c = {}; for q = 1, b.get_max_transport_line_index() do for _, x in pairs(b.get_transport_line(q).get_contents()) do c[#c+1] = (q % 2 == 1 and "L " or "R ") .. x.name end end; table.sort(c); return table.concat(c, "+") end
-    for _, key in ipairs{"automation-science-pack","logistic-science-pack","iron-stick","medium-electric-pole"} do local m = (S.by[key] or {})[1]; if m then
+    for _, key in ipairs{"automation-science-pack","logistic-science-pack","iron-stick","assembling-machine-1"} do local m = (S.by[key] or {})[#(S.by[key] or {1})]; if m then
       for _, i in pairs(s.find_entities_filtered{type="inserter", position=m.e.position, radius=3}) do if i.drop_target == m.e and i.pickup_target and i.pickup_target.type:find("belt") then
         local b, o, last = i.pickup_target, {}, nil
         for n = 1, 900 do local h = has(b); if h ~= last then o[#o+1] = string.format("%d,%d %s %s", b.position.x, b.position.y, b.type:sub(1,3), h == "" and "empty" or h); last = h end
@@ -559,6 +597,9 @@ script.on_event(defines.events.on_tick, function(ev)
     if O[S.k] and S.done > 10 then
       local z = {}; for i, n in pairs(wants(O[S.k])) do if (S.inv[i] or 0) + (S.stock[i] and S.stock[i].n or 0) < n then for _, m in pairs(S.by[RI[i] or ""] or {}) do local q = {}
         for _, c in pairs(m.e.get_inventory(defines.inventory.crafter_input).get_contents()) do q[#q+1] = c.count .. " " .. c.name end
+        for _, y in pairs((R[RI[i]] or {}).i or {}) do local short = m.e.get_item_count(y[1]) < y[2] and S.by[RI[y[1]] or ""]
+          for _, u in pairs(short or {}) do local w = {}; for _, c in pairs(u.e.get_inventory(defines.inventory.crafter_input).get_contents()) do w[#w+1] = c.count .. " " .. c.name end
+            q[#q+1] = "| no " .. y[1] .. ": its maker s" .. u.e.status .. " (" .. u.x .. "," .. u.y .. ") has " .. table.concat(w, " ") end end
         z[#z+1] = i .. " s" .. m.e.status .. " (" .. m.x .. "," .. m.y .. ") [" .. table.concat(q, " ") .. "] stock " .. (S.stock[i] and S.stock[i].n or 0) end end end
       if #z > 0 then lg("  short: " .. table.concat(z, "; "):sub(1, 900)) end
     end
@@ -575,6 +616,6 @@ script.on_event(defines.events.on_research_finished, function(ev)
   if not S then return end
   lg("tech " .. ev.research.name)
   if ev.research.name == "advanced-oil-processing" then spend(20, "placing") end
-  if ev.research.name == "oil-processing" then for _, m in pairs(S.wait) do local q = E[m.k]; if q and q.r0 and f.recipes[q.r0].enabled then m.e.set_recipe(q.r0) end end end
-  for j = #S.wait, 1, -1 do local m = S.wait[j]; if f.recipes[m.r].enabled then m.e.set_recipe(m.r); table.remove(S.wait, j) end end
+  if ev.research.name == "oil-processing" then for _, m in pairs(S.wait) do local q = E[m.k]; if q and q.r0 and f.recipes[q.r0].enabled then recipe(m.e, q.r0, q) end end end
+  for j = #S.wait, 1, -1 do local m = S.wait[j]; if f.recipes[m.r].enabled then recipe(m.e, m.r, E[m.k]); table.remove(S.wait, j) end end
 end)
