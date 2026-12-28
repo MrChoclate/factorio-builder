@@ -37,6 +37,17 @@ def turn(item, east, B):
     return Item(parts)
 
 
+_over = {}
+
+
+def upend(item):
+    """A stack that starts at the bottom, beside the mall: its coal line enters below and the later rows stand on top."""
+    from blocks import upside
+    for _, b, _, _, _ in item.parts:
+        if id(b) not in _over: _over[id(b)] = (upside(b), b)
+    r = Item([(k, _over[id(b)][0], dx, -dy, st) for k, b, dx, dy, st in item.parts]); r.plain = item; return r
+
+
 def put(cols, gaps, corr, offs=()):
     """{key: (block, x, y, stage)} for columns of items."""
     site, x = {}, 0
@@ -50,7 +61,7 @@ def put(cols, gaps, corr, offs=()):
     return site
 
 
-WEST = 6            # extra room between the smelters of the west side and the rest
+WEST = int(__import__("os").environ.get("WE", 6))            # extra room between the smelters of the west side and the rest
 PIPE_SPAN = 320     # the game lets a fluid flow only inside an area of this width and height
 WALK = 1.5          # belt tiles that cost as much time as one tile further from the mall, per trip
 
@@ -114,6 +125,7 @@ def cost(site, links):
 
 def shuffled(item, rnd):
     """A stack with two rows of the same stage swapped: the coal line runs from early to late rows."""
+    if hasattr(item, "plain"): return upend(shuffled(item.plain, rnd))
     p = list(item.parts); pairs = [(i, j) for i in range(len(p) - 1) for j in range(i) if p[i][4] == p[j][4]]
     if not pairs: return item
     i, j = rnd.choice(pairs); (a, b, x, y, s), (c, d, u, v, t) = p[i], p[j]; p[i], p[j] = (c, d, u, y, t), (a, b, x, v, s); y = 0

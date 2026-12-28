@@ -22,6 +22,7 @@ STEPS = [("bootstrap and mall", {"mall": "mall"}),
          ("every other building", {"late mall": "late mall"})]
 STAGES = {i + 1: name for i, (name, _) in enumerate(STEPS)}
 BLOCKS = {k: (n, i + 1) for i, (_, d) in enumerate(STEPS) for k, n in d.items()}
+MALL_X = int(os.environ.get("MX", 35))            # how far east of the west edge the mall starts
 FIRST = {"iron": .15, "copper": .5, "stone": 1}            # part of the mall's plates that its first smelters make; the player builds them with parts from the bootstrap
 FULL_MALL = 3          # stage that adds the machines of the mall that need steel or bricks, or that no earlier stage uses
 CORE = {"transport-belt", "underground-belt", "splitter", "inserter", "long-handed-inserter", "assembling-machine-1", "electric-mining-drill", "steam-engine", "boiler", "offshore-pump",
@@ -267,6 +268,7 @@ def upgrade(b):
             if e["_s"] < bl.up: e.update(name="stone-furnace", _up=(bl.up, "steel-furnace"))
         elif bl.red and e["name"] in FAST:
             tx, ty = own[id(e)][0] - x, own[id(e)][1] - y; tx = (tx if bl.half == "west" else -tx - 1) + round(48 * bl.bp_size)
+            ty = -ty - 1 if hasattr(bl, "over") else ty
             if not (-3 <= tx <= -1 and 1 <= ty <= 9): better(e, bl.up)      # those tiles carry only coal, which does not double
 
 
@@ -280,6 +282,7 @@ def build_base(lib, seed=0, steps=3000, cols=3, gap=5, corr=14, mix=0, log=print
     one = lambda k: Item([(k, B[k][0], 0, 0, B[k][1])]); wall = sorted(wall + steel, key=lambda w: w[2]); fixed, items = {}, []      # all smelting stands in two lines, one at each edge
     for h in ("west", "east"):
         fixed[h] = [turn(stack([(k, flipped(b) if h == "east" else b, st) for k, b, st in half(wall, h)], True), h == "east", B)]
+    if not os.environ.get("DOWN"): fixed["west"] = [upend(i) for i in fixed["west"]]
     raws = []
     for j in ("coal", "stone", "iron-ore"):
         w = [(max(st, getattr(b, "start", {}).get(i, 0)), r, (k, i)) for k, (b, st) in B.items() for i, (_, _, r) in b.ins.items() if i == j]
@@ -291,7 +294,7 @@ def build_base(lib, seed=0, steps=3000, cols=3, gap=5, corr=14, mix=0, log=print
     items += [one(k) for k in B if k not in done] + [Item([("labs", lib["labs"], 0, 0, blocks["labs"][1]), ("labs+", lib["labs+"], 15, 0, blocks["blue"][1]), ("pad", lib["pad"], 0, 0, blocks["silo"][1])])]
     def raw(site):
         s = dict(site); all_ = list(s.values()); x0, x1 = min(x + b.box[0] for b, x, _, _ in all_), max(x + b.box[2] for b, x, _, _ in all_); low = max(y + b.box[3] for b, x, y, _ in all_)
-        top = low + 6 + 5 * sum(r[3] == "west" for r in raws); mx = x0 + 4 - lib["mall"].box[0]; my = top + 2 - lib["mall"].box[1]; s["mall"] = (B["mall"][0], mx, my, 1); s["boot"] = (B["boot"][0], x0 - 3 - B["boot"][0].bp.ring, top + 3, 1)      # the bootstrap stands outside the ring, beside the ore
+        top = low + 6 + 5 * sum(r[3] == "west" for r in raws); mx = x0 + MALL_X - lib["mall"].box[0]; my = top + 2 - lib["mall"].box[1]; s["mall"] = (B["mall"][0], mx, my, 1); s["boot"] = (B["boot"][0], x0 - 3 - B["boot"][0].bp.ring, top + 3, 1)      # the bootstrap stands outside the ring, beside the ore
         s["plant"] = (lib["plant"], mx + lib["mall"].box[2] + 14 + 105, low + 26, 1)
         y = min(y + b.box[1] for b, x, y, _ in all_) - 14; a = x0 + fixed["west"][0].x1 - fixed["west"][0].x0 + 8; z = x1 - (fixed["east"][0].x1 - fixed["east"][0].x0) - 8; i = k = q = 0
         for n, b, st, part in raws:

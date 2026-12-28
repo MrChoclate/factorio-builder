@@ -119,7 +119,7 @@ def bootstrap(n=10):
             b.ins(x, y0 + 4, N); b.ins(x, y0 + 6, S); b.drills += [(ore, (x + 1, y0 + 2)), (ore, (x, y0 + 8))]
         b.belt((x0, y0 + 5), (end, y0 + 5)); b.poles += [(x0 + 4 * k + 3, y0 + 4) for k in range((n + 1) // 2)]
     b.poles = [(-1, y) for y in range(4, 29, 6)]; X = 2 * n; end = X + 15
-    smelt(0, 0, n, "iron-plate", ((2, 1), (5, 4), (n, 6)), end); smelt(0, 12, n, "iron-plate", ((n, 9),), end); smelt(0, 24, 4, "copper-plate", ((1, 2), (4, 7)), end)
+    smelt(0, 0, n, "iron-plate", ((2, 1), (5, 4), (n, 6)), end); smelt(0, 12, n, "iron-plate", ((n, 9),), end); smelt(0, 24, 4, "copper-plate", ((1, 2), (4, 7)), X + 5)
     for y, m, i, o in ((2, 4, S, 0), (8, 6, N, 10)):             # gears go straight into the belt assembler, belts into a chest
         for x in (X + 1, ):
             b.machine(A1, x + 1, y, "iron-gear-wheel"); b.machine(A1, x + 5, y, "transport-belt"); b.ins(x + 3, y, W); b.ins(x + 1, m, i); b.ins(x + 5, m, i)
@@ -135,7 +135,15 @@ def bootstrap(n=10):
     for i in range(4):                                          # stone drops onto its belt
         x = 11 + 2 * i
         for e, t in ((b.add(D, x, 31, S), (x + 1, 33)), (b.add(D, x, 34), (x, 33))): at(7, e); b.drills.append(("stone", t))
-    b.belt((11, 33), (end, 33))
+    b.belt((11, 33), (X, 33))
+    n0 = len(b.ents); z = X + 19; b.belt((end + 1, 17), (z, 17), (z, 35), (X + 2, 35))      # circuits and inserters hold up the first hour: made between the copper belt and the second iron belt, nothing carried by hand
+    for k, (x, r) in enumerate(((X + 4, "copper-cable"), (X + 8, "electronic-circuit"), (X + 12, "inserter"), (X + 16, "iron-gear-wheel"))):
+        b.machine(A1, x, 32, r)
+        if k: b.ins(x, 34, S); b.ins(x, 30, S); b.add("iron-chest", x, 29); b.ins(x - 2, 32, W if k < 3 else E); b.poles.append((x - 2, 30))
+        else: b.ins(x, 30, N)
+        b.poles += [(x + 2, 34)]
+    b.poles.append((X + 6, 27))
+    for e in b.ents[n0:]: at(9, e)
     # it stands outside the ammo ring, where the ore is: the player carries what it makes; only a power line passes the wall
     w = nauvis.WALL_LAYERS; b.ring = R = end + 8 + w
     b.poles += [(R - 5, 16), (R + 2, 16)]
@@ -344,6 +352,14 @@ def flipped(bl):
     r.ins = {j: (m(t), g(d), q) for j, (t, d, q) in r.ins.items()}; r.outs = {o: (m(t), g(d), q) for o, (t, d, q) in r.outs.items()}
     r.pipes = {n: [(m(t), g(d)) for t, d in l] for n, l in r.pipes.items()}; r.west = [(j, m(t)) for j, t in r.west]
     r.box = (-r.box[2] - 1, r.box[1], -r.box[0] - 1, r.box[3]); r.mirrored = not getattr(r, "mirrored", False)
+    return r
+
+
+def upside(bl):
+    """The same block, mirrored top to bottom."""
+    r = copy.deepcopy(bl); r.bp.upside(); f = {N: S, S: N}; m = lambda t: (t[0], -t[1] - 1); g = lambda d: f.get(d, d)
+    r.ins = {j: (m(t), g(d), q) for j, (t, d, q) in r.ins.items()}; r.outs = {o: (m(t), g(d), q) for o, (t, d, q) in r.outs.items()}
+    r.west = [(j, m(t)) for j, t in r.west]; r.box = (r.box[0], -r.box[3] - 1, r.box[2], -r.box[1] - 1); r.__dict__.pop("kinds", None); r.over = True
     return r
 
 

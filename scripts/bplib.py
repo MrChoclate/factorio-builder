@@ -239,6 +239,23 @@ class BP:
         self.bsegs = [(a, *sorted(((-p[0] - 1, p[1]), (-q[0] - 1, q[1])))) for a, p, q in self.bsegs]
         return self
 
+    def upside(self):
+        """Mirror top to bottom, for blocks without fluids."""
+        flip = {N: S, S: N}; side = {"left": "right", "right": "left"}; m = lambda t: (t[0], -t[1] - 1)
+        for e in self.ents:
+            e["position"]["y"] = -e["position"]["y"]
+            if "direction" in e and e["direction"] in flip or "belt" in e["name"] or "inserter" in e["name"] or e["name"].endswith("splitter"):
+                e["direction"] = flip.get(e.get("direction", 0), e.get("direction", 0))
+            for k in ("input_priority", "output_priority"):
+                if e.get(k) in side: e[k] = side[e[k]]
+        self.pipes = {m(t): (n, {flip.get(o, o) for o in d}) for t, (n, d) in self.pipes.items()}
+        self.segs = [(a, *sorted((m(p), m(q)))) for a, p, q in self.segs]
+        self.ports = {m(t): [(flip.get(i, i), n) for i, n in l] for t, l in self.ports.items()}
+        if hasattr(self, "room"): self.room = {m(t) for t in self.room}
+        self.tile = {(x, -y - 1): e for (x, y), e in self.tile.items()}
+        self.bsegs = [(a, *sorted((m(p), m(q)))) for a, p, q in self.bsegs]
+        return self
+
     def _fronts(self):
         """Tiles that a dead-end belt points at: another belt there would be fed by it."""
         out = {}

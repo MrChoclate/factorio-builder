@@ -44,7 +44,9 @@ def stacks(c): return sum(math.ceil(n / STACK.get(k, 100 if "belt" in k or "wall
 
 
 def cut(b, cap=3300, ring=False):
-    """[(stage, name, entities, hand fed)]"""
+    """[(stage, name, entities, hand fed)]. b.plan, found by schedule.py for one layout, can change the order inside a stage and where a step starts:
+    {"move": {"stage:part": places earlier or later}, "break": ["stage:part"], "join": ["stage:part"]}."""
+    plan = getattr(b, "plan", {}); move, starts, joins = (plan.get(k, ()) for k in ("move", "break", "join"))
     by = defaultdict(lambda: defaultdict(list)); out = []; ups = defaultdict(list)
     for e in b.ents:
         by[e["_s"]][group(b, e)].append(e)
@@ -67,10 +69,12 @@ def cut(b, cap=3300, ring=False):
         if s == 1: parts.sort(key=lambda p: p[3])
         plates = lambda k: k.startswith(("iron-plate", "copper-plate"))
         if s == 2: parts.sort(key=lambda p: (p[0] not in ("power", "pipes"), not plates(p[0])))      # the first real smelters are a step of their own: they feed the mall while the player places the rest
-        cur = None
+        parts = [p for p in parts if p[1]]; cur = None
+        if move: parts = [p for _, _, p in sorted((i + move.get(f"{s}:{p[0]}", 0), i, p) for i, p in enumerate(parts))]
+        b.parts = getattr(b, "parts", {}); b.parts[s] = [p[0] for p in parts if not p[2]]
         for k, l, hand, _ in parts:
-            if not l: continue
-            if cur and not hand and not (s <= 2 and not plates(k) and any(map(plates, cur[1]))) and not cur[3] and len(cur[2]) + len(l) <= cap and stacks(Counter(e["name"] for e in cur[2] + l)) <= 70: cur[1].append(k); cur[2].extend(l)
+            here = f"{s}:{k}"
+            if cur and not hand and here not in starts and (here in joins or not (s <= 2 and not plates(k) and any(map(plates, cur[1])))) and not cur[3] and len(cur[2]) + len(l) <= cap and stacks(Counter(e["name"] for e in cur[2] + l)) <= 70: cur[1].append(k); cur[2].extend(l)
             else: cur = [s, [k], list(l), hand]; out.append(cur)
         for fast in (True, False):
             l = sorted(ups[s, fast], key=lambda e: (e["position"]["y"] // 12, e["position"]["x"]))
