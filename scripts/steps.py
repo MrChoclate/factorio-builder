@@ -85,7 +85,7 @@ class Base:
             i = main[m["ent"]]; c, d = b.conn[m["ent"]]
             byhand = (i in b.hand or m["kind"] == "lab") and c > b.at[i]
             if byhand: b.mach.append((i, m["name"], b.recipe(m), b.group(m), m["x"], m["y"], b.at[i], 0.0, True, 1.0))
-            if c < math.inf or not byhand: b.mach.append((i, m["name"], b.recipe(m), b.group(m), m["x"], m["y"], c, d, False, S.part(m)))
+            if c < math.inf or not byhand: b.mach.append((i, m["name"], b.recipe(m), b.group(m), m["x"], m["y"], c, d, False, S.part(m) * m["speed"] / g.M[m["name"]]["speed"] * m["prod"]))      # with the modules and beacons it holds
         for i in sorted(b.gone):
             e = b.ents[i]
             if e["name"] in g.M:
