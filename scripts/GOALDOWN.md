@@ -11,12 +11,12 @@ Builds a whole base from the goal (60 of each science a minute) instead of chang
 | 5. Belts and pipes | `compose.py`, `beltroute.c` | Splitters, pipes, then all belts at once |
 | 6. Search | `goalsearch.py` | Many layouts with the real score, then small changes of the best ones; seeded and bounded |
 | 7. Proof | `goalgame.py` | Runs the eleven stages in a headless Factorio; `goalmap.py` draws the base |
-| 8. Steps | `goalsteps.py`, `steps.py` | Cuts the base into 37 building steps with their materials, and scores the time to build them; `playthrough/play.py` lets a scripted player build them in the game |
+| 8. Steps | `goalsteps.py`, `steps.py` | Cuts the base into 36 building steps with their materials, and scores the time to build them; `playthrough/play.py` lets a scripted player build them in the game |
 
     python3 scripts/goalsearch.py OUT --first 25000 --n 68 --jobs 4       # 3 minutes; --from OLD/log.jsonl goes on from an earlier search
-    python3 scripts/goalgame.py FACTORIO_DIR OUT/94047.pkl 1 20 1 20 1 20 15 1 1 30 100 5 5 > GAME_LOG      # minutes per stage; ring and wall come last
+    python3 scripts/goalgame.py FACTORIO_DIR OUT/94047.pkl 1 20 1 20 1 20 15 1 1 30 150 5 5 > GAME_LOG      # minutes per stage; ring and wall come last
     python3 scripts/goalsteps.py OUT/94047.pkl steps.json && python3 scripts/steps.py steps.json --log
-    python3 scripts/goalpublish.py OUT/94047.pkl GAME_LOG "5 h 36 min" "4 h 16 min"               # writes blueprints/base-*
+    python3 scripts/goalpublish.py OUT/94047.pkl GAME_LOG "5 h 30 min" "4 h 21 min"               # writes blueprints/base-*
 
 The published base is five books of small steps on one 32-tile grid, the ammo ring with its turrets, and the wall. The blueprint of a step also holds all steps before it, so it is clear where to paste it; its description lists only the new pieces. The first ten steps are the bootstrap (`bootstrap()` in `blocks.py`): burner drills and furnaces, then assemblers fed by hand that make the parts of the mall. The plan assumes that a burner drill may stand anywhere on ore.
 
@@ -42,7 +42,9 @@ The published base is five books of small steps on one 32-tile grid, the ammo ri
 - The bootstrap needs free ground for the first assembler and furnace (`room` in `bootstrap()`). When belts ran there, the player stood 50 tiles away and lost 29 minutes by step 12.
 - The silo step waits long for its 200 processing units, so it is the very last step.
 - Purple science takes every productivity module from the belt, and the player waited an hour for four of them. A chest beside one module maker (`module_chest()`) keeps enough, and the step then waits for nothing.
-- Layout 94047 in the game: all science sites at 4 h 16 min, last piece at 5 h 36 min, power plant included. In the last half hour of the production test 31 rockets went up in 30 minutes with every science at 60 a minute; rocket fuel is what limits it.
+- Test the last stage for three hours, not one. The first version made a rocket a minute until its belts were empty, then fell to 0.65: each fuel site has one plant for cracking light oil, which is too few, so light oil backed up, the refineries ran at 71 % and petroleum gas ran short. Productivity modules in the solid fuel plants did not help. Three speed modules in each of the four crackers did: 0.97 rockets a minute in the staged test and 1.05 when everything is pasted at once, both steady for more than an hour.
+- Machines whose modules come later (`late()` in `goalsteps.py`) stand without them first; pasting the later step adds the modules.
+- Layout 94047 in the game: all science sites at 4 h 21 min, last piece at 5 h 30 min, power plant included.
 - The mall needs chests as big as the biggest step and full belts of iron, or the player waits for it (seen in the scripted game run, not in the score).
 - Bigger steps are faster than many small ones once the mall runs, because every step costs a walk. Only the bootstrap gains from tiny steps, since each pair of drill and furnace pays for the next.
 - Gears are the bottleneck of the first hour. One more gear assembler, fed by a belt instead of by hand, brings the mall forward by 15 minutes in the score.

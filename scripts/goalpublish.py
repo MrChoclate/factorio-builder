@@ -14,7 +14,7 @@ row = lambda item, n, where=None: {"item": item, "per_min": n, **({"where": wher
 labs = lambda *p: [row(f"{j}-science-pack", 60, "straight into the labs") for j in p]
 WORDS = {"copper-plate": "copper", "iron-plate": "iron", "stone-brick": "bricks", "steel": "steel", "rg": "red and green science", "labs": "labs", "mall": "mall", "ammo": "ammo", "oil": "oil", "blue": "blue science",
          "mil": "military science", "robots": "robots", "fuel": "rocket fuel", "rocket": "rocket parts", "modules": "modules", "pl": "plastic", "purple": "purple science", "rails": "rails", "furnaces": "electric furnaces",
-         "battery": "batteries", "pu": "processing units", "frames": "robot frames", "lds": "low density structure", "yellow": "yellow science", "pad": "landing pad", "silo": "rocket silo", "beacons": "beacons and speed modules"}
+         "battery": "batteries", "pu": "processing units", "frames": "robot frames", "lds": "low density structure", "yellow": "yellow science", "pad": "landing pad", "silo": "rocket silo", "beacons": "shop for beacons and speed modules"}
 # stages in a book; the silo stands in the last step, because its materials take longest
 ROCKETS = (11,)          # the book with the last stage; the silo step is in it too
 BOOKS = {
@@ -46,7 +46,7 @@ BOOKS = {
    summary="Adds the rocket silo with four productivity modules and six beacons, and the fuel, processing units and low density structures for one rocket a minute, while all sciences go on at 60 a minute.",
    outputs=[row("rocket", 1, "in the silo; send it by hand or let your platforms ask for it"), row("space-science-pack", 60, "from the landing pad into the labs, as fast as your platform sends it")],
    requires=["rocket-silo", "speed-module", "productivity-module", "effect-transmission", "concrete", "low-density-structure", "processing-unit", "rocket-fuel", "space-science-pack"],
-   steps=["The small shop with beacons and speed modules needs about half an hour for all of them; go on with the other steps meanwhile.", "Put the modules in by hand if you have no robots: two speed modules in each beacon, four productivity modules in the silo, three in each plastic plant of the new fuel sites. The productivity modules lie on the belt of the module block.", "The silo comes last because its processing units take longest. Place it earlier if you have them."],
+   steps=["The small shop with beacons and speed modules needs about 40 minutes for all of them; go on with the other steps meanwhile.", "Put the modules in by hand if you have no robots: two speed modules in each beacon, three in the plant that cracks light oil in each of the four fuel sites, four productivity modules in the silo, three in each plastic plant and two in each rocket fuel machine of the new fuel sites. The productivity modules lie in the iron chest at the east end of the module block.", "The silo comes last because its processing units take longest. Place it earlier if you have them."],
    expansion="Next step: better modules, and foundries from Vulcanus."),
 }
 META = {
@@ -78,8 +78,8 @@ def title(st):
     if st.get("hand_fed"): n = st["name"].split(": ")[1]; return "Bootstrap: " + n
     out = []
     if st["name"].startswith("upgrade smelters"): return "Upgrade smelters to steel furnaces and red belts"
-    for k in st["name"].split(", "):
-        k = re.match(r"[a-z-]+?(?=\d*\+?$|\d)", k); w = k and WORDS.get(k[0])
+    for q in st["name"].split(", "):
+        k = re.match(r"[a-z-]+?(?=\d*\+?$|\d)", q); w = "beacons for the silo" if q == "silo+" else k and WORDS.get(k[0])
         if w and w not in out: out.append(w)
     out.sort(key=lambda w: w in ("iron", "copper", "bricks", "steel"))    # what is new first
     t = ", ".join(out[:3]) + (" and more" if len(out) > 3 else ""); return t[0].upper() + t[1:]
@@ -96,10 +96,12 @@ def pages(b, steps, stages, most):
             if e["name"] == "burner-mining-drill" and any(abs(u - k[0]) <= 1 and abs(v - k[1]) < 2 for u, v in aim): born[k].append((n, e["name"]))
     full = [s.obj()["blueprint"] for s in stages]
     assert {(k, l[-1][1]) for k, l in born.items()} == {(spot(e), e["name"]) for e in full[-1]["entities"]}, "the steps do not hold the tested base"
+    boost = next(i for i, x in enumerate(steps) if "silo+" in x["name"])      # this step brings the speed modules of the chemical plants
     for n, st in enumerate(steps):
         top = max(top, st["stage"]); p = dict(full[len(stages) - 1 if n == len(steps) - 1 else top - 1]); num = {}; ents = []; new = 0
         for e in p["entities"]:
             now = [q for q in born[spot(e)] if q[0] <= n]
+            if n < boost and goalsteps.late(e): e = {k: v for k, v in e.items() if k != "items"}
             if now: num[e["entity_number"]] = len(ents) + 1; ents.append({**e, "entity_number": len(ents) + 1, "name": now[-1][1]}); new += now[-1][0] == n
         assert new == st["pieces"], (st["name"], "misses pieces", new, st["pieces"])
         goalsteps.stock(ents, most)

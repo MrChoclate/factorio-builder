@@ -33,7 +33,8 @@ def order(b, keys, s):
     after = defaultdict(set)
     for _, p, _, c, _, _ in b.links:
         if p in keys and c in keys and p != c: after[c].add(p)
-    out, todo = [], sorted(keys, key=lambda k: (k not in ("power", "pipes"), k))
+    first = {"power", "pipes", "beacons"} | after["beacons"]      # the shop needs time to make its beacons and modules
+    out, todo = [], sorted(keys, key=lambda k: (k not in ("power", "pipes"), k not in first, k))
     while todo:
         k = next((k for k in todo if not after[k] - set(out)), todo[0]); todo.remove(k); out.append(k)
     return out
@@ -122,6 +123,11 @@ def place_silo(l, silo, name):
     return l
 
 
+def late(e):
+    """The speed modules of a chemical plant: the shop makes them long after the plant stands, so they come with the beacons of the silo."""
+    return e["name"] == "chemical-plant" and any(q["id"]["name"] == "speed-module" for q in e.get("items", ()))
+
+
 def stock(ents, most):
     """Set the limits of the mall's chests."""
     full = []
@@ -157,7 +163,7 @@ def document(b, cap=2500, silo=99):
     for n, (s, names, l, hand) in enumerate(cuts):
         p = BP("Step", ["transport-belt"], ""); p.powered = True; p.grid, p.origin, p.absolute = (32, 32), b.origin, True
         drills = [e for e in l if e["name"] == "burner-mining-drill"]; keep = [e for e in l if e["name"] != "burner-mining-drill"]
-        p.ents = [{**{a: v for a, v in e.items() if a[0] != "_"}, "entity_number": i + 1} for i, e in enumerate(keep)]
+        p.ents = [{**{a: v for a, v in e.items() if a[0] != "_" and not (a == "items" and late(e))}, "entity_number": i + 1} for i, e in enumerate(keep)]
         num = {e["entity_number"]: i + 1 for i, e in enumerate(keep)}; p.wires = [[num[a], c, num[z], d] for a, c, z, d in b.wires if a in num and z in num]
         name = names if isinstance(names, str) else ", ".join(names); st = dict(id=f"{n + 1:02}", name=name, stage=min(s, 90), blueprint=encode(p.obj()), pieces=len(l)); out = defaultdict(Counter); extra = Counter()
         if drills:
@@ -182,7 +188,8 @@ def document(b, cap=2500, silo=99):
         for k in ("boiler", "oil-refinery"):                      # one pump on the shore for the plant, one for the oil
             if m[k] and k not in at: m["offshore-pump"] += 1; at[k] = 1
         for e in l:
-            for q in e.get("items", ()): m[q["id"]["name"]] += len(q["items"]["in_inventory"])
+            for q in () if late(e) else e.get("items", ()): m[q["id"]["name"]] += len(q["items"]["in_inventory"])
+        if "silo+" in names: m["speed-module"] += 3 * sum(map(late, b.ents))
         st["materials"] = dict(m); st["stacks"] = stacks(m)
         if any(e.get("recipe") in BASIC for e in l): st["recipe_first"] = BASIC
         steps.append(st)

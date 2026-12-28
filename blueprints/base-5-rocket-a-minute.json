@@ -29,8 +29,8 @@
  ],
  "steps": [
   "Every step also holds all steps before it, so paste it over what already stands, in the order of the book. Hold Ctrl+Shift when you paste: later steps replace stone furnaces and yellow belts of the smelters by steel furnaces and red belts on the same spot.",
-  "The small shop with beacons and speed modules needs about half an hour for all of them; go on with the other steps meanwhile.",
-  "Put the modules in by hand if you have no robots: two speed modules in each beacon, four productivity modules in the silo, three in each plastic plant of the new fuel sites. The productivity modules lie on the belt of the module block.",
+  "The small shop with beacons and speed modules needs about 40 minutes for all of them; go on with the other steps meanwhile.",
+  "Put the modules in by hand if you have no robots: two speed modules in each beacon, three in the plant that cracks light oil in each of the four fuel sites, four productivity modules in the silo, three in each plastic plant and two in each rocket fuel machine of the new fuel sites. The productivity modules lie in the iron chest at the east end of the module block.",
   "The silo comes last because its processing units take longest. Place it earlier if you have them.",
   "The power plant is part of the steps: 216 steam engines at the end of this book, on coal from the east side."
  ],
@@ -63,12 +63,12 @@
   },
   {
    "item": "crude-oil",
-   "per_min": 27900,
+   "per_min": 28800,
    "where": "south side, pipe"
   },
   {
    "item": "water",
-   "per_min": 60800,
+   "per_min": 63800,
    "where": "south side, pipe"
   }
  ],

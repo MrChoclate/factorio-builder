@@ -208,6 +208,8 @@ def oil_plastic(advanced=True, n=3, light=3):
 def fuel_site():
     """The published rocket fuel site; coal and iron enter on one belt, one lane each."""
     b = build.fuel(); b.power("medium-electric-pole"); b.belt((-9, 0), (-4, 0))
+    for e in b.ents:                                           # one plain plant cracks too little: light oil backs up, the refineries slow down and petroleum gas runs short
+        if e.get("recipe") == "light-oil-cracking": e["items"] = fill("speed-module", 3, 4)
     return Block("fuel", b, {"coal": ((-8, -1), S, 60), "iron-plate": ((-8, 1), N, 2)}, {"plastic": ((-4, 1), W, {"plastic-bar": 100}), "fuel": ((36, 0), E, {"rocket-fuel": 12})},
                  {"lubricant": [((38, 7), W)], "acid": [((38, 9), W)], "crude": [((38, 23), W)], "water": [((38, 25), W)]})
 
@@ -229,8 +231,8 @@ def module_chest(b, n=40):
     return [i, c, p]
 
 
-def beacon_shop(beacons=6, modules=12):
-    """Beacons and speed modules for the silo, one machine for each part, into chests that stop when there are enough."""
+def beacon_shop(beacons=6, modules=24):
+    """Beacons and speed modules for the silo and the oil plants, one machine for each part, into chests that stop when there are enough."""
     b = BP("Beacons and speed modules", ["beacon", "speed-module"]); m = lambda x, y, r: b.machine(A2, x, y, r)
     m(0, 0, "electronic-circuit"); m(0, 4, "advanced-circuit"); m(4, 2, "speed-module"); m(-4, 2, "beacon")
     for x, y in ((0, -4), (0, 8), (-4, -2)): m(x, y, "copper-cable")

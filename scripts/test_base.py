@@ -100,6 +100,10 @@ local function report()
       say("probe", q[1], q[2], e.name, e.direction, serpent.line(e.get_transport_line(1).get_contents()), "|", serpent.line(e.get_transport_line(2).get_contents()))
     end
   end
+  do local l = {}
+    for _, e in pairs(s.find_entities_filtered{type={"assembling-machine", "beacon", "rocket-silo"}}) do local m = e.get_module_inventory()
+      if m and not m.is_empty() then for _, q in pairs(m.get_contents()) do local w = e.name .. " " .. q.name; l[w] = (l[w] or 0) + q.count end end end
+    if next(l) then say("modules in", serpent.line(l)) end end
   if storage.silo then say("silo status", names[storage.silo.status], "rocket parts made", storage.silo.products_finished) end
   local have, kinds = {}, 0
   for _, ch in pairs(s.find_entities_filtered{type="container"}) do for _, it in pairs(ch.get_inventory(defines.inventory.chest).get_contents()) do if not have[it.name] then kinds = kinds + 1 end; have[it.name] = (have[it.name] or 0) + it.count end end
@@ -133,6 +137,14 @@ script.on_event(defines.events.on_tick, function(ev)
   end
   if ev.tick > 0 and ev.tick % 36000 == 0 then
     if S.launched then say("rockets after the first", S.launched, "seconds each", S.launched > 0 and (S.last_launch - S.first) / 60 / S.launched or 0, "productivity", S.silo.productivity_bonus, "speed", S.silo.crafting_speed) end
+    if S.launched then                                       -- what the makers of rocket fuel wait for
+      local l = {}
+      for _, e in pairs(s.find_entities_filtered{type={"assembling-machine"}}) do local r = e.get_recipe(); r = r and r.name or ""
+        if r == "rocket-fuel" or r:find("solid%-fuel") or r == "advanced-oil-processing" or r == "plastic-bar" or r:find("cracking") then
+          local w = "?"; for q, v in pairs(defines.entity_status) do if v == e.status then w = q end end
+          w = r .. " " .. w; l[w] = (l[w] or 0) + 1 end end
+      say("fuel makers", serpent.line(l))
+    end
     if C.own_power then
       local n, out, st, low = 0, 0, {}, 0
       for _, e in pairs(s.find_entities_filtered{type="generator"}) do n = n + 1; out = out + e.energy_generated_last_tick * 60 / 1000 end

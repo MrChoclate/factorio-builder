@@ -3,7 +3,7 @@
  "title": "Whole base 4: rocket parts, purple and yellow science",
  "stage": "space",
  "order": 1,
- "summary": "Adds rocket parts, and purple and yellow science at 60 a minute. All sciences but the white one run at the end of this book; a scripted player got there in 4 h 16 min.",
+ "summary": "Adds rocket parts, and purple and yellow science at 60 a minute. All sciences but the white one run at the end of this book; a scripted player got there in 4 h 21 min.",
  "outputs": [
   {
    "item": "production-science-pack",
@@ -61,12 +61,12 @@
   },
   {
    "item": "crude-oil",
-   "per_min": 17500,
+   "per_min": 18000,
    "where": "south side, pipe"
   },
   {
    "item": "water",
-   "per_min": 38000,
+   "per_min": 39800,
    "where": "south side, pipe"
   }
  ],

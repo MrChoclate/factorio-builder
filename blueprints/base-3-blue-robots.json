@@ -76,12 +76,12 @@
   },
   {
    "item": "crude-oil",
-   "per_min": 3500,
+   "per_min": 3600,
    "where": "south side, pipe"
   },
   {
    "item": "water",
-   "per_min": 7600,
+   "per_min": 8000,
    "where": "south side, pipe"
   }
  ],
