@@ -228,7 +228,7 @@ META = {
                   "Add a schedule that returns to Nauvis after each planet. At Nauvis, wait until the hub holds 900 firearm magazines: about 55 minutes the first time, 30 to 40 after a trip. That covers the flight out and back with no other stop.",
                   "It can stay parked at Vulcanus, Fulgora or Gleba: turrets cover the front and both sides, and it makes more ammo than it uses there.",
                   "The pumps let fuel through one tick in 24, which halves the fuel for each trip. A lower number in the decider combinator makes the ship faster."],
-        "expansion": "More cargo bays can touch the two bays on the east side. It is not strong enough for Aquilo."},
+        "expansion": "For more cargo, move the two solar panels below the cargo bays further down and add bays there: each one must touch the hub or another bay. It is not strong enough for Aquilo."},
 }
 
 
