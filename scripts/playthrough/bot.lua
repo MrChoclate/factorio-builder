@@ -1,6 +1,6 @@
 -- A scripted player builds the base from one assembler and one furnace. Everything it uses is crafted by real machines.
 local P = helpers.json_to_table(require("plan"))
-local WALK, REACH, CLICK, DRAG, GRAB, DETOUR = 9, 10, 0.35, 0.10, 0.5, 1.3
+local WALK, REACH, CLICK, DRAG, GRAB, DETOUR, TURN = 9, 10, 0.35, 0.10, 0.5, 1.3, 0.5
 local AHEAD = 14
 local JOIN = 12                    -- before this step, belts that join what already runs go down last; later the walk back costs more than it saves
 local CLICKED = {["furnace"]=1,["assembling-machine"]=1,["lab"]=1,["rocket-silo"]=1,["mining-drill"]=1,["boiler"]=1,["generator"]=1,["storage-tank"]=1,["offshore-pump"]=1}
@@ -401,7 +401,7 @@ local function act()
   if S.now then                                        -- go on placing the order in hand
     local o = O[S.now]; local best, bd
     local left = S.left
-    for n = 1, #left do local q = E[left[n]]; local d = (q.x-S.x)^2 + (q.y-S.y)^2 + ((q.pr and S.now < JOIN) and 1e8 or 0); if not best or d < bd then best, bd = n, d end end
+    for n = 1, #left do local q = E[left[n]]; local d = (q.x-S.x)^2 + (q.y-S.y)^2; d = d + (d > REACH^2 and 1e4 or q.f and S.turned and q.f ~= S.turned and 1e3 or 0) + ((q.pr and S.now < JOIN) and 1e8 or 0); if not best or d < bd then best, bd = n, d end end
     if not best then
       for i, n in pairs(o.v) do add(i, -n); local p = prototypes.entity[i]; spend(n * ((not p or CLICKED[p.type]) and CLICK or DRAG), "placing") end
       for _, k in pairs(o.gone or {}) do local e = ent[k]; if e and e.valid then
@@ -419,6 +419,7 @@ local function act()
       finish(o, S.now); S.now = nil; return
     end
     local k = left[best]; local q = E[k]; walk(q.x, q.y); add(q.n, -1); put(k); S.placed = S.placed + 1
+    if q.f then if S.turned and S.turned ~= q.f then spend(TURN, "turning") end; S.turned = q.f end      -- pieces in reach that face the same way go down first
     spend(CLICKED[prototypes.entity[q.n].type] and CLICK or DRAG, "placing"); left[best] = left[#left]; left[#left] = nil
     return
   end
