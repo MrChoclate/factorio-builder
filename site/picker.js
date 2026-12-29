@@ -1,19 +1,21 @@
 // A dropdown that can show a picture next to each option, which <select> cannot.
-// options: [[value, text, makeIcon?], ...]. Long lists get a search box.
+// options: [[value, text, makeIcon?, {tip, group}?], ...]. Long lists get a search box, and groups get a heading and a button to jump to it.
+// compact: the closed button only shows the picture.
 let menu, count = 0;
 
-export function picker({ label, value, options, onchange, key = label }) {
+export function picker({ label, value, options, onchange, key = label, compact }) {
   const button = document.createElement('button');
   button.type = 'button';
-  button.className = 'picker';
+  button.className = compact ? 'picker slot' : 'picker';
   button.dataset.key = key;
   button.setAttribute('aria-haspopup', 'listbox');
   button.setAttribute('aria-expanded', 'false');
   const show = () => {
-    const [, text, makeIcon] = options.find(o => o[0] === value) ?? options[0];
+    const [, text, makeIcon, more] = options.find(o => o[0] === value) ?? options[0];
     const name = document.createElement('span');
-    name.textContent = text;
-    button.replaceChildren(...[makeIcon?.(), name].filter(Boolean));
+    name.textContent = compact ? '–' : text;
+    button.replaceChildren(...[makeIcon?.(), compact && makeIcon ? null : name].filter(Boolean));
+    if (more?.tip) button.dataset.tip = more.tip; else if (compact) button.dataset.tip = `text:${text}`; else delete button.dataset.tip;
     button.setAttribute('aria-label', `${label}: ${text}`);
   };
   show();
@@ -62,23 +64,30 @@ function open(button, label, value, options, choose) {
     const q = (search?.value ?? '').trim().toLowerCase();
     const found = options.filter(o => o[1].toLowerCase().includes(q));
     if (q) found.sort((a, b) => b[1].toLowerCase().startsWith(q) - a[1].toLowerCase().startsWith(q));
-    items = found.map(([v, text, makeIcon], i) => {
+    items = found.map(([v, text, makeIcon, more], i) => {
       const li = document.createElement('li'), name = document.createElement('span');
       li.id = `${id}-${i}`;
       li.setAttribute('role', 'option');
       li.setAttribute('aria-selected', String(v === value));
       name.textContent = text;
+      if (more?.tip) li.dataset.tip = more.tip;
       const gap = document.createElement('span');
       gap.className = 'gap';
       li.append(...[makeIcon?.() ?? (pictures ? gap : null), name].filter(Boolean));
       li.onclick = () => pick(i);
       li.onpointermove = () => { if (active !== i) point(i); };
-      return { li, value: v };
+      return { li, value: v, group: q ? null : more?.group };
     });
     const none = document.createElement('li');
     none.textContent = 'Nothing found';
     none.className = 'none';
-    list.replaceChildren(...(items.length ? items.map(i => i.li) : [none]));
+    const heading = text => {
+      const h = document.createElement('li');
+      Object.assign(h, { className: 'heading', textContent: text });
+      h.setAttribute('role', 'presentation');
+      return h;
+    };
+    list.replaceChildren(...(items.length ? items.flatMap((x, i) => (x.group && x.group !== items[i - 1]?.group ? [heading(x.group), x.li] : [x.li])) : [none]));
     active = -1;
     point(q ? (items.length ? 0 : -1) : Math.max(0, items.findIndex(i => i.value === value)));
   };
@@ -93,9 +102,26 @@ function open(button, label, value, options, choose) {
     box.style.top = up ? 'auto' : `${b.bottom + 4}px`;
     box.style.bottom = up ? `${document.documentElement.clientHeight - b.top + 4}px` : 'auto';
   };
+  const groups = [...new Set(options.map(o => o[3]?.group).filter(Boolean))];
+  if (groups.length > 1) {
+    const bar = document.createElement('div');
+    bar.className = 'groups';
+    bar.append(...groups.map(g => {
+      const b = Object.assign(document.createElement('button'), { type: 'button', textContent: g });
+      b.onclick = () => {
+        if (search?.value) { search.value = ''; fill(); }
+        const i = items.findIndex(x => x.group === g);
+        point(i);
+        list.scrollTop = items[i].li.previousSibling.offsetTop;
+      };
+      return b;
+    }));
+    box.append(bar);
+  }
   let typed = '', last = 0;
   box.onkeydown = e => {
     const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 8, PageUp: -8 }[e.key];
+    if (e.target.closest('.groups') && ['Enter', ' ', 'Tab'].includes(e.key)) return;
     if (step) point(Math.max(0, Math.min(items.length - 1, active + step)));
     else if (e.key === 'Enter' || (e.key === ' ' && !search)) pick(active);
     else if (e.key === 'Escape') close();

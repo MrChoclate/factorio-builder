@@ -16,7 +16,7 @@ local function used(p)  -- totals of a platform: thruster fluids, electricity, a
   for _, n in pairs{"thruster-fuel", "thruster-oxidizer"} do t[#t+1] = n .. " made " .. math.floor(f.get_input_count(n)) .. " burned " .. math.floor(f.get_output_count(n)) end
   local i, st = game.forces.player.get_item_production_statistics(p.surface), p.surface.global_electric_network_statistics
   t[#t+1] = "magazines made " .. i.get_input_count("firearm-magazine") .. " used " .. i.get_output_count("firearm-magazine")
-  if st then local e = 0; for _, v in pairs(st.input_counts) do e = e + v end; t[#t+1] = "MJ " .. math.floor(e / 1e6) end
+  if st then local e = 0; for n, v in pairs(st.input_counts) do e = e + v; if v > 2e7 then t[#t+1] = n .. " " .. math.floor(v / 1e6) .. " MJ" end end; t[#t+1] = "MJ " .. math.floor(e / 1e6) end
   local mods, wait = 0, p.surface.count_entities_filtered{name="item-request-proxy"}
   for _, e in pairs(p.surface.find_entities_filtered{type={"assembling-machine", "furnace"}}) do mods = mods + e.get_module_inventory().get_item_count() end
   t[#t+1] = "modules in machines " .. mods .. " machines still waiting " .. wait
@@ -186,8 +186,9 @@ if __name__ == "__main__":
         if i == "space-science":
             rate = re.findall(r"space-science-pack \+([\d.]+)", "\n".join(out)); steady = [float(x) for x in rate[1:]]; ok = ok and sum(steady) / len(steady) >= 58
         else:  # back at Nauvis from every planet without losing a single building
-            stops = re.findall(r" at (\w+) minute [\d.]+ lost 0", "\n".join(out))
-            ok = ok and set(route) <= set(stops) and stops[-1] == "nauvis"
+            stops = re.findall(r" at (\w+) minute [\d.]+ lost (\d+)", "\n".join(out))
+            names = [n for n, _ in stops]
+            ok = ok and all(n == "0" for _, n in stops) and all(r in names and "nauvis" in names[names.index(r):] for r in route)
         return out + [f"{i} {'PASS' if ok else 'FAIL'}"], ok
     ids = sys.argv[3:] or ["space-science", "inner-ship"]
     path = os.path.join(ROOT, "scripts", "tested.json")
