@@ -8,6 +8,7 @@ the other side fills. Row C stands alone. The search swaps, moves and flips make
 arrangement: the seconds of work by hand of score.py (turning, inserters that stand alone, machines out of line, placing) and the length of the belts.
 The best ones are built with their belts and poles; those where a maker is not fed, or is slower than in the mall that exists, are thrown away.
 """
+from collections import defaultdict
 import functools, json, math, os, random, sys, time
 from multiprocessing import Pool
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -16,13 +17,9 @@ from base import USES
 from bplib import N, S as SOUTH
 
 # product -> (chests that it fills, more front arms than kinds); the number behind # tells makers of one product apart
-TOP = {"transport-belt": (2, 1), "underground-belt": (1, 1), "fast-underground-belt": (1, 1), "transport-belt#2": (2, 1), "lab": (1, 0), "splitter": (1, 0), "fast-splitter": (1, 0),
-       "transport-belt#3": (3, 1), "fast-transport-belt": (1, 1), "fast-transport-belt#2": (1, 1), "inserter": (3, 1), "long-handed-inserter": (1, 0), "fast-inserter": (1, 0),
-       "assembling-machine-1": (3, 1), "assembling-machine-2": (1, 0), "gun-turret": (1, 0), "storage-tank": (1, 0), "iron-chest": (1, 0), "steel-chest": (1, 0),
-       "electric-mining-drill": (1, 1), "copper-cable": (2, 0), "small-electric-pole": (1, 0), "wooden-chest": (1, 0)}
-FROM = {"underground-belt": ["transport-belt"], "fast-underground-belt": ["underground-belt"], "lab": ["transport-belt#2"], "splitter": ["transport-belt#2"], "fast-splitter": ["splitter"],
-        "fast-transport-belt": ["transport-belt#3"], "fast-transport-belt#2": ["transport-belt#3"], "long-handed-inserter": ["inserter"], "fast-inserter": ["inserter"],
-        "assembling-machine-2": ["assembling-machine-1"], "small-electric-pole": ["copper-cable", "wood"], "wooden-chest": ["wood"]}
+TOP = {"assembling-machine-1": (3, 1), "assembling-machine-2": (1, 0), "assembling-machine-2#2": (1, 0), "gun-turret": (1, 0), "storage-tank": (1, 0), "iron-chest": (1, 0), "steel-chest": (1, 0),
+       "electric-mining-drill": (1, 1), "electric-mining-drill#2": (1, 1), "copper-cable": (2, 0), "small-electric-pole": (1, 0), "wooden-chest": (1, 0)}
+FROM = {"assembling-machine-2": ["assembling-machine-1"], "assembling-machine-2#2": ["assembling-machine-1"], "small-electric-pole": ["copper-cable", "wood"], "wooden-chest": ["wood"]}
 LOW = {"oil-refinery": 1, "steel-furnace": 1, "steel-furnace#2": 1, "chemical-plant": 0, "pumpjack": 0, "pipe-to-ground": 1, "steam-engine": 0, "offshore-pump": 0}     # row C; the boilers stay beside the stone furnaces
 base = lambda n: n.split("#")[0]
 NAMES = list(TOP)
@@ -34,7 +31,7 @@ def kinds(item, row, more):
     arms = M.ROWS[row][5]; need = [i for i in USES.get(item, ()) if i in arms or i in (M.PIPE, M.BRICK)]
     if len(need) < len([i for i in USES.get(item, ())]) or row != "C" and any(i in (M.PIPE, M.BRICK) for i in need): return None
     k = list(dict.fromkeys(arms[i] for i in need if i in arms))
-    if row != "C": k += (["inserter"] if item == "electric-mining-drill" else k[-1:]) * more
+    if row != "C": k += (["inserter"] if item == "electric-mining-drill" else [M.LONG] if item == "assembling-machine-1" else k[-1:]) * more
     return ["fast-inserter" if item in M.QUICK and x != M.LONG else x for x in k]
 
 
@@ -50,7 +47,7 @@ class State:
         f = [q for q in FROM.get(n, ())]; rows = [r for r in "AB" if kinds(base(n), r, 0) is not None]; f = s.r.choice(f) if f else None
         if f == "wood": s.at[n] = max(0, s.wood - s.r.randrange(3))
         elif f: s.at[n] = max(0, s.at[f] + s.r.randint(-2, 2)); rows = [r for r in rows if r != s.side[f]] or rows
-        else: s.at[n] = s.r.randrange(36)
+        else: s.at[n] = s.r.randrange(24)
         s.side[n] = s.r.choice(rows)
 
     def copy(s): return dict(s.at), dict(s.side), list(s.low), dict(s.perm), dict(s.pick), s.wood
@@ -79,7 +76,7 @@ class State:
         at, side, bad = s.at, s.side, 0; cells = {}
         for n in TOP:
             for c in range(at[n], at[n] + 3): bad += (side[n], c) in cells; cells[side[n], c] = n
-        wide = max(at.values()) + 3; wood = min(s.wood, wide - 1); busy = {wood: "wood"}; out = {n: [] for n in TOP}; take = {n: [] for n in TOP}
+        wide = max(3 * len(LOW) + 3, max(at.values()) + 3); wood = min(s.wood, wide - 1); busy = {wood: "wood"}; out = {n: [] for n in TOP}; take = {n: [] for n in TOP}
         for n, l in FROM.items():
             for f in l:
                 if f == "wood":
@@ -115,7 +112,12 @@ class State:
             ents += [dict(name=k, position=dict(x=q, y=f), direction=side) for q, k in front.items()]
             ents += [dict(name="fast-inserter" if quick else "inserter", position=dict(x=q, y=back), direction=away) for q in take]
             ents += [dict(name="fast-inserter" if item == "fast-transport-belt" else "inserter", position=dict(x=q, y=back), direction=side) for q in out]
-        late = sum(wide - 3 - c for r, c, n, *_ in makers if n in ("transport-belt", "fast-transport-belt")) / 8      # the ends of the belts get all the gears that are left
+        late = sum(wide - 3 - c for r, c, n, *_ in makers if n == "electric-mining-drill") / 8      # the ends of the belts get all the gears that are left
+        col = defaultdict(list)
+        for r, c, n, *_ in makers: col[n].append(c)
+        hog = min(col["assembling-machine-2"] + col["steel-furnace"], default=99)      # these two empty the steel belt for hours; what is needed in small numbers stands before them
+        bad += sum(max(0, c - hog + 1) / 20 + (c >= hog) for n in ("steel-chest", "storage-tank") for c in col[n])
+        first = min(col["assembling-machine-2"], default=99); bad += sum(max(0, c - first + 1) / 20 + (c >= first) for c in col["steel-furnace"])      # steps waited half an hour for steel furnaces that stood last
         for r in "ABC":                                         # a small pole reaches two tiles: every front arm needs a free tile that near
             arms = {q for m in makers if m[0] == r for q in m[5]}; bad += sum(all(q + d in arms for d in (-2, -1, 1, 2)) for q in arms) / 2
         spots = {(r, c) for r, c, *_ in makers}; alone = sum((r, c - 3) not in spots for r, c in spots); P = S.PARAMS

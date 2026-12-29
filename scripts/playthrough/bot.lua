@@ -257,7 +257,7 @@ need = function(i, n)                                  -- how many are in hand; 
         end
       end
     end
-    if n > 0 and r.hand and (not some or S.starter.r == name) and not seen.starter then       -- the first assembler makes what no other machine makes
+    if n > 0 and r.hand and (not some or S.starter.r == name or pri == 1 and (S.idle2 or 0) >= 70) and not seen.starter then       -- the first assembler makes what no other machine makes
       local m = S.starter; local cr = m.e.get_recipe(); local idle = not cr or m.e.status == defines.entity_status.full_output or (not m.e.is_crafting() and crafts_inside(m, R[cr.name]) == 0)
       if idle or cr.name == name and crafts_inside(m, r) < 3 then
         local c = S.done < 12 and n or math.max(n, math.min(math.ceil(((agg[i] or 0) - (S.inv[i] or 0))/out), math.ceil(40/r.t * math.min(1, S.rate/6))))
@@ -286,9 +286,9 @@ local function current() for _, t in ipairs(P.techs) do if not f.technologies[t]
     if ok then return t end end end end
 
 local function think()
-  -- a step that waits five minutes for its materials: the player looks after the machines that make them, by hand
+  -- a step that waits two and a half minutes for its materials: the player looks after the machines that make them, by hand
   if S.headk ~= S.k then S.headk, S.headt = S.k, game.tick end
-  if S.done > 10 and game.tick - S.headt > 18000 and (S.idle2 or 0) < 70 then
+  if S.done > 10 and game.tick - S.headt > 9000 and (S.idle2 or 0) < 70 then
     if S.helped ~= S.k then S.helped = S.k; lg("HELP by hand at step " .. S.k) end
     S.idle2 = 70
   end
@@ -406,7 +406,7 @@ local function act()
   if S.now then                                        -- go on placing the order in hand
     local o = O[S.now]; local best, bd
     local left = S.left
-    for n = 1, #left do local q = E[left[n]]; local d = (q.x-S.x)^2 + (q.y-S.y)^2; d = d + (d > REACH^2 and 1e4 or q.f and S.turned and q.f ~= S.turned and 1e3 or 0) + ((q.pr and S.now < JOIN) and 1e8 or 0); if not best or d < bd then best, bd = n, d end end
+    for n = 1, #left do local q = E[left[n]]; local d = (q.x-S.x)^2 + (q.y-S.y)^2; d = d + (d > REACH^2 and 1e4 or q.f and S.turned and q.f ~= S.turned and 1e3 or 0) + ((q.pr and S.now < JOIN) and 1e8 or 0) + ((q.mk and not ent[q.mk]) and 1e6 or 0); if not best or d < bd then best, bd = n, d end end
     if not best and #S.air > 0 then spend(0.5, "robots"); return end
     if not best then
       for i, n in pairs(o.v) do add(i, -n); local p = prototypes.entity[i]; spend(n * ((not p or CLICKED[p.type]) and CLICK or DRAG), "placing") end
@@ -611,6 +611,12 @@ script.on_event(defines.events.on_tick, function(ev)
     end
   end
   for _ = 1, 40 do if S.now == nil and S.k > #O or S.busy > t then break end; act() end
+  if t % 36000 == 0 and t > 0 then                                          -- what the makers of belts, arms and their parts hold
+    for _, key in ipairs{"iron-gear-wheel","copper-cable","electronic-circuit","transport-belt","inserter","underground-belt","splitter","fast-transport-belt","steel-furnace","electric-mining-drill","assembling-machine-2"} do
+      local z = {}; for _, m in pairs(S.by[key] or {}) do if m.e.valid and m.e.get_recipe() then local q = {}; for _, x in pairs(m.e.get_inventory(defines.inventory.crafter_input).get_contents()) do q[#q+1] = x.count .. " " .. x.name:gsub("%l+%-?", function(w) return w:sub(1,2) end) end
+        z[#z+1] = string.format("%d,%d s%d %d%% %s", m.e.position.x, m.e.position.y, m.e.status, math.floor((m.e.products_finished - (m.pf or 0)) * m.e.get_recipe().energy / m.e.crafting_speed / 6), table.concat(q, "+")); m.pf = m.e.products_finished end end
+      lg("MAKERS " .. key .. ": " .. table.concat(z, "; ")) end
+  end
   if t % 108000 == 0 and t > 0 then
     local nm = {}; for k, v in pairs(defines.entity_status) do nm[v] = k end
     for _, key in ipairs{"automation-science-pack","logistic-science-pack","iron-gear-wheel","LAB","smelt","military-science-pack","chemical-science-pack","production-science-pack","utility-science-pack"} do

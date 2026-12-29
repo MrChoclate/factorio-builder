@@ -4,7 +4,7 @@ Published blocks come from build.py; the small blocks for military, purple and y
 and realize.py. The library takes about two minutes to build and is kept in goal-blocks.pkl next to the temporary files.
 """
 import copy, functools, os, zlib, pickle, sys, tempfile
-import base, build, mall as the_mall, mallgen, nauvis, planner as P, realize as Z
+import base, build, hub as the_hub, mall as the_mall, mallgen, nauvis, planner as P, realize as Z
 from bplib import *
 POLE = "small-electric-pole"      # wood costs nothing; medium poles need steel and copper
 from compose import Block
@@ -519,8 +519,14 @@ def battery(n=2):
 
 
 def mall(limit=None):
-    b = the_mall.mall(limit); r = {"iron": ("iron-plate", 300), "gear iron": ("iron-plate#gears", 840), "copper": ("copper-plate", 270), "steel": ("steel-plate", 130), "stone": ("stone", 60), "brick": ("stone-brick", 210)}
-    return Block("mall", b, {j: (b.ends[k], E, q) for k, (j, q) in r.items()})
+    b = the_mall.mall(limit); r = {"iron": ("iron-plate", 360), "gear iron": ("iron-plate#gears", 600), "copper": ("copper-plate", 420), "steel": ("steel-plate", 160), "stone": ("stone", 60), "brick": ("stone-brick", 210)}
+    m = Block("mall", b, {j: (b.ends[k], E, q) for k, (j, q) in r.items()}); m.wait = b.when; return m
+
+
+def red_green():
+    b = the_hub.hub(); xs = [t[0] for t in b.tile]
+    r = Block("red-green", b, {j: (b.ends[k], E, q) for k, (j, q) in the_hub.RATE.items()}, {"out": ((max(xs) + 1, 15), E, {"red+green": 120})}); r.wait = b.when
+    return r
 
 
 def plain_chests(b):
@@ -544,7 +550,7 @@ def library(log=print, fresh=False):
     with mp.get_context("fork").Pool(4) as p: made = p.map(small, SMALL, chunksize=1)
     bad = [(k, m) for k, m in zip(SMALL, made) if isinstance(m, str)]; assert not bad, bad
     lib = dict(zip(SMALL, made))
-    rg = build.science_red_green(); lib["red-green"] = real("red-green", rg, P.groups("start")[2], {"red+green": 120})
+    lib["red-green"] = red_green()
     m = lib["purple"]; module_chest(m.bp); lib["purple"] = Block(m.name, m.bp, m.ins, m.outs, m.pipes)
     lib["blue"] = blue_strip(); lib["circuits2"] = flipped(lib["circuits"]) if EAST2 else Block("circuits2", *(getattr(lib["circuits"], a) for a in ("bp", "ins", "outs", "pipes")))
     lib["advanced"], lib["frames"], lib["workshop"], lib["oil"], lib["mall"] = advanced(), frames(), workshop(), oil_site_one(), mall()

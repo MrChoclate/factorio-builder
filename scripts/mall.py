@@ -23,6 +23,7 @@ ROWS = {"A": (4, 2, N, 6, 7, {IRON: LONG, GEAR: LONG, GC: "inserter", COPPER: "i
 # makers: (row, first column, product, columns that fill a chest, columns that take from the chest behind, {column: kind of front arm}); mallsearch.py finds this table
 PLAN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "plan-mall.json")
 QUICK = "fast-transport-belt", "electric-mining-drill", "inserter"      # one maker is enough when fast arms feed it
+GEARS, CIRCUITS = 6, 4  # makers of the shared parts
 FEED = {"iron-stick": 50, CABLE: 50}      # only parts for the next maker
 
 
@@ -52,20 +53,24 @@ def mall(limit=None, plan=None):
     for m in plan["makers"]: cell(*m)
     b.add("iron-chest", X + plan["wood"], 7)                    # wood for the small poles and wooden chests, by hand
 
+    b.when = {}; tag = lambda n0, late: b.when.update({e["entity_number"]: 2 for e in b.ents[n0:]} if late else {})      # the first hour gets by with fewer makers of parts
     # gears: iron comes on a belt of its own, gears go on the free lane of the iron belt
     G0 = -27
-    b.belt((-42, 7), (G0 + 22, 7))
-    for x in range(G0, G0 + 24, 3):
-        b.machine(A1, x, 10, GEAR)
+    b.belt((-9 - 11 * CIRCUITS, 7), (G0 + 22, 7))
+    for x in range(G0 + 24 - 3 * GEARS, G0 + 24, 3):
+        n0 = len(b.ents); b.machine(A1, x, 10, GEAR)
         for q in (x - 1, x): b.ins(q, 8, N); b.ins(q, 12, N)
+        tag(n0, x < G0 + 24 - 3 * 4)
     b.belt((-37, 13), (-5, 13)); b.splitter(-4, 12, E); b.belt((-3, 13), (end + 2, 13), (end + 2, 28), (X + WIDE - 10, 28))      # what is left feeds the pipe makers
     # circuits: two cable makers beside each circuit maker, all on one belt of iron and copper
-    for m in (-38, -27, -16):
+    for m in range(-5 - 11 * CIRCUITS, -10, 11):
+        n0 = len(b.ents)
         for x in (m + 1, m + 9):
             b.machine(A1, x, 17, CABLE); b.ins(x, 19, S); b.ins(x + 1, 19, S)
         b.machine(A1, m + 5, 17, GC); b.ins(m + 5, 19, S); b.ins(m + 6, 19, S); b.ins(m + 5, 15, S); b.ins(m + 6, 15, S)
         for y in (16, 17): b.ins(m + 3, y, W); b.ins(m + 7, y, E)
-    b.belt((-39, 20), (-6, 20)); b.belt((-36, 14), (-5, 14)); b.splitter(-4, 14, E)
+        tag(n0, m < -27)
+    W0 = -9 - 11 * CIRCUITS; b.belt((W0 + 3, 20), (-6, 20)); b.belt((W0 + 6, 14), (-5, 14)); b.splitter(-4, 14, E)
     # belt behind row C: pipes on one lane and bricks from the smelters on the other
     P0 = X + WIDE - 10
     for x in (P0 + 2, P0 + 5, P0 + 8):
@@ -79,11 +84,11 @@ def mall(limit=None, plan=None):
     one = lambda i: dict(use_filters=True, filters=[{"index": 1, "name": i, "quality": "normal", "comparator": "="}])
     store(X + 28, 23, X + 28, 22, N, PIPE, **one(PIPE))          # loose pipes
     # inputs from the west: iron and copper split between their users; each lane is filled from its own side
-    b.belt((-42, 10), (-42, 10), last=E); b.splitter(-41, 10, E); b.belt((-42, 22), (-42, 22), last=E); b.splitter(-41, 22, E)
-    nets = [((-40, 10), E, (-36, 12), S), ((-40, 11), E, (-38, 19), S), ((-40, 23), E, (-38, 21), N), ((-40, 22), E, (X - 4, 2), N),
+    b.belt((W0, 10), (W0, 10), last=E); b.splitter(W0 + 1, 10, E); b.belt((W0, 22), (W0, 22), last=E); b.splitter(W0 + 1, 22, E)
+    nets = [((W0 + 2, 10), E, (-36, 12), S), ((W0 + 2, 11), E, (W0 + 4, 19), S), ((W0 + 2, 23), E, (W0 + 4, 21), N), ((W0 + 2, 22), E, (X - 4, 2), N),
             ((-3, 12), E, (X - 5, 0), E), ((-3, 15), E, (X - 5, 1), E), ((-8, 26), E, (-1, 15), N), ((-8, 28), E, (-3, 27), E), ((-8, 30), E, (-3, 29), E)]
-    assert b.run(nets, (-42, -2, end + 2, 31), tries=60), ("no way for", b.fail)
-    b.ends = {"gear iron": (-43, 7), "iron": (-43, 10), "copper": (-43, 22), "steel": (-9, 26), "stone": (-9, 28), "brick": (-9, 30)}; b.end = end + 3
+    assert b.run(nets, (W0, -2, end + 2, 31), tries=60), ("no way for", b.fail)
+    b.ends = {"gear iron": (W0 - 1, 7), "iron": (W0 - 1, 10), "copper": (W0 - 1, 22), "steel": (-9, 26), "stone": (-9, 28), "brick": (-9, 30)}; b.end = end + 3
     b.power("small-electric-pole"); b.powered = True
     return b
 

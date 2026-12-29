@@ -48,6 +48,7 @@ def plan(b, r):
         if i in product: q["s"] = product[i]
         if i in mach: c, h = mach[i]; q["c"] = 10 ** 6 if h or c == math.inf else c + 1; q["h"] = i in hand or None
         if i in late: q["pr"] = 1
+        if dst.get(i) in tile and E[tile[dst[i]]].get("recipe"): q["mk"] = tile[dst[i]] + 1      # an inserter that stands before its machine takes any item in its hand and is stuck with it
         w = S.facing(g, e)
         if w is not None: q["f"] = w
         cc = (e.get("control_behavior") or {}).get("circuit_condition")

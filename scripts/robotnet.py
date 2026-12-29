@@ -16,7 +16,7 @@ CHEST = "passive-provider-chest"
 
 def network(b):
     assert not any(e["name"] == "roboport" for e in b.ents), "has its roboports already"
-    used = set(b.tile); x0, y0, x1, y1 = b.ring; mall = [e for e in b.ents if e["name"] in ("iron-chest", "steel-chest") and b.part.get(e["entity_number"]) == "mall" and e["_s"] <= STAGE]
+    used = set(b.tile); x0, y0, x1, y1 = b.ring; mall = [e for e in b.ents if e["name"] in ("iron-chest", "steel-chest") and b.part.get(e["entity_number"]) in ("mall", "rg") and e["_s"] <= STAGE]
     at = lambda e: (e["position"]["x"], e["position"]["y"]); free = lambda x, y, w: all((x + i, y + j) not in used for i in range(w) for j in range(w))
     todo = [at(e) for e in b.ents if STAGE <= e["_s"] < G.RING]; count = defaultdict(int)
     for x, y in todo: count[x // 5, y // 5] += 1

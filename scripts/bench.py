@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Goal-down optimiser: is a change of the generator better? Builds the same few layouts each time and prints the means, in under a minute.
-Usage: bench.py [name of the change] [--first 135] [--n 8] [--keep FOLDER]
+Usage: bench.py [name of the change] [--first 135] [--n 8] [--seeds 150,143] [--keep FOLDER]
 Every run adds one line to bench.log in the temp folder, so that runs before and after a change stand below each other."""
 import os, pickle, statistics, sys, tempfile, time
 from multiprocessing import Pool
@@ -30,7 +30,7 @@ if __name__ == "__main__":
     a = sys.argv; opt = lambda n, d: a[a.index(n) + 1] if n in a else d; t = time.time()
     OUT = opt("--keep", None); LIB = G.library(); GAME = S.Game(); first = int(opt("--first", 135))
     if OUT: os.makedirs(OUT, exist_ok=True)
-    with Pool(4) as p: rows = p.map(run, [Q.settings(k, 25000) for k in range(first, first + int(opt("--n", 8)))], 1)
+    with Pool(4) as p: rows = p.map(run, [Q.settings(k, 25000) for k in (map(int, opt("--seeds", "").split(",")) if "--seeds" in a else range(first, first + int(opt("--n", 8))))], 1)
     for k, r in sorted((q for q in rows if isinstance(q[1], dict)), key=lambda q: q[1]["sciences"] + q[1]["robots"] / 2)[:5]: print("  ", k, {a: round(v) for a, v in r.items()})
     good = [r for _, r in rows if isinstance(r, dict)]; line = f"{a[1] if len(a) > 1 and a[1][0] != '-' else 'now':28} {len(good)}/{len(rows)} "
     if good: line += "  ".join(f"{k} {statistics.mean(r[k] for r in good):.0f}" for k in SHOW) + f"   best {min(r['sciences'] for r in good):.0f}"

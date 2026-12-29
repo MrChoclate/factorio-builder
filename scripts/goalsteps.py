@@ -212,7 +212,8 @@ def document(b, cap=3300, silo=99):
     for i, x in enumerate(steps): x["id"] = f"{i + 1:02}"
     max((x for x in steps if x["stage"] <= 2), key=lambda x: x["id"])["stop_feeding"] = True      # the first real smelters feed the mall now; bringing coal to the bootstrap costs more than it gives
     most = base.limits({k: max(x["materials"].get(k, 0) for x in steps) for k in {k for x in steps for k in x["materials"]}})      # the mall keeps enough of everything for the biggest step
-    for i in ("steel-furnace", "assembling-machine-2", "chemical-plant", "fast-splitter"): most[i] = sum(x["materials"].get(i, 0) for x in steps)      # they take long to make, so the mall may collect all of them while the player builds
+    for i in ("steel-furnace", "assembling-machine-2", "chemical-plant", "fast-splitter", "oil-refinery", "long-handed-inserter", "fast-inserter"): most[i] = sum(x["materials"].get(i, 0) for x in steps)      # they take long to make, so the mall may collect all of them while the player builds
+    most["electric-mining-drill"] = min(most.get("electric-mining-drill", 0), 70)      # in each of two chests: with more, 500 drills piled up and ate the iron of the belts and gears
     for x in steps:
         d = json.loads(zlib.decompress(base64.b64decode(x["blueprint"][1:]))); stock(d["blueprint"]["entities"], most); x["blueprint"] = encode(d)
     supply = [[j, x - ox, y - oy] for (x, y, lane), j in G.supplied(b).items() if lane]

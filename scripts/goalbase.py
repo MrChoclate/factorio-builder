@@ -10,8 +10,8 @@ import base, layout, nauvis
 
 MADE = {"iron-plate": 1, "copper-plate": 1, "stone-brick": .5}     # smelted next to the west edge: plates per ore
 # (what a stage adds, library blocks by key). Small stages, each of which works as soon as it is placed; plan() sizes the smelters to fit.
-STEPS = [("bootstrap and mall", {"mall": "mall"}),
-         ("red and green science", {"rg": "red-green", "labs": "labs"}),
+STEPS = [("bootstrap and mall", {"mall": "mall", "rg": "red-green"}),
+         ("red and green science", {"labs": "labs"}),
          ("ammo", {"military": "military", "ring": "ring entry"}),
          ("blue science", {"circuits": "circuits", "advanced": "advanced", "blue": "blue", "oil": "oil"}),
          ("robots", {"frames": "frames", "robots": "robots"}),
@@ -41,7 +41,7 @@ RING, WALL = 90, 91  # tags of the ammo ring with its turrets and of the wall ar
 
 def later(bl, key, e):
     """Stage of a piece of a site that waits for a later stage, or None."""
-    if e["entity_number"] in getattr(bl, "wait", ()): return getattr(bl, "wait_stage", FASTER - 1)
+    if e["entity_number"] in getattr(bl, "wait", ()): return bl.wait[e["entity_number"]] if isinstance(bl.wait, dict) else getattr(bl, "wait_stage", FASTER - 1)
     if key != "oil": return None
     part = bl.bp.part_of.get(e["entity_number"], "base"); k = part.split()[-1]
     if part.startswith("refinery"): return None if int(k) < 5 else 6
@@ -62,7 +62,7 @@ def staged(b):
         if own is None or own["name"] != e["name"]: continue
         e["_s"] = max(e["_s"], later(bl, k, own) or 0)
         if own.get("_red"): e.update(_up=(FASTER, FAST[e["name"]]))
-        if e["_s"] < FASTER:
+        if e["_s"] <= FASTER + 1:                              # yellow science too: the step waited half an hour for 19 of the fastest assemblers; they come with the upgrade right after it
             if e["name"] == A3: e.update(name=A2, _up=(FASTER, A3))
             if "items" in e: e["_ms"] = FASTER
 
@@ -92,8 +92,9 @@ class Column:
     same column may get steel furnaces and, for more than one yellow belt, red belts. grow: {user: (stage, rate before it)} of users that grow too."""
     def __init__(c, item, us, red, grow={}):
         steel = item == "steel-plate"; per = 7.5 if steel else 37.5 * MADE[item]; belt = 166 if steel else 850 * MADE[item]; c.total = sum(u[1] for u in us)
+        # the red belts come at stage FASTER: until then nothing big may drink from the belts of the makers (mine), or they starve while they make those belts
         c.load = lambda s: sum(grow[k][1] if k in grow and s < grow[k][0] else r for st, r, k in us if st <= s)
-        stages = range(min(u[0] for u in us), len(STEPS) + 1); early = max([c.load(s) for s in stages if s < red], default=0); can = item != "stone-brick"      # one inserter is too slow for bricks in a steel furnace
+        stages = range(min(u[0] for u in us), len(STEPS) + 1); mine = any(u[2][0] in ("mall", "rg") for u in us) and not steel; early = max([c.load(s) for s in stages if s < (FASTER if mine else red)], default=0); can = item != "stone-brick"      # one inserter is too slow for bricks in a steel furnace
         size = lambda rate, f: 6 * math.ceil(min(24 * per * f, 1.05 * rate) / (6 * per * f) - .01)
         c.n = max(6, size(early, 1), size(c.total, 2)) if can else size(c.total, 1)
         c.ok = early <= belt + .5 and c.total <= belt * (2 if can and RED else 1) + .5
@@ -210,7 +211,7 @@ def demand(B, links, stage):
         if B[c][1] > stage: return 0
         if c.startswith("steel"): return 5 * rate(c)
         if c.startswith("hub"): n = sum(1 for _, k, o, q, _, _ in links if q == c and B[k][1] <= stage); return rate(c) / n
-        return r * (FIRST[k.split("-")[0]] if c == "mall" and stage == 1 else 1)
+        return r * (FIRST[k.split("-")[0]] if c in ("mall", "rg") and stage == 1 else 1)
     return {k: rate(k) for k in ore if B[k][1] <= stage}
 
 
