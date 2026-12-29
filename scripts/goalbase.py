@@ -388,11 +388,29 @@ def energize(b, n):
             elif q == y and b.part.get(e["entity_number"]) == "plant" and e["name"] == "transport-belt" and e["_s"] >= s: e["name"] = "fast-transport-belt"
 
 
+def stubs(b):
+    """One belt behind every place where two belts meet head on. Without it the first side to be built makes a bend there, fills both lanes with its item, and the other item never gets through.
+    Returns the places without room for one."""
+    flow = {}; left = []
+    for t, e in b.tile.items():
+        if "belt" in e["name"] or "splitter" in e["name"]: flow[t] = e.get("direction", 0) or 0
+    into = lambda t, d: (lambda q: q in flow and flow[q] == d and b.tile[q].get("type") != "input")((t[0] - VEC[d][0], t[1] - VEC[d][1]))
+    for t, d in list(flow.items()):
+        e = b.tile[t]
+        if not e["name"].endswith("transport-belt"): continue
+        if not (into(t, (d + 4) % 16) and into(t, (d - 4) % 16)) or into(t, d): continue
+        q = (t[0] - VEC[d][0], t[1] - VEC[d][1])
+        if q in b.tile or any(into(q, k) for k in VEC): left.append(t); continue
+        n = len(b.ents); b.add("transport-belt", *q, d); b.ents[n]["_s"] = e["_s"]
+        if e["entity_number"] in b.part: b.part[b.ents[n]["entity_number"]] = b.part[e["entity_number"]]
+    return left
+
+
 def finish(b, n=len(STEPS)):
     """Power, the mall's stock, then one blueprint per stage; each contains the stages before it. The ring and the wall come last."""
     from collections import Counter
     if not hasattr(b, "outer"):                                # once: a finished base only gets its blueprints again
-        staged(b); thin(b, b.site, b.links, n); upgrade(b); energize(b, n)
+        staged(b); thin(b, b.site, b.links, n); upgrade(b); energize(b, n); b.open_joints = stubs(b)
         power(b, n, small=FULL_MALL); x0, y0, x1, y1 = b.ring; rx = b.entry
         b.outer, b.outer_pipes = nauvis.ring(b, b.ring, RING, ((rx, y1), (x0, y1), (x0, y0), (x1, y0), (x1, y1), (rx + 2, y1)), "nswe", inputs(b), b.wells)
         b.link("small-electric-pole", only=lambda e: e["_s"] in (1, RING)); b.tag = None

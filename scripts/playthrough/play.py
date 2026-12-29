@@ -38,7 +38,7 @@ def plan(b, r):
     for i, x, y, l in starts[0]:
         if (x, y) in tile: late.add(tile[x, y])
     # a belt that joins another from the side waits for the belt behind the joint: without it the joint is a bend, both lanes fill with one item and the other never gets through
-    step = {0: (0, -1), 4: (1, 0), 8: (0, 1), 12: (-1, 0)}; lies = {}; behind = {}
+    step = {0: (0, -1), 4: (1, 0), 8: (0, 1), 12: (-1, 0)}; lies = {}; behind = {}; sides = {}
     def tiles(e):
         x, y = e["position"]["x"], e["position"]["y"]; d = e.get("direction", 0) or 0
         if "splitter" in e["name"]: return [(math.floor(x - .5), math.floor(y)), (math.floor(x + .5), math.floor(y))] if d % 8 == 0 else [(math.floor(x), math.floor(y - .5)), (math.floor(x), math.floor(y + .5))]
@@ -56,6 +56,8 @@ def plan(b, r):
             if (v - d) % 8 != 4: continue
             u = tiles(E[j])[0]; k = lies.get((u[0] - step[v][0], u[1] - step[v][1]))
             if k is not None and (E[k].get("direction", 0) or 0) == v and E[k].get("type") != "input": behind[i] = k + 1
+            else: sides.setdefault(j, []).append(i + 1)
+    sides = {j: l for j, l in sides.items() if len(l) == 2}      # no room for a belt behind the joint: the joint itself comes last
     ents = []
     for i, e in enumerate(E):
         q = dict(n=b.first.get(i, e["name"]), x=e["position"]["x"], y=e["position"]["y"], d=e.get("direction", 0))
@@ -69,6 +71,7 @@ def plan(b, r):
         if i in late: q["pr"] = 1
         if dst.get(i) in tile and E[tile[dst[i]]].get("recipe"): q["mk"] = tile[dst[i]] + 1      # an inserter that stands before its machine takes any item in its hand and is stuck with it
         if i in behind: q["mk"] = behind[i]
+        if i in sides: q["mk"], q["mk2"] = sides[i]
         w = S.facing(g, e)
         if w is not None: q["f"] = w
         cc = (e.get("control_behavior") or {}).get("circuit_condition")

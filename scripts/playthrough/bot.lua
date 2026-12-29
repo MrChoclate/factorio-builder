@@ -406,7 +406,7 @@ local function act()
   if S.now then                                        -- go on placing the order in hand
     local o = O[S.now]; local best, bd
     local left = S.left
-    for n = 1, #left do local q = E[left[n]]; local d = (q.x-S.x)^2 + (q.y-S.y)^2; d = d + (d > REACH^2 and 1e4 or q.f and S.turned and q.f ~= S.turned and 1e3 or 0) + ((q.pr and S.now < JOIN) and 1e8 or 0) + ((q.mk and not ent[q.mk]) and 1e6 or 0); if not best or d < bd then best, bd = n, d end end
+    for n = 1, #left do local q = E[left[n]]; local d = (q.x-S.x)^2 + (q.y-S.y)^2; d = d + (d > REACH^2 and 1e4 or q.f and S.turned and q.f ~= S.turned and 1e3 or 0) + ((q.pr and S.now < JOIN) and 1e8 or 0) + ((q.mk and not ent[q.mk] or q.mk2 and not ent[q.mk2]) and 1e6 or 0); if not best or d < bd then best, bd = n, d end end
     if not best and #S.air > 0 then spend(0.5, "robots"); return end
     if not best then
       for i, n in pairs(o.v) do add(i, -n); local p = prototypes.entity[i]; spend(n * ((not p or CLICKED[p.type]) and CLICK or DRAG), "placing") end
