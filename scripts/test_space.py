@@ -95,16 +95,19 @@ script.on_event(defines.events.on_space_platform_changed_state, function(ev)
 end)
 script.on_event(defines.events.on_tick, function(ev)
   if storage.p["space-science"] and ev.tick % 3600 == 0 then storage.p["space-science"].hub.get_inventory(defines.inventory.hub_main).remove{name="space-science-pack", count=2000} end
-  if ev.tick == FLY * 3600 then
+  -- leave once the ship has its first ammo; after that it flies without waiting
+  local ready = not storage.gone and ev.tick >= FLY * 3600 and ev.tick % 60 == 0
+  if ready then for id, p in pairs(storage.p) do if id ~= "space-science" and p.hub.get_inventory(defines.inventory.hub_main).get_item_count("firearm-magazine") < @START@ then ready = false end end end
+  if ready then
+    storage.gone = true
     for _, id in pairs{"inner-ship"} do if storage.p[id] then
       local recs = {}
       for _, n in pairs(ROUTE) do
         local w = {{type="time", compare_type="and", ticks=n == "nauvis" and 3600 or @PARK@ * 3600}}
-        -- fill up with ammo at Nauvis, where nothing attacks; elsewhere just unload and go
         if n == "nauvis" then w[2] = {type="item_count", compare_type="and", condition={first_signal={type="item", name="firearm-magazine"}, comparator=">=", constant=@MAGS@}} end
         recs[#recs+1] = {station=n, wait_conditions=w}
       end
-      storage.p[id].schedule = {current=#recs, records=recs}  -- first wait at Nauvis for ammo
+      storage.p[id].schedule = {current=#recs, records=recs}
       storage.p[id].paused = false
       log("RESULT " .. id .. " leaves, state " .. storage.p[id].state)
     end end
@@ -138,6 +141,16 @@ script.on_event(defines.events.on_tick, function(ev)
           log("RESULT   " .. id .. " " .. q.name .. " " .. q.position.x .. "," .. q.position.y .. " " .. s .. " " .. table.concat(fl, " "))
         end
       end
+      if @LINE@ then
+        for _, q in pairs(p.surface.find_entities_filtered{type={"assembling-machine", "furnace"}}) do
+          local st = "?"; for k, v in pairs(defines.entity_status) do if v == q.status then st = k end end
+          log("RESULT   " .. id .. " line " .. q.name .. " " .. q.position.x .. "," .. q.position.y .. " " .. st .. " made " .. q.products_finished)
+        end
+        for _, q in pairs(p.surface.find_entities_filtered{type="transport-belt", area={{-12, -5}, {-9, 16}}}) do
+          local c = {}; for i = 1, 2 do local t = {}; for _, w in pairs(q.get_transport_line(i).get_contents()) do t[#t+1] = w.name .. w.count end; c[i] = table.concat(t, "+") end
+          log("RESULT   " .. id .. " belt " .. q.position.x .. "," .. q.position.y .. " L " .. c[1] .. " R " .. c[2])
+        end
+      end
       local tur = {}; for _, q in pairs(p.surface.find_entities_filtered{type="ammo-turret"}) do tur[#tur+1] = q.get_inventory(defines.inventory.turret_ammo).get_item_count() end
       log("RESULT " .. id .. " min " .. ev.tick / 3600 .. " " .. table.concat(t, " ") .. " | " .. table.concat(have, " ") .. " | low " .. low .. "/" .. n .. " fuel " .. fuel .. " speed " .. string.format("%.2f", p.speed) .. " ammo " .. table.concat(tur, ",") .. " lost " .. lost() .. " hub hp " .. math.floor(p.hub.health) .. " entities " .. p.surface.count_entities_filtered{force="player"})
     end
@@ -167,7 +180,7 @@ if __name__ == "__main__":
     if os.environ.get("SHIP"): bp["inner-ship"] = open(os.environ["SHIP"]).read().strip()  # compare with another ship
     route = os.environ.get("ROUTE", "vulcanus,fulgora,gleba").split(",")
     def one(i):
-        lua = LUA.replace("@BP@", json.dumps(bp)).replace("@FLY@", os.environ.get("FLY", "1")).replace("@MAGS@", os.environ.get("MAGS", "1300")).replace("@STOCK@", os.environ.get("STOCK", "1300")).replace("@SEED@", "true" if os.environ.get("SEED") else "false").replace("@TRACE@", "true" if os.environ.get("TRACE") else "false").replace("@PARK@", os.environ.get("PARK", "1")).replace("@ROUTE@", ", ".join(f'"{x}", "nauvis"' for x in route)).replace("@LEVEL@", os.environ.get("LEVEL", "5")).replace("@IDS@", '{"%s"}' % i).replace("@DETAIL@", "true" if os.environ.get("DETAIL") else "false")
+        lua = LUA.replace("@BP@", json.dumps(bp)).replace("@FLY@", os.environ.get("FLY", "1")).replace("@MAGS@", os.environ.get("MAGS", "0")).replace("@STOCK@", os.environ.get("STOCK", "500")).replace("@START@", os.environ.get("START", "450")).replace("@SEED@", "true" if os.environ.get("SEED") else "false").replace("@TRACE@", "true" if os.environ.get("TRACE") else "false").replace("@PARK@", os.environ.get("PARK", "1")).replace("@ROUTE@", ", ".join(f'"{x}", "nauvis"' for x in route)).replace("@LEVEL@", os.environ.get("LEVEL", "5")).replace("@IDS@", '{"%s"}' % i).replace("@LINE@", "true" if os.environ.get("LINE") else "false").replace("@DETAIL@", "true" if os.environ.get("DETAIL") else "false")
         out = factorio(sys.argv[1], lua, minutes * 3600 + 1)
         ok = not any(w in l for l in out for w in ("GHOST LEFT", "REMOVES", "NOT CONNECTED", "DESTROYED", "rror"))
         if i == "space-science":
