@@ -1,7 +1,7 @@
 // Checks the calculator against ratios known from the game. Run: node tools/test_solver.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { makeModel, solve, buildingsFor, upcycle, qualityShares } from '../site/solver.js';
+import { makeModel, solve, setup, planetsFor, buildingsFor, upcycle, qualityShares } from '../site/solver.js';
 
 const model = makeModel(JSON.parse(readFileSync(new URL('../site/calculator.json', import.meta.url))));
 const everything = [...Object.keys(model.machines), ...Object.keys(model.modules), ...Object.keys(model.qualities), 'beacon'];
@@ -99,4 +99,31 @@ for (const item of Object.keys(model.items)) {
   const short = r.supplied.filter(s => s.choice !== 'supply').map(s => s.item);
   if (short.length) console.log(`${item}: cannot sustain ${short}`);
 }
+
+// Each planet: the plan only runs what that planet has and allows, and no chain feeds on itself.
+for (const planet of Object.keys(model.planets)) {
+  const o = { planets: [planet] };
+  for (const item of Object.keys(model.items)) {
+    r = run(item, 60, o);
+    for (const s of r.steps) assert.ok(planetsFor(model, s.recipeId, s.machineId).includes(planet), `${planet}: ${s.recipeId} in ${s.machineId}`);
+    const short = r.supplied.filter(s => s.choice !== 'supply').map(s => s.item);
+    if (item !== 'carbon') assert.deepEqual(short, [], `${planet}: ${item} cannot sustain ${short}`);
+  }
+}
+const uses = (item, planet) => run(item, 60, { planets: [planet] }).steps.map(s => s.recipeId);
+assert.ok(uses('iron-plate', 'vulcanus').includes('molten-iron-from-lava'));
+assert.ok(uses('iron-plate', 'fulgora').includes('scrap-recycling'));
+assert.ok(uses('iron-plate', 'gleba').includes('spoil-iron-bacteria'));
+assert.ok(uses('iron-plate', 'space-platform').includes('metallic-asteroid-crushing'));
+
+// Mixed modules, defaults and the launch of rockets, against figures measured in the game.
+const at = (recipe, setups = {}, o = {}) => setup(model, recipe, { recipes: {}, setups, bonuses: {}, module: '', mining: 0, unlocked: new Set(everything), ...o });
+const only = { unlocked: new Set(['assembling-machine-3', 'speed-module-3', 'productivity-module-3', 'beacon']) };
+let m = at('iron-gear-wheel', { 'iron-gear-wheel': { modules: ['speed-module-3', 'productivity-module-3', '', ''] } }, only);
+near(m.bonus.speed, 0.35, 'mixed speed');
+near(m.bonus.productivity, 0.1, 'mixed productivity');
+m = at('inserter', {}, { ...only, module: 'productivity-module-3', module2: 'speed-module-3', beacons: 1, beaconModule: 'speed-module-3' });
+near(m.bonus.speed, 0.5 * 4 + 0.5 * 2 * model.beacon.efficiency, 'second default module and default beacon');
+m = at('rocket-part', { 'rocket-part': { modules: Array(4).fill('speed-module-3'), beacons: 20, beaconModule: 'speed-module-3', quality: 'legendary' } });
+near(m.rockets, 60 / 1097, 'rockets per second when the launch is the limit');
 console.log('Calculator checks passed');

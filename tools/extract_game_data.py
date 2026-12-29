@@ -11,6 +11,8 @@ ROOT = Path(__file__).resolve().parent.parent
 UNITS = {"": 1, "k": 1e3, "M": 1e6, "G": 1e9}
 MACHINES = ("assembling-machine", "furnace", "rocket-silo", "mining-drill")
 MODULE_EFFECTS = ("speed", "productivity", "consumption", "quality")
+# Ticks from one launch until the silo takes its next rocket, by silo quality. Measured in the game, because it follows the silo's animations.
+LAUNCH_TICKS = {"normal": 1617, "uncommon": 1426, "rare": 1304, "epic": 1217, "legendary": 1097}
 TOWER_PLOTS = 48  # 7 x 7 plots around the tower, less the tower itself
 
 
@@ -65,6 +67,9 @@ def main(game):
 
     machines, recipes = {}, {}
 
+    def condition(r):
+        return {c["property"]: [c.get("min"), c.get("max")] for c in r.get("surface_conditions") or []}
+
     def machine(kind, n, m, categories, speed):
         src = m["energy_source"]
         electric = src["type"] == "electric"
@@ -77,6 +82,8 @@ def main(game):
             "effects": [e for e in MODULE_EFFECTS if e in allowed],
             "beacons": (m.get("effect_receiver") or {}).get("uses_beacon_effects", True) and bool(allowed),
             "productivity": ((m.get("effect_receiver") or {}).get("base_effect") or {}).get("productivity", 0)}
+        if condition(m):
+            machines[n]["where"] = condition(m)
         if src["type"] == "burner":
             machines[n]["fuel"] = src["fuel_categories"]
 
@@ -96,9 +103,6 @@ def main(game):
     machine("mining", "agricultural-tower", {**tower, "module_slots": 0, "allowed_effects": []}, ["farming"], 1)
     boiler = raw["boiler"]["boiler"]
     machine("crafting", "boiler", {**boiler, "energy_usage": boiler["energy_consumption"], "allowed_effects": []}, ["boiling"], 1)
-
-    def condition(r):
-        return {c["property"]: [c.get("min"), c.get("max")] for c in r.get("surface_conditions") or []}
 
     unlock = {e["recipe"]: t for t, x in raw["technology"].items() for e in x.get("effects") or [] if e["type"] == "unlock-recipe"}
     for n, r in raw["recipe"].items():
@@ -131,6 +135,13 @@ def main(game):
             source("farm-" + x["plant_result"], ["farming"], plant["growth_ticks"] / 60 / TOWER_PLOTS, [[seed, 1]],
                    [expected(p) for p in plant["minable"]["results"]], "Farm " + label("entity-name", x["plant_result"]).lower(),
                    {"where": condition(plant)})
+    # A chest full of something that turns into something else, such as bacteria into ore on Gleba.
+    machines["steel-chest"] = {**machines["offshore-pump"], "name": label("entity-name", "steel-chest"), "categories": ["spoiling"], "always": True}
+    for n, x in items.items():
+        if x.get("spoil_result") in items and not x.get("hidden"):
+            slots = raw["container"]["steel-chest"]["inventory_size"]
+            recipes["spoil-" + n] = {"name": "Let " + item_label(n).lower() + " spoil", "categories": ["spoiling"], "time": round(x["spoil_ticks"] / 60 / slots / x["stack_size"], 6),
+                                     "in": [[n, 1]], "out": [[x["spoil_result"], 1, 0]], "productivity": False, "quality": False, "tech": None, "where": {}}
     steam, water = raw["fluid"]["steam"], raw["fluid"]["water"]
     joules = (boiler["target_temperature"] - water["default_temperature"]) * watts(water["heat_capacity"])
     rate = watts(boiler["energy_consumption"]) / joules
@@ -151,15 +162,35 @@ def main(game):
         return re.sub(r"-\d+$", "", n)
 
     beacon = raw["beacon"]["beacon"]
-    planets = {n: {k: p.get("surface_properties", {}).get(k, d["default_value"]) for k, d in raw["surface-property"].items()}
+
+    def surface(properties):
+        return {k: properties.get(k, d["default_value"]) for k, d in raw["surface-property"].items()}
+
+    def found(p):
+        """Mines and pumps that the map of a planet has a place for."""
+        auto = p["map_gen_settings"]["autoplace_settings"]
+        fluids = {raw["tile"][t].get("fluid") for t in auto["tile"]["settings"]}
+        return sorted(r for r in recipes if r[:5] == "mine-" and r[5:] in auto["entity"]["settings"] or r[:5] == "pump-" and r[5:] in fluids)
+
+    planets = {n: {"name": label("space-location-name", n), "surface": surface(p.get("surface_properties", {})), "raw": found(p)}
                for n, p in raw["planet"].items()}
-    planets["space platform"] = {**{k: d["default_value"] for k, d in raw["surface-property"].items()},
-                                 **raw["surface"]["space-platform"]["surface_properties"]}
+    planets["space-platform"] = {"name": "Space platform", "surface": surface(raw["surface"]["space-platform"]["surface_properties"]), "raw": []}
+
+    def place(n):
+        """Where the game's own menus put an item: group, then the sorting keys."""
+        x = raw["fluid"].get(n) or items[n]
+        sub = raw["item-subgroup"][x.get("subgroup", "fluid" if n in raw["fluid"] else "other")]
+        return sub["group"], (raw["item-group"][sub["group"]].get("order", ""), sub.get("order", ""), sub["name"], x.get("order", ""), n)
+
+    shown = sorted(used, key=lambda n: place(n)[1])
+    groups = list(dict.fromkeys(place(n)[0] for n in shown))
     result = {
         "version": json.loads((game / "data/base/info.json").read_text())["version"],
-        "items": {n: {"name": item_label(n), **({"fluid": True} if n in raw["fluid"] else {}),
+        "groups": [label("item-group-name", g) for g in groups],
+        "items": {n: {"name": item_label(n), "group": groups.index(place(n)[0]), **({"fluid": True} if n in raw["fluid"] else {}),
                       **({"fuel": [fuels[n]["fuel_categories"][0], watts(fuels[n]["fuel_value"])]} if n in fuels else {})}
-                  for n in sorted(used)},
+                  for n in shown},
+        "silo": {"parts": raw["rocket-silo"]["rocket-silo"]["rocket_parts_required"], "ticks": LAUNCH_TICKS},
         "machines": machines, "recipes": recipes,
         "techs": {n: label("technology-name", n, label("technology-name", bare(n))) + (" " + n.rsplit("-", 1)[1] if bare(n) != n else "") for n in sorted(techs)},
         "modules": {n: {"name": item_label(n), "kind": m["category"], "tier": m["tier"],
