@@ -2,11 +2,14 @@ import { makeModel, solve, withQuality, splitQuality, recipesFor, buildingsFor, 
 import { picker } from './picker.js';
 import { draw as drawFlow } from './diagram.js';
 import * as tips from './tips.js';
+import { design, encode, CannotDraw } from './layout.js';
+import { summarise } from './blueprint.js';
+import { zoomable } from './zoom.js';
 
 const main = document.getElementById('main'), KEY = 'factorio-calculator';
 const num = (n, digits = 1) => n.toLocaleString('en', { maximumFractionDigits: n && n < 1 ? 3 : digits });
 const RATES = { s: [1, 's', 'second'], min: [60, 'min', 'minute'], h: [3600, 'h', 'hour'] };
-let model, state, results, flow, plan, drawTargets, showTab, icons = { icons: {} }, openTab = 0;
+let model, state, results, flow, paper, plan, drawTargets, showTab, icons = { icons: {} }, openTab = 0;
 // Open details and rows with a module picker per slot. They last until the page is closed.
 const opened = new Set(), mixing = new Set();
 
@@ -342,8 +345,59 @@ function flowParts() {
   }
   return [nodes, links];
 }
+let sketched = null;
+/** The Blueprint tab: draw the plan as a layout, and list what to connect. */
+async function showBlueprint() {
+  if (openTab !== 2 || sketched === plan) return;
+  const mine = sketched = plan;
+  const say = (...text) => paper.replaceChildren(el('p', {}, ...text));
+  if (!plan?.steps.length) { say('There is nothing to build yet. Choose an item in the Plan tab.'); return; }
+  say('Drawing the blueprint…');
+  await new Promise(r => { setTimeout(r, 30); }); // let the message appear first
+  if (mine !== plan) return;
+  let made, text;
+  try {
+    const targets = Object.fromEntries(Object.entries(plan.targets).filter(([k]) => !k.includes('@')));
+    made = design(model, state, targets, Object.keys(targets).map(i => itemName(i)).join(', ').slice(0, 60));
+    text = await encode(made.blueprint);
+  } catch (e) {
+    if (!(e instanceof CannotDraw)) console.error(e);
+    say(e instanceof CannotDraw ? e.message : 'The layout for this plan failed. Try another recipe or a smaller amount.');
+    return;
+  }
+  if (mine !== plan) return;
+  const { copies } = made, size = summarise(made.blueprint), fuelled = plan.steps.some(s => s.machineId === 'biochamber');
+  const canvas = el('canvas', { role: 'img', ariaLabel: 'Picture of the blueprint' }), { show, zoom, buttons } = zoomable(canvas);
+  const status = t => { const s = document.getElementById('status'); s.textContent = t; setTimeout(() => { s.textContent = ''; }, 3000); };
+  const copy = el('button', { type: 'button', onclick: async () => { try { await navigator.clipboard.writeText(text); status('Blueprint copied. Import it in the game with the “Import string” button.'); } catch { status('Your browser blocked copying. Use the download instead.'); } } }, 'Copy blueprint');
+  const file = el('a', { href: URL.createObjectURL(new Blob([text], { type: 'text/plain' })), download: `${Object.keys(plan.targets)[0].replace(/@.*/, '')}.txt` }, 'Download .txt');
+  const rows = list => list.map(({ item, rate }) => [labelled(itemIcon(item), itemName(item)), el('span', {}, speed(rate), belts(item, rate))]);
+  const left = Object.keys(plan.targets).filter(k => k.includes('@')).map(itemName), brought = Object.entries(made.brought);
+  const notes = [
+    copies > 1 ? `One belt per item is not enough for this rate, so the blueprint makes 1/${copies} of it. Paste it ${copies} times.` : null,
+    'Connect the belts at the top and the pipes on the left where a display panel says “In”, and pick up the products where one says “Out”. Mines, pumps and power plants are not included.',
+    'It starts slowly: the belts fill up first, which can take an hour or more in a large plan.',
+    made.outputs.some(o => !(o.item in plan.targets)) ? 'Store or use every leftover product, or the buildings that make it will stop.' : null,
+    made.beacons.length ? `Beacons go where they save buildings and where belts and pipes leave room for them${made.beacons.some(b => b.each < b.wanted) ? ', so some buildings get fewer than in the plan' : ''}. The number of buildings is adjusted for that.` : null,
+    brought.length ? `Brought in instead of made here: ${brought.map(([i, why]) => `${itemName(i)} (${why})`).join(', ')}.` : null,
+    left.length ? `Not included, because it needs upcycling: ${left.join(', ')}.` : null,
+    made.span > 0 && state.unlocked.has('express-transport-belt') ? 'Bulk inserters are counted with the first inserter capacity research.' : null,
+  ].filter(Boolean);
+  paper.replaceChildren(el('div', { className: 'row' }, copy, file, el('span', { className: 'dim' }, `${num(made.blueprint.entities.length, 0)} pieces, ${size.width} × ${size.height} tiles`)),
+    el('ul', { className: 'notes' }, notes.map(n => el('li', {}, n))),
+    el('div', { className: 'preview' }, canvas, buttons),
+    el('div', { className: 'totals' }, table(copies > 1 ? 'In, for each copy' : 'In', rows(made.inputs)), table(copies > 1 ? 'Out, for each copy' : 'Out', rows(made.outputs)),
+      table('Pieces', size.counts.map(([n, c]) => [labelled(icon(n), pieceName(n)), num(c, 0)]))));
+  show(made.blueprint);
+  // A tall layout starts at the top, wide enough to recognise the buildings.
+  const shape = (canvas.clientWidth / size.width) / (canvas.clientHeight / size.height);
+  if (shape > 1.5) zoom(Math.min(shape * 0.95, 12), canvas.clientWidth / 2, 0);
+}
+const pieceName = n => model.items[n]?.name ?? model.machines[n]?.name ?? model.modules[n]?.name ?? n.replaceAll('-', ' ').replace(/^./, c => c.toUpperCase());
+
 let drawn = null;
 function showFlow() {
+  showBlueprint();
   if (openTab !== 1 || drawn === plan) return;
   drawn = plan;
   if (!plan?.steps.length) { flow.replaceChildren(el('p', {}, 'There is nothing to draw yet. Choose an item in the Plan tab.')); return; }
@@ -404,7 +458,7 @@ function showResults() {
       table('Buildings in total', [...Object.entries(totals).map(([m, n]) => [labelled(icon(m), model.machines[m].name), num(n, 0)]), ...(beacons ? [[labelled(icon('beacon'), 'Beacon'), num(beacons, 0)]] : []),
         ['Electric power', `${num(plan.watts / 1e6, 2)} MW`]]),
       table('Research these recipes need', [...research].sort().map(t => [t]))),
-    copy, el('p', { className: 'dim' }, `Recipe data from Factorio: Space Age ${model.version}. Quality chances are averages, so small numbers of legendary items can take more or less than shown.`)].filter(Boolean));
+    el('div', { className: 'row' }, el('button', { type: 'button', onclick: () => { showTab(2); scrollTo(0, 0); document.getElementById('tab-2').focus(); } }, 'Generate blueprint'), Object.assign(copy, { className: 'quiet' })), el('p', { className: 'dim' }, `Recipe data from Factorio: Space Age ${model.version}. Quality chances are averages, so small numbers of legendary items can take more or less than shown.`)].filter(Boolean));
   tips.hide();
   if (inside && focus) [...results.querySelectorAll('[data-key]')].find(e => e.dataset.key === focus)?.focus();
 }
@@ -416,17 +470,19 @@ async function start() {
   state = load(source);
   results = el('div');
   flow = el('div', { className: 'flowbox' });
-  drawn = null;
-  const toSettings = el('button', { type: 'button', className: 'link', onclick: () => { showTab(2); tabs[2].focus(); scrollTo(0, 0); } }, 'Settings');
+  paper = el('div');
+  drawn = sketched = null;
+  const toSettings = el('button', { type: 'button', className: 'link', onclick: () => { showTab(3); tabs[3].focus(); scrollTo(0, 0); } }, 'Settings');
   const panels = [
     el('div', {}, targetList(), planetList(), el('p', { className: 'dim' }, 'The plan only uses the buildings ticked in ', toSettings, '.'), results),
     el('div', {}, el('p', { className: 'dim' }, 'Bands follow the rate of each item, and fluids count for a tenth. Hover or tap a box or a band to follow it. Drag or scroll to move around.'), flow),
+    el('div', {}, paper),
     el('div', {}, unlocks(), settings())];
-  const tabs = ['Plan', 'Diagram', 'Settings'].map((name, i) => {
+  const tabs = ['Plan', 'Diagram', 'Blueprint', 'Settings'].map((name, i) => {
     const t = el('button', { type: 'button', id: `tab-${i}`, onclick: () => showTab(i) }, name);
     t.setAttribute('role', 'tab');
     t.setAttribute('aria-controls', `panel-${i}`);
-    t.onkeydown = e => { const to = (i + ({ ArrowLeft: 2, ArrowRight: 1 }[e.key] ?? 0)) % 3; if (to !== i) { showTab(to); tabs[to].focus(); } };
+    t.onkeydown = e => { const to = (i + ({ ArrowLeft: 3, ArrowRight: 1 }[e.key] ?? 0)) % 4; if (to !== i) { showTab(to); tabs[to].focus(); } };
     return t;
   });
   panels.forEach((p, i) => { p.id = `panel-${i}`; p.setAttribute('role', 'tabpanel'); p.setAttribute('aria-labelledby', `tab-${i}`); });

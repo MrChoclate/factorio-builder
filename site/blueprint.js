@@ -144,8 +144,9 @@ function wallKey([, right, down, left]) {
 
 function drawSprites(g, list, b, s, art, seen) {
   const k = s / art.tile;
+  // Express and turbo belts have no graphics of their own on this site, so they look like fast ones.
   const put = (key, x, y) => {
-    const f = art.sprites[key];
+    const f = art.sprites[key] ?? art.sprites[key.replace(/(express|turbo)-/, 'fast-')];
     if (!f) return;
     const X = (x - b.x) * s + f[4] * k, Y = (y - b.y) * s + f[5] * k, W = f[2] * k, H = f[3] * k;
     if (X < seen.right && Y < seen.bottom && X + W > seen.left && Y + H > seen.top) g.drawImage(art.image, f[0], f[1], f[2], f[3], X, Y, W, H);
