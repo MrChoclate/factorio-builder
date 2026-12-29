@@ -12,11 +12,11 @@ PANELS_FIRST = 8                     # solar panels on the science platform
 PANEL_SPOTS = [(-9 + 3 * i, -11) for i in range(6)] + [(-9 + 3 * i, -14) for i in (2, 3, 1, 4, 0, 5)]
 # the ship
 SHIP_STOCK = {"iron-ore": 200, "carbon": 200, "ice": 200, "firearm-magazine": 500}
-SHIP_CHUNKS = {"metallic": 12, "carbonic": 6, "oxide": 8}  # kept in the hub and on the belt
+SHIP_CHUNKS = {"metallic": 6, "carbonic": 2, "oxide": 3}  # kept in the hub, where each takes a slot
 BAYS = [(4, 0), (4, 4)]              # 20 more slots each; more can touch these, always on even tiles
 PUMP_EVERY = 600                     # the fuel pumps open once in this many ticks,
 AMMO_PER_STEP = 50                   # for one tick, plus one for each of these many magazines in the hub
-SHIP_PANELS = [(-14, -7), (-11, -7), (-8, -7), (5, -8), (4, 8), (0, 12), (3, 12), (-9, -10), (-6, -10), (-12, -10), (-15, -10)]
+SHIP_PANELS = [(-14, -7), (-11, -7), (-8, -7), (5, -8), (4, 8), (-4, 9), (-1, 9), (0, 13), (3, 13), (-9, -10), (-6, -10)]
 OUTER_FURNACES = [-3, 0, 3, 6, 9, 12]  # y of the furnaces of the ammo line; each adds 9 magazines per minute, up to 90 for the two assemblers
 INNER_FURNACES = [5, 8]
 COLLECTORS = [-3, 0]                 # x of the collectors
@@ -34,7 +34,7 @@ class Platform(BP):
     def __init__(self, *a):
         super().__init__(*a)
         self.floor = {(x, y) for x in range(-5, 5) for y in range(-5, 5)}
-        self.hub = self.box("space-platform-hub", -4, -4, 8, 8, control_behavior={"read_contents": True})
+        self.hub = self.box("space-platform-hub", -4, -4, 8, 8, control_behavior={"read_contents": True}, request_missing_construction_materials=True)
         self.last_red = self.hub
 
     def box(self, name, x, y, w, h, d=0, floor=True, **kw):
@@ -59,7 +59,19 @@ class Platform(BP):
             self.red(e)
         return e
 
+    def close_gaps(self):
+        """The hub never places floor that would close in a gap, so a platform with holes stays unfinished: fill them."""
+        xs, ys = [x for x, _ in self.floor], [y for _, y in self.floor]
+        box = {(x, y) for x in range(min(xs) - 1, max(xs) + 2) for y in range(min(ys) - 1, max(ys) + 2)} - self.floor
+        todo = [(min(xs) - 1, min(ys) - 1)]
+        while todo:
+            x, y = todo.pop()
+            if (x, y) in box:
+                box.discard((x, y)); todo += [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)]
+        self.floor |= box
+
     def obj(self):
+        self.close_gaps()
         o = super().obj()
         for e in self.ents:  # the game refuses the whole blueprint if a collector mouth is covered
             if e["name"] == "asteroid-collector":
@@ -137,8 +149,8 @@ def ship(p):
     # the collectors stand in front of the guns; a long inserter reaches from each one to the hub
     coll = [p.box("asteroid-collector", x, -10, 3, 3, N, control_behavior={"circuit_set_filters": True}) for x in COLLECTORS]
     p.floor -= {(x + i, -10) for x in COLLECTORS for i in range(3)}
-    for x in (-1, 0): p.box("long-handed-inserter", x, -6, 1, 1, N)
-    # wanted chunks = limit - hub, sent to the collectors as filters
+    arms = [p.box("long-handed-inserter", x, -6, 1, 1, N, use_filters=True, control_behavior={"circuit_set_filters": True}) for x in (-1, 0)]
+    # wanted chunks = limit - hub, sent as filters to the collectors and their inserters: chunks do not stack, so each takes a slot
     a = p.box("arithmetic-combinator", -2, -5, 2, 1, E, control_behavior={"arithmetic_conditions": {
         "first_signal": {"type": "virtual", "name": "signal-each"}, "second_constant": -1, "operation": "*",
         "output_signal": {"type": "virtual", "name": "signal-each"}}})
@@ -148,6 +160,7 @@ def ship(p):
     wire = lambda u, i, v, j: p.wires.append([u["entity_number"], i, v["entity_number"], j])
     p.red(a)
     wire(a, OUT_GREEN, k, GREEN); wire(k, GREEN, coll[1], GREEN); wire(coll[1], GREEN, coll[0], GREEN)
+    for u, v in zip(arms, coll): wire(v, GREEN, u, GREEN)
     # each crusher is as tall as its two inserters: one takes from the hub, one gives back
     for y, chunk, item in ((-4, "carbonic", "carbon"), (-2, "oxide", "ice")):
         p.box("crusher", 5, y, 3, 2, E, recipe=f"{chunk}-asteroid-crushing", items=eff(2)); p.arm(4, y, W); p.arm(4, y + 1, E, item)
@@ -193,8 +206,8 @@ def ship(p):
     for x in (-5, 3):
         pump = p.box("pump", x, 9, 1, 2, S, control_behavior={"circuit_enabled": True, "circuit_condition": {"first_signal": t, "second_signal": more_fuel, "comparator": "≤"}})
         wire(clock, OUT_GREEN, pump, GREEN); wire(speed, OUT_RED, pump, RED)
-    p.box("thruster", -4, 11, 4, 5)
-    pipes(p, (-5, 11), (-5, 11)); pipes(p, (3, 11), (0, 11))
+    p.box("thruster", -4, 12, 4, 5)
+    pipes(p, (-5, 11), (-5, 12)); pipes(p, (3, 11), (3, 12), (0, 12))
 
 
 def modules(name, count):
@@ -216,15 +229,15 @@ META = {
         "outputs": [{"item": "space-science-pack", "per_min": 60, "where": "in the hub; stops at 2,000 in stock"}],
         "requires": ["space-platform", "space-science-pack", "electric-energy-distribution-2"],
         "steps": ["Launch a space platform starter pack, then paste this on the new platform with the two hubs exactly on top of each other.",
-                  "It needs about 170 more platform foundations (4 rockets) and the buildings; the hub asks for them by itself.",
+                  "It needs about 170 more platform foundations and the buildings, 5 rockets in all; the hub asks for them by itself.",
                   "On Nauvis, set the cargo landing pad to request space science packs."],
         "expansion": "The inner planets ship is a separate platform, so this one keeps making science all the time."},
     "inner-ship": {"title": "Inner planets ship", "stage": "space", "order": 20,
-        "summary": "Flies cargo between Nauvis, Vulcanus, Fulgora and Gleba, and makes its own fuel and ammo. It never has to wait between trips, and can stay parked at any of them. Two cargo bays give 99 slots.",
+        "summary": "Flies cargo between Nauvis, Vulcanus, Fulgora and Gleba, and makes its own fuel and ammo. It never has to wait between trips, and can stay parked at any of them. Two cargo bays give 99 slots, about 70 of them free for cargo.",
         "inputs": [],
         "outputs": [{"item": "firearm-magazine", "per_min": 75, "where": "for its own turrets; stops at 500 in the hub"}],
         "requires": ["space-platform-thruster", "efficiency-module", "circuit-network", "physical-projectile-damage-5", "weapon-shooting-speed-5", "inserter-capacity-bonus-2"],
-        "steps": ["Launch a space platform starter pack, then paste this on the new platform with the two hubs exactly on top of each other. The hub asks for the parts by itself.",
+        "steps": ["Launch a space platform starter pack, then paste this on the new platform with the two hubs exactly on top of each other. The hub asks for the parts by itself: 13 rockets.",
                   "Let the hub reach 450 firearm magazines before the first flight: about 30 minutes.",
                   "Add a schedule that returns to Nauvis after each planet. It needs no wait for ammo or fuel: a round trip takes about 10 minutes to Vulcanus or Gleba and 12 to Fulgora.",
                   "It can stay parked at Vulcanus, Fulgora or Gleba: turrets cover the front and the back, and it makes more ammo than it uses there.",

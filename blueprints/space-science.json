@@ -19,7 +19,7 @@
  ],
  "steps": [
   "Launch a space platform starter pack, then paste this on the new platform with the two hubs exactly on top of each other.",
-  "It needs about 170 more platform foundations (4 rockets) and the buildings; the hub asks for them by itself.",
+  "It needs about 170 more platform foundations and the buildings, 5 rockets in all; the hub asks for them by itself.",
   "On Nauvis, set the cargo landing pad to request space science packs."
  ],
  "expansion": "The inner planets ship is a separate platform, so this one keeps making science all the time.",

@@ -3,7 +3,7 @@
  "title": "Inner planets ship",
  "stage": "space",
  "order": 20,
- "summary": "Flies cargo between Nauvis, Vulcanus, Fulgora and Gleba, and makes its own fuel and ammo. It never has to wait between trips, and can stay parked at any of them. Two cargo bays give 99 slots.",
+ "summary": "Flies cargo between Nauvis, Vulcanus, Fulgora and Gleba, and makes its own fuel and ammo. It never has to wait between trips, and can stay parked at any of them. Two cargo bays give 99 slots, about 70 of them free for cargo.",
  "inputs": [],
  "outputs": [
   {
@@ -21,7 +21,7 @@
   "inserter-capacity-bonus-2"
  ],
  "steps": [
-  "Launch a space platform starter pack, then paste this on the new platform with the two hubs exactly on top of each other. The hub asks for the parts by itself.",
+  "Launch a space platform starter pack, then paste this on the new platform with the two hubs exactly on top of each other. The hub asks for the parts by itself: 13 rockets.",
   "Let the hub reach 450 firearm magazines before the first flight: about 30 minutes.",
   "Add a schedule that returns to Nauvis after each planet. It needs no wait for ammo or fuel: a round trip takes about 10 minutes to Vulcanus or Gleba and 12 to Fulgora.",
   "It can stay parked at Vulcanus, Fulgora or Gleba: turrets cover the front and the back, and it makes more ammo than it uses there.",
