@@ -12,6 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: node tools/test_solver.mjs
+      - run: node tools/test_layout.mjs
       - run: python3 tools/build_site.py
       - uses: actions/upload-pages-artifact@v3
         if: github.ref == 'refs/heads/main'

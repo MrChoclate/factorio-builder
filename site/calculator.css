@@ -78,3 +78,6 @@ details h4{margin:8px 0 4px;font-size:14px;font-weight:600}details .icon{width:2
 .node{cursor:pointer}.node rect{fill:var(--panel);stroke:var(--line)}.node.out rect{stroke:var(--hot)}.node.in rect{stroke:#6aa5d8}.node.spare rect{stroke-dasharray:4 3;stroke:var(--dim)}
 .node text{fill:var(--text);font-size:13px}.node .note{fill:var(--dim);font-size:12px}
 .lit .band{stroke-opacity:.08}.lit .band.on{stroke-opacity:.9}.lit .node{opacity:.25}.lit .node.on{opacity:1}
+.preview canvas{width:100%;height:min(70vh,640px);background:#57534a;border:1px solid var(--line);border-radius:6px}
+.notes{padding-left:20px;max-width:75ch}.notes li{margin:4px 0}
+.row .quiet{margin:0}

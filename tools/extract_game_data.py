@@ -4,7 +4,7 @@
 Run `factorio --dump-data` with Space Age enabled, then:
     python3 tools/extract_game_data.py <factorio folder>
 """
-import configparser, json, re, sys
+import configparser, json, math, re, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -82,6 +82,15 @@ def main(game):
             "effects": [e for e in MODULE_EFFECTS if e in allowed],
             "beacons": (m.get("effect_receiver") or {}).get("uses_beacon_effects", True) and bool(allowed),
             "productivity": ((m.get("effect_receiver") or {}).get("base_effect") or {}).get("productivity", 0)}
+        box = m["collision_box"]
+        machines[n]["size"] = [math.ceil(b - a) for a, b in zip(*box)]
+        # Fluid connections of the building facing north: x, y and side (0 north, 4 east, 8 south, 12 west).
+        ports = {"input": [], "output": []}
+        for f in m.get("fluid_boxes") or []:
+            p = f["pipe_connections"][0]
+            ports[f["production_type"]].append([*p["position"], p["direction"]])
+        if ports["input"] or ports["output"]:
+            machines[n]["ports"] = ports
         if condition(m):
             machines[n]["where"] = condition(m)
         if src["type"] == "burner":
@@ -115,6 +124,11 @@ def main(game):
         recipes[n] = {"name": name, "categories": r.get("categories", ["crafting"]), "time": r.get("energy_required", 0.5),
                       "in": [[i["name"], i["amount"]] for i in r.get("ingredients") or []], "out": out,
                       "productivity": bool(r.get("allow_productivity")), "quality": r.get("allow_quality", True), "tech": unlock.get(n), "where": condition(r)}
+
+        # Which fluid connection a recipe uses, where it does not simply take them in order.
+        boxes = {i["name"]: i["fluidbox_index"] - 1 for i in (r.get("ingredients") or []) + r["results"] if "fluidbox_index" in i}
+        if boxes:
+            recipes[n]["boxes"] = boxes
 
     def source(n, categories, time, ins, out, title, extra=None):
         recipes[n] = {"name": title, "categories": categories, "time": time, "in": ins, "out": out,
@@ -198,7 +212,7 @@ def main(game):
                     for n, m in raw["module"].items()},
         "qualities": {n: {"name": label("quality-name", n), "level": q["level"], "beacon_power": q.get("beacon_power_usage_multiplier", 1)} for n, q in raw["quality"].items() if not q.get("hidden")},
         "beacon": {"efficiency": beacon["distribution_effectivity"], "per_level": beacon["distribution_effectivity_bonus_per_quality_level"], "slots": beacon["module_slots"], "power": watts(beacon["energy_usage"]), "profile": [round(p, 4) for p in beacon["profile"]]},
-        "belts": {n: {"name": item_label(n), "rate": round(b["speed"] * 480, 3)} for n, b in raw["transport-belt"].items()},
+        "belts": {n: {"name": item_label(n), "rate": round(b["speed"] * 480, 3), "under": raw["underground-belt"][b["related_underground_belt"]]["max_distance"]} for n, b in raw["transport-belt"].items()},
         "bonuses": {n: {"name": label("technology-name", n), "recipes": {e["recipe"]: e["change"] for e in t["effects"]}}
                     for n, t in raw["technology"].items()
                     if t.get("effects") and all(e["type"] == "change-recipe-productivity" for e in t["effects"])},

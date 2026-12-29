@@ -38,7 +38,7 @@ The site works out the preview, size and building list from the string.
 ## Calculator
 
 `site/calculator.html` works out buildings, belts, power and raw materials for any Space Age item, using only the buildings marked as unlocked. It can also plan upcycling to a better quality, keep to the planets you build on and draw the flow of items.
-`site/solver.js` does the maths, and `node tools/test_solver.mjs` checks it. After a game update, refresh `site/calculator.json` with `tools/extract_game_data.py`,
+`site/solver.js` does the maths, and `node tools/test_solver.mjs` checks it. `site/layout.js` turns a plan into a blueprint, and `node tools/test_layout.mjs` draws one for every item on every planet. After a game update, refresh `site/calculator.json` with `tools/extract_game_data.py`,
 and the icons with `tools/build_icons.py`.
 
 ## Run it locally
