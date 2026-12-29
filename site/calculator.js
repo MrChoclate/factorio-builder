@@ -378,7 +378,7 @@ async function showBlueprint() {
     'Connect the belts at the top and the pipes on the left where a display panel says “In”, and pick up the products where one says “Out”. Mines, pumps and power plants are not included.',
     'It starts slowly: the belts fill up first, which can take an hour or more in a large plan.',
     made.outputs.some(o => !(o.item in plan.targets)) ? 'Store or use every leftover product, or the buildings that make it will stop.' : null,
-    made.beacons ? 'Beacons are left out, so there are more buildings than in the plan.' : null,
+    made.beacons.length ? `Beacons go where they save buildings and where belts and pipes leave room for them${made.beacons.some(b => b.each < b.wanted) ? ', so some buildings get fewer than in the plan' : ''}. The number of buildings is adjusted for that.` : null,
     brought.length ? `Brought in instead of made here: ${brought.map(([i, why]) => `${itemName(i)} (${why})`).join(', ')}.` : null,
     left.length ? `Not included, because it needs upcycling: ${left.join(', ')}.` : null,
     made.span > 0 && state.unlocked.has('express-transport-belt') ? 'Bulk inserters are counted with the first inserter capacity research.' : null,

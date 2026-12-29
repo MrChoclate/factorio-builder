@@ -1,6 +1,6 @@
 // Turns a plan into a blueprint: a bus of vertical belts and pipes on the left, and one block of buildings per recipe on the right.
 // No page code here, so tools/test_layout.mjs can test it.
-import { solve } from './solver.js';
+import { setup, solve } from './solver.js';
 
 const N = 0, E = 4, S = 8, W = 12;
 const DX = { [N]: 0, [E]: 1, [S]: 0, [W]: -1 }, DY = { [N]: -1, [E]: 0, [S]: 1, [W]: 0 };
@@ -9,6 +9,8 @@ const START = 4; // first column of the blocks. Columns 0 to 3 lead the belts fr
 const LONGEST = 110; // tiles of buildings in one row, before a recipe gets a second block
 
 const SPARE = 1.03; // a little extra, because real inserters and belts never run at their exact rates
+
+const B = 3, REACH = 3; // size of a beacon, and the tiles it reaches beyond its edge
 
 export class CannotDraw extends Error {}
 
@@ -61,8 +63,68 @@ function lanes(items, cap) {
 /** The connection a fluid uses. With two fluids on three connections the game gives the first two to the first fluid. */
 export const portOf = (ports, recipe, item, n, used) => ports[recipe.boxes?.[item] ?? (n && n === used - 1 ? ports.length - 1 : n)];
 
-/** Work out one block: rows, inserters and number of buildings. Returns null when it does not fit, so the caller can split it. */
+/** First column of every building in a row, and of every gap between them. */
+function columns({ rows, group, gap, w }) {
+  const spots = [], gaps = [];
+  let x = START;
+  for (let i = 0; i < rows[0]; i += group) {
+    gaps.push(x); x += gap;
+    for (let k = i; k < Math.min(rows[0], i + group); k++) { spots.push(x); x += w; }
+  }
+  return { spots, gaps: [...gaps, x] };
+}
+
+/**
+ * Where beacons go around a block: in the gaps between the buildings (sides) and in rows beyond a single belt (outer).
+ * Rows count from the top of the upper buildings. fewest: how many beacons reach the building that gets the least.
+ */
+function beaconSpots(m, { sides, outer }) {
+  const { w, h, c, double, rows, gap, width } = m, { spots, gaps } = columns(m), last = START + width - 1, all = [];
+  const between = (c.solidOut.length || c.fluidOut.length ? 2 : 0) + c.solidOut.length + 3 * c.fluidOut.length, low = h + between;
+  if (sides) gaps.forEach((q, i) => {
+    const x = q + (gap - B) / 2, many = Math.floor((h + 1) / (B + 1)), cross = between === 3; // a beacon that moves next to the middle belt also reaches the other row
+    for (let k = 0; k < many; k++) {
+      all.push([x, many > 1 ? k * (B + 1) : h - B + (double && cross && i % 2 === 0 ? 1 : 0)]);
+      if (double) all.push([x, low + k * (B + 1) - (many === 1 && cross && i % 2 ? 1 : 0)]);
+    }
+  });
+  if (outer) for (let x = START; x + B - 1 <= last; x += B) {
+    all.push([x, -2 - B]);
+    if (double) all.push([x, low + h + 2]);
+    else if (c.solidOut.length === 1 && !c.fluidOut.length) all.push([x, h + 2]);
+  }
+  const buildings = rows.flatMap((n, r) => spots.slice(0, n).map(x => [x, r ? low : 0]));
+  const reached = all.map(([x, y]) => buildings.flatMap(([bx, by], i) => (x < bx + w + REACH && x + B > bx - REACH && y < by + h + REACH && y + B > by - REACH ? [i] : [])));
+  const near = buildings.map(() => 0);
+  for (const list of reached) for (const i of list) near[i]++;
+  return { all, reached, near, fewest: Math.min(...near) };
+}
+
+/** Work out one block, with the beacons that save the most buildings. Returns null when it does not fit, so the caller can split it. */
 function measure(model, s, rate, tools) {
+  const plain = arrange(model, s, rate, tools);
+  let best = plain;
+  if (!s.wanted || s.machine.size[1] < B || tools.reach < 3) return best;
+  for (const how of [{ sides: true }, { outer: true }, { sides: true, outer: true }]) {
+    for (let n = Math.min(s.wanted, 12); n > 0;) {
+      const m = arrange(model, s, rate, tools, { ...how, n });
+      if (!m) break;
+      const spots = beaconSpots(m, how);
+      if (spots.fewest < n) { n = spots.fewest; continue; }
+      // Leave out the beacons that no building needs.
+      const near = [...spots.near];
+      m.beacons = spots.all.filter((_, i) => { const drop = spots.reached[i].every(k => near[k] > n); if (drop) for (const k of spots.reached[i]) near[k]--; return !drop; });
+      m.each = n;
+      const better = !best || m.count < best.count || (m.count === best.count && (best === plain ? !s.faster : m.beacons.length < best.beacons.length));
+      if (better) best = m;
+      break;
+    }
+  }
+  return best;
+}
+
+/** The rows, inserters and number of buildings of one block. */
+function arrange(model, s, rate, tools, beacons = {}) {
   const c = craft(model, s), [w, h] = s.machine.size, { cap } = tools;
   const belts = lanes(c.solidIn.map(i => ({ ...i, rate: i.n * rate })), cap);
   if (!belts || c.solidOut.some(o => o.n * rate > cap)) return null;
@@ -71,7 +133,8 @@ function measure(model, s, rate, tools) {
   const ports = s.machine.ports ?? { input: [], output: [] }, across = (list, used) => list.slice(0, used).filter(p => p[2] === N || p[2] === S).length;
   // A building wider than the reach of a wire leaves one tile for a pole.
   const inSlots = w - across(ports.input, c.fluidIn.length) - (w + 1 > tools.wire ? 1 : 0), outSlots = w - across(ports.output, c.fluidOut.length);
-  let speed = s.crafts, feed, take;
+  const full = beacons.n ? s.speedWith(beacons.n) : s.crafts;
+  let speed = full, feed, take;
   for (;; speed *= 0.93) {
     const [near, far] = [belts.at(-1), belts.length > 1 ? belts[0] : []].map(b => (b ?? []).reduce((sum, i) => sum + i.n, 0) * speed);
     const group = (need, tool, more) => (need > 1e-9 ? Array(Math.ceil(need / tool[1] - 1e-9)).fill({ name: tool[0], ...more }) : []);
@@ -83,7 +146,7 @@ function measure(model, s, rate, tools) {
       take = { arm, group };
       break;
     }
-    if (speed < s.crafts / 200) return null;
+    if (speed < full / 200) return null;
   }
   let count = Math.max(1, Math.ceil(rate * SPARE / speed - 1e-6));
   // Two rows share the belt between them, unless pipes and belts would have to share it as well.
@@ -92,10 +155,13 @@ function measure(model, s, rate, tools) {
   if (!double && heavy > cap / 2) return null;
   if (double && count % 2 && heavy * Math.ceil(count / 2) / count > cap / 2) count++;
   const rows = double ? [Math.ceil(count / 2), Math.floor(count / 2)] : [count];
-  const gap = c.fluidIn.length > 1 && ports.input[0][2] % 8 ? 2 : 1, group = Math.max(1, Math.floor(2 * tools.reach / w));
+  const aside = c.fluidIn.length && ports.input[0][2] % 8; // pipes in the gaps
+  // Beacons beyond the belt only reach over a single one, and only without pipes in between.
+  if (beacons.outer && (belts.length !== 1 || c.fluidIn.length || w > 6)) return null;
+  const gap = beacons.sides ? B + (aside ? 2 : 0) : aside && c.fluidIn.length > 1 ? 2 : 1, group = beacons.sides ? 1 : Math.max(1, Math.floor(2 * tools.reach / w));
   const width = rows[0] * w + (Math.ceil(rows[0] / group) + 1) * gap;
   if (rows[0] > 1 && width > LONGEST) return null;
-  return { s, c, rate, belts, speed, feed, take, count, double, rows, gap, group, width, w, h, ports };
+  return { s, c, rate, belts, speed, feed, take, count, double, rows, gap, group, width, w, h, ports, outer: Boolean(beacons.outer), beacons: [], each: 0 };
 }
 
 /** Split every step into blocks for one copy of the plan, and check that one belt per item is enough. */
@@ -188,6 +254,7 @@ function draw(model, blocks, plan, targets, copies, tools) {
   const turns = {}; // items that some block uses before the last block that makes them: they first go up, then down
   let y = 2;
   blocks.forEach((b, n) => {
+    const start = y;
     for (const item of solids) if (!(item in turns) && uses(b, item)) {
       turns[item] = null;
       if (blocks.some((x, m) => m >= n && makes(x, item))) { turns[item] = y; y += 3; }
@@ -202,6 +269,7 @@ function draw(model, blocks, plan, targets, copies, tools) {
     });
     b.top = b.c.fluidIn.map(() => { y += 2; return y - 2; }).reverse(); // the first fluid is next to the belts
     b.c.fluidIn.forEach((f, i) => note(taps, f.item, b.top[i]));
+    if (b.outer) y = Math.max(y, start + B); // the beacons use the rows where the belts come from the bus
     b.belt = b.belts.map(() => y++); // far, then near
     b.arm1 = y++;
     b.y1 = y; y += b.h;
@@ -218,7 +286,7 @@ function draw(model, blocks, plan, targets, copies, tools) {
       b.belt2 = b.belts.map(() => y++).reverse();
       b.bottom = b.c.fluidIn.map(f => { const r = y + 1; y += 2; note(taps, f.item, r); return r; });
     }
-    y = Math.max(y, low) + 2;
+    y = Math.max(y, low) + 2 + (b.outer ? B : 0);
   });
   const end = y + 1;
 
@@ -324,15 +392,16 @@ function draw(model, blocks, plan, targets, copies, tools) {
       for (let x = side; x >= START; x--) lay(x, back, W);
     });
     // Buildings, inserters and the poles between them
-    const spots = [], gaps = [];
-    let x = START;
-    for (let i = 0; i < b.rows[0]; i += b.group) {
-      gaps.push(x); x += b.gap;
-      for (let k = i; k < Math.min(b.rows[0], i + b.group); k++) { spots.push(x); x += w; }
-    }
-    gaps.push(x);
+    const { spots, gaps } = columns(b);
+    for (const [x, row] of b.beacons) g.put('beacon', x, b.y1 + row, 0, {
+      ...(s.beaconQuality !== 'normal' ? { quality: s.beaconQuality } : {}),
+      items: Object.entries(Object.groupBy(s.beaconModules.map((m, n) => [m, n]).filter(([m]) => m), ([m]) => m)).map(([name, list]) => ({ id: { name, ...(s.beaconQuality !== 'normal' ? { quality: s.beaconQuality } : {}) }, items: { in_inventory: list.map(([, stack]) => ({ inventory: 1, stack })) } })),
+    }, B, B);
+    // One pole in the middle of a gap, or one at each side when its area is too small for that
+    const posts = b.gap < B ? [0] : w + b.gap > 2 * tools.reach + 1 ? [0, b.gap - 1] : [1];
     const ends = { top: 0, bottom: 0, out: 0 };
     const natural = b.ports.input[0]?.[2] === S ? S : N; // the side of the fluid inputs in a building that is not turned
+    if (b.beacons.length && h > 2 * B) for (const q of gaps) for (const top of b.double ? [b.y1, b.y2] : [b.y1]) if (g.free(q + 1, top + B)) g.poles.push(g.put(tools.pole, q + 1, top + B)); // between stacked beacons
     const place = (row, count) => {
       const upper = row === 1, y0 = upper ? b.y1 : b.y2, turned = (natural === N) !== upper, armIn = upper ? b.arm1 : b.arm2, armOut = upper ? b.out1 : b.out2;
       const manifold = upper ? b.top : b.bottom, away = upper ? N : S;
@@ -362,7 +431,7 @@ function draw(model, blocks, plan, targets, copies, tools) {
             b.c.solidOut.length > 1 ? { use_filters: true, filters: [{ index: 1, name: o.item, quality: 'normal', comparator: '=' }] } : {});
         });
       }
-      for (const q of gaps) if (q <= (spots[count] ?? Infinity)) for (const r of [armIn, armOut]) if (r != null && g.free(q, r)) g.poles.push(g.put(tools.pole, q, r));
+      for (const q0 of gaps) if (q0 <= gaps.find(q => q > spots[count - 1]) || b.beacons.length) for (const p of posts) for (const r of [armIn, armOut]) if (r != null && g.free(q0 + p, r)) g.poles.push(g.put(tools.pole, q0 + p, r));
     };
     place(1, b.rows[0]);
     if (b.double) place(2, b.rows[1]);
@@ -446,6 +515,14 @@ export function design(model, state, targets, name = 'Factory') {
   }
   if (!plan.steps.length) throw new CannotDraw('Everything in this plan is brought in, so there is nothing to build.');
   const tools = kit(model, state);
+  for (const s of plan.steps) {
+    const asked = setup(model, s.recipeId, state);
+    s.wanted = s.fuel ? 0 : asked.beacons;
+    s.beaconModules = asked.beaconModules; s.beaconQuality = asked.beaconQuality;
+    s.faster = asked.beaconModules.every(m => !m || model.modules[m].kind === 'speed'); // such beacons are only worth it when they save buildings
+    const known = {}, given = { ...state.setups[s.recipeId], beaconModules: asked.beaconModules };
+    s.speedWith = n => (known[n] ??= setup(model, s.recipeId, { ...state, setups: { ...state.setups, [s.recipeId]: { ...given, beacons: n } } }).crafts);
+  }
   let blocks = null, copies = 1;
   while (!(blocks = blocksFor(model, plan, targets, copies, tools)) && copies < 400) copies++;
   if (!blocks) throw new CannotDraw('This plan needs more than the unlocked belts can carry.');
@@ -457,7 +534,7 @@ export function design(model, state, targets, name = 'Factory') {
   const list = key => made.trunks.filter(t => t[key] > 0).map(t => ({ item: t.item, rate: t[key] }));
   return {
     copies, span: made.span, made: Object.fromEntries(Object.entries(plan.made).map(([i, n]) => [i, n / copies])), inputs: list('in'), outputs: list('out'), brought, belt: tools.belt,
-    beacons: Boolean(state.beacons && state.beaconModule) || Object.values(state.setups).some(v => v.beacons > 0),
+    beacons: blocks.filter(b => b.s.wanted).map(b => ({ recipe: b.s.recipeId, wanted: b.s.wanted, each: b.each })),
     blueprint: { item: 'blueprint', label: name, icons: Object.keys(targets).slice(0, 4).map((item, i) => ({ signal: { ...(fluid(model, item) ? { type: 'fluid' } : {}), name: item }, index: i + 1 })),
       entities: made.entities, wires: made.wires, version: Number((digits[0] << 48n) | (digits[1] << 32n) | (digits[2] << 16n)) },
   };

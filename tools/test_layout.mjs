@@ -50,11 +50,26 @@ function checkPipes(entities) {
   if (pick('water', 0, 2) !== 0 || pick('petroleum-gas', 1, 2) !== 2) { console.log('cryogenic plant: wrong connection for petroleum gas'); process.exitCode = 1; }
 }
 
+/** Every beacon and inserter needs a pole in range, and every building the beacons that the design counted on. */
+function checkBeacons({ beacons, blueprint: { entities } }) {
+  const inside = (e, half, o, w, h) => Math.abs(e.position.x - o.position.x) < half + w / 2 && Math.abs(e.position.y - o.position.y) < half + h / 2;
+  const all = entities.filter(e => e.name === 'beacon'), poles = entities.filter(e => e.name === 'medium-electric-pole');
+  for (const e of entities) if (e.name === 'beacon' || (e.name.endsWith('inserter') && poles.length)) {
+    const size = e.name === 'beacon' ? 3 : 1;
+    if (!poles.some(p => inside(p, 3.5, e, size, size))) return `${e.name} without power at ${e.position.x},${e.position.y}`;
+  }
+  for (const { recipe, each } of beacons) if (each) {
+    const least = Math.min(...entities.filter(e => e.recipe === recipe).map(e => { const [w, h] = model.machines[e.name].size; return all.filter(b => inside(b, 4.5, e, w, h)).length; }));
+    if (least < Math.min(...beacons.filter(b => b.recipe === recipe).map(b => b.each))) return `${recipe}: ${least} beacons instead of ${each}`;
+  }
+}
+
 let drawn = 0, not = 0, biggest = 0;
 // An item name draws only that item. A number such as 2/4 draws one part, so that several can run side by side.
 const arg = process.argv[2], [part, parts] = arg?.includes('/') ? arg.split('/').map(Number) : [1, 1], only = arg?.includes('/') ? null : arg;
 let turn = 0;
-for (const [stage, planet, rate, more] of [[early, 'nauvis', 0.5], [middle, 'nauvis', 1], [all, 'nauvis', 2, { module: 'productivity-module-3', module2: 'speed-module-3' }], [all, 'vulcanus', 1], [all, 'gleba', 1], [all, 'fulgora', 1], [all, 'aquilo', 0.2], [all, 'space-platform', 1]]) {
+for (const [stage, planet, rate, more] of [[early, 'nauvis', 0.5], [middle, 'nauvis', 1], [all, 'nauvis', 2, { module: 'productivity-module-3', module2: 'speed-module-3' }],
+  ...['nauvis', 'vulcanus', 'fulgora', 'aquilo'].flatMap(p => [2, 8].map(n => [all, p, 1, { module: 'productivity-module-3', module2: 'speed-module-3', beacons: n, beaconModule: 'speed-module-3' }])), [all, 'vulcanus', 1], [all, 'gleba', 1], [all, 'fulgora', 1], [all, 'aquilo', 0.2], [all, 'space-platform', 1]]) {
   for (const item of Object.keys(model.items)) {
     if ((only && item !== only) || turn++ % parts !== part - 1) continue;
     let r;
@@ -64,7 +79,7 @@ for (const [stage, planet, rate, more] of [[early, 'nauvis', 0.5], [middle, 'nau
       continue;
     }
     drawn++;
-    const leak = checkPipes(r.blueprint.entities);
+    const leak = checkPipes(r.blueprint.entities) ?? checkBeacons(r);
     if (leak) { console.log(`${planet} ${item}: ${leak}`); process.exitCode = 1; }
     biggest = Math.max(biggest, r.blueprint.entities.length);
     assert.ok(r.blueprint.entities.every(e => Number.isFinite(e.position.x) && Number.isFinite(e.position.y)), item);
