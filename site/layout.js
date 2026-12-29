@@ -58,6 +58,9 @@ function lanes(items, cap) {
   return belts.length <= 2 ? belts.sort((a, b) => load(a) - load(b)) : null;
 }
 
+/** The connection a fluid uses. With two fluids on three connections the game gives the first two to the first fluid. */
+export const portOf = (ports, recipe, item, n, used) => ports[recipe.boxes?.[item] ?? (n && n === used - 1 ? ports.length - 1 : n)];
+
 /** Work out one block: rows, inserters and number of buildings. Returns null when it does not fit, so the caller can split it. */
 function measure(model, s, rate, tools) {
   const c = craft(model, s), [w, h] = s.machine.size, { cap } = tools;
@@ -342,7 +345,7 @@ function draw(model, blocks, plan, targets, copies, tools) {
         }, w, h);
         const busy = { in: new Set(), out: new Set() };
         const connect = (list, ports, rows, side, end) => list.forEach((f, n) => {
-          const p = ports[s.recipe.boxes?.[f.item] ?? n], sign = turned ? -1 : 1, dir = (p[2] + (turned ? 8 : 0)) % 16;
+          const p = portOf(ports, s.recipe, f.item, n, list.length), sign = turned ? -1 : 1, dir = (p[2] + (turned ? 8 : 0)) % 16;
           const px = Math.floor(cx + sign * p[0]) + DX[dir], py = Math.floor(cy + sign * p[1]) + DY[dir], line = rows[n], stop = line + (side === N ? 1 : -1);
           if (dir % 8) { g.put('pipe', px, py); feedPipe(px, py + DY[side], stop); } else { feedPipe(px, py, stop); busy[side === away ? 'in' : 'out'].add(px); }
           ends[end] = Math.max(ends[end], px);
