@@ -186,8 +186,9 @@ if __name__ == "__main__":
         if i == "space-science":
             rate = re.findall(r"space-science-pack \+([\d.]+)", "\n".join(out)); steady = [float(x) for x in rate[1:]]; ok = ok and sum(steady) / len(steady) >= 58
         else:  # back at Nauvis from every planet without losing a single building
-            stops = re.findall(r" at (\w+) minute [\d.]+ lost 0", "\n".join(out))
-            ok = ok and set(route) <= set(stops) and stops[-1] == "nauvis"
+            stops = re.findall(r" at (\w+) minute [\d.]+ lost (\d+)", "\n".join(out))
+            names = [n for n, _ in stops]
+            ok = ok and all(n == "0" for _, n in stops) and all(r in names and "nauvis" in names[names.index(r):] for r in route)
         return out + [f"{i} {'PASS' if ok else 'FAIL'}"], ok
     ids = sys.argv[3:] or ["space-science", "inner-ship"]
     path = os.path.join(ROOT, "scripts", "tested.json")
