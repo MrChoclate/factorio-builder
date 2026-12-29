@@ -138,14 +138,13 @@ def ship(p):
     coll = [p.box("asteroid-collector", x, -10, 3, 3, N, control_behavior={"circuit_set_filters": True}) for x in COLLECTORS]
     p.floor -= {(x + i, -10) for x in COLLECTORS for i in range(3)}
     for x in (-1, 0): p.box("long-handed-inserter", x, -6, 1, 1, N)
-    p.floor |= {(x, -7) for x in (-1, 0)}
     # wanted chunks = limit - hub, sent to the collectors as filters
-    a = p.box("arithmetic-combinator", 5, -5, 2, 1, E, control_behavior={"arithmetic_conditions": {
+    a = p.box("arithmetic-combinator", -2, -5, 2, 1, E, control_behavior={"arithmetic_conditions": {
         "first_signal": {"type": "virtual", "name": "signal-each"}, "second_constant": -1, "operation": "*",
         "output_signal": {"type": "virtual", "name": "signal-each"}}})
     constant = lambda x, y, counts: p.box("constant-combinator", x, y, 1, 1, control_behavior={"sections": {"sections": [{"index": 1, "filters": [
         {"index": i + 1, "name": c, "quality": "normal", "comparator": "=", "count": n} for i, (c, n) in enumerate(counts.items())]}]}})
-    k = constant(7, -5, {f"{c}-asteroid-chunk": n for c, n in SHIP_CHUNKS.items()})
+    k = constant(0, -5, {f"{c}-asteroid-chunk": n for c, n in SHIP_CHUNKS.items()})
     wire = lambda u, i, v, j: p.wires.append([u["entity_number"], i, v["entity_number"], j])
     p.red(a)
     wire(a, OUT_GREEN, k, GREEN); wire(k, GREEN, coll[1], GREEN); wire(coll[1], GREEN, coll[0], GREEN)
@@ -158,12 +157,11 @@ def ship(p):
     # what goes back to the hub: always the spare chunks, and ore for the oxidiser while it is short
     back = p.box("inserter", -5, -3, 1, 1, W, use_filters=True, control_behavior={"circuit_set_filters": True})
     more = constant(-5, -5, {"metallic-asteroid-chunk": 1000, "iron-ore": SHIP_STOCK["iron-ore"]})
-    hop = p.tile[-1, -6]  # one wire does not reach that far
-    wire(a, OUT_RED, hop, RED); wire(hop, RED, more, RED); wire(more, RED, back, RED)
+    wire(a, OUT_RED, more, RED); wire(more, RED, back, RED)
     for y in (-4, -3): p.box("fast-inserter", -9, y, 1, 1, E, **only("iron-ore"))
     bottom = max(OUTER_FURNACES[-1], INNER_FURNACES[-1]) + 2
     p.belt((-10, -4), (-10, -3), (-11, -3), (-11, bottom), (-10, bottom), (-10, -1))
-    p.floor |= {(x, y) for x in (-11, -10) for y in range(-4, bottom + 1)}
+    p.floor |= {(x, y) for x in (-11, -10) for y in range(-4, bottom + 1)} - {(-11, -4), (-10, -2)}
     for x, arm, ys, belt, away in ((-15, -12, OUTER_FURNACES, E, W), (-8, -9, INNER_FURNACES, W, E)):
         for y in ys:
             p.box("electric-furnace", x, y, 3, 3, items=eff(2)); p.box("inserter", arm, y, 1, 1, belt, **only("iron-ore")); p.box("inserter", arm, y + 2, 1, 1, away)
@@ -171,9 +169,10 @@ def ship(p):
     for y in (-2, 1):
         p.box(ASSEMBLER, -8, y, 3, 3, recipe="firearm-magazine", items=eff(2))
         p.box("fast-inserter", -9, y + 1, 1, 1, W, **only("iron-plate")); p.arm(-5, y + 1, W, "firearm-magazine")
-    x, y = REAR
-    p.box(ASSEMBLER, x, y, 3, 3, recipe="firearm-magazine", items=eff(2)); p.box("inserter", x - 1, y, 1, 1, W, **only("iron-plate"))
-    p.box("inserter", x + 1, y + 3, 1, 1, N); p.box("gun-turret", x + 1, y + 4, 2, 2, S)
+    if REAR:
+        x, y = REAR
+        p.box(ASSEMBLER, x, y, 3, 3, recipe="firearm-magazine", items=eff(2)); p.box("inserter", x - 1, y, 1, 1, W, **only("iron-plate"))
+        p.box("inserter", x + 1, y + 3, 1, 1, N); p.box("gun-turret", x + 1, y + 4, 2, 2, S)
     for x, y in BAYS: p.box("cargo-bay", x, y, 4, 4)
     for x, y in SHIP_PANELS: p.box("solar-panel", x, y, 3, 3)
     # south: long inserters reach over the water pipe; fuel and oxidiser leave on the far side
@@ -182,15 +181,15 @@ def ship(p):
     pipes(p, (-5, 5), (3, 5))
     # the thruster gets more push out of the fuel when its tanks are nearly empty, so the pumps only let a little through
     t = {"type": "virtual", "name": "signal-T"}
-    clock = p.box("decider-combinator", -4, 9, 2, 1, E, control_behavior={"decider_conditions": {
+    clock = p.box("decider-combinator", -3, 4, 2, 1, E, control_behavior={"decider_conditions": {
         "conditions": [{"first_signal": t, "constant": PUMP_EVERY - 1, "comparator": "<"}],
         "outputs": [{"signal": t}, {"signal": t, "copy_count_from_input": False}]}})
     wire(clock, OUT_GREEN, clock, GREEN)
     # the more ammo in the hub, the longer the pumps stay open: the ship slows down before it runs out
     more_fuel = {"type": "virtual", "name": "signal-F"}
-    speed = p.box("arithmetic-combinator", -2, 9, 2, 1, E, control_behavior={"arithmetic_conditions": {
+    speed = p.box("arithmetic-combinator", 0, 4, 2, 1, E, control_behavior={"arithmetic_conditions": {
         "first_signal": {"name": "firearm-magazine"}, "second_constant": AMMO_PER_STEP, "operation": "/", "output_signal": more_fuel}})
-    p.red(p.tile[-1, 4]); wire(p.tile[-1, 4], RED, speed, RED)
+    p.red(speed)
     for x in (-5, 3):
         pump = p.box("pump", x, 9, 1, 2, S, control_behavior={"circuit_enabled": True, "circuit_condition": {"first_signal": t, "second_signal": more_fuel, "comparator": "≤"}})
         wire(clock, OUT_GREEN, pump, GREEN); wire(speed, OUT_RED, pump, RED)
