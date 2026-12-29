@@ -261,7 +261,7 @@ need = function(i, n)                                  -- how many are in hand; 
       local m = S.starter; local cr = m.e.get_recipe(); local idle = not cr or m.e.status == defines.entity_status.full_output or (not m.e.is_crafting() and crafts_inside(m, R[cr.name]) == 0)
       if idle or cr.name == name and crafts_inside(m, r) < 3 then
         local c = S.done < 12 and n or math.max(n, math.min(math.ceil(((agg[i] or 0) - (S.inv[i] or 0))/out), math.ceil(40/r.t * math.min(1, S.rate/6))))
-        feed_machine(m, name, math.min(c, math.max(2, math.ceil((pri == 1 and 100 or 30)/r.t)), 100))
+        feed_machine(m, name, math.min(c, math.max(2, math.ceil((pri == 1 and not isres and 100 or 30)/r.t)), 100))
       elseif cr.name ~= name then seen.starter = true end
     end
   end
@@ -314,7 +314,7 @@ local function think()
             if not h or h[1] ~= x then h = {x, game.tick}; S.hist[i] = h end
             if (S.inv[i] or 0) + x < c and (x == 0 or game.tick - h[2] < 1800) then go = false end
           end
-          if go then S.collect = j end
+          if go then S.collect = j; S.collectt = game.tick end
         end
       end
       direct = not go
@@ -365,7 +365,7 @@ local function think()
   -- coal for furnaces that a drill feeds, and for the drill
   isres = false; pri = 1
   for _, m in pairs(S.by["small-electric-pole"] or {}) do                     -- wood never comes by belt
-    if not m.h and m.e.get_recipe() and m.e.get_item_count("wood") < 25 then job{what="feed", m=m, give={wood=need("wood", 50)}, name="wood", x=m.x, y=m.y} end
+    if not m.h and m.e.get_recipe() and m.e.get_item_count("wood") < 60 then m.e.insert{name="wood", count=100} end      -- from the endless chest beside it
   end
   for _, m in pairs(S.by.smelt or {}) do
     if m.dr and not S.nocoal and not seen[m] and m.e.get_fuel_inventory() and m.e.get_fuel_inventory().get_item_count() < 3 then
@@ -442,9 +442,10 @@ local function act()
     return
   end
   local only = place and hungry; if only then S.turn = (S.streak or 0) < 8 and true or false; S.streak = S.turn and (S.streak or 0) + 1 or 0 end
+  local late = S.collect == S.k and game.tick - (S.collectt or 0) > 3600      -- the parts of the next step lie ready a minute long: small jobs nearby wait
   local best, bc
   local cum = 0; for _, j in ipairs(ores) do if S.hand < cum + math.min(j.n, 20) then j.skip = true end; cum = cum + j.n end   -- first things first while ore is scarce
-  for _, j in ipairs(jobs) do if not j.skip and not (j.direct and (j.what == 'take' and not j.h.hand or j.what == 'belt')) and (not only or j.res or j.what == 'ore') and (S.bad[j.key] or 0) < game.tick then local c = (j.x and math.max(0, dist(j.x, j.y) - REACH)/7 or 0) + (j.h and 8/math.min(j.h.n, 8) - 1 or 0) + j.pri*0.3 + j.rank*0.1; if not bc or c < bc then best, bc = j, c end end end
+  for _, j in ipairs(jobs) do if not j.skip and not (j.direct and (j.what == 'take' and not j.h.hand or j.what == 'belt')) and (not only or j.res or j.what == 'ore') and (S.bad[j.key] or 0) < game.tick then local c = (j.x and math.max(0, dist(j.x, j.y) - REACH)/7 or 0) + (j.h and 8/math.min(j.h.n, 8) - 1 or 0) + j.pri*0.3 + j.rank*0.1; if late and j.what == 'take' and j.pri == 1 and not j.res and not j.direct then c = c - 1000 end; if not bc or c < bc then best, bc = j, c end end end
   if not best then
     S.idle2 = (S.idle2 or 0) + 0.5; spend(0.5, "waiting")
     if O[S.k] then                                     -- what the step still lacks while the player has nothing to do
@@ -645,6 +646,15 @@ script.on_event(defines.events.on_tick, function(ev)
         lg("PATH " .. key .. " " .. (#o > 25 and #o or "") .. " " .. table.concat(o, " < "):sub(1, 1500))
       end end end end
   end); if not ok then lg("PATH failed " .. er) end end
+  -- machines that have never made anything: what their inserters see
+  if t % 108000 == 0 and t > 200000 then
+    local n = 0; for _, m in pairs(S.mach) do if n < 9 and m.e.valid and m.e.type == "assembling-machine" and not m.h and m.e.get_recipe() and m.e.products_finished == 0 and m.e.status == defines.entity_status.item_ingredient_shortage then
+      n = n + 1; local z = {}
+      for _, i in pairs(s.find_entities_filtered{type="inserter", position=m.e.position, radius=3.2}) do if i.drop_target == m.e then
+        local u = i.pickup_target; local c = {}; if u and u.type:find("belt") then for q = 1, 2 do for _, x in pairs(u.get_transport_line(q).get_contents()) do c[#c+1] = x.name end end end
+        z[#z+1] = string.format("(%.1f,%.1f) s%d holds %s from %s [%s]", i.position.x, i.position.y, i.status, i.held_stack.valid_for_read and i.held_stack.name or "-", u and u.name or "nothing", table.concat(c, "+")) end end
+      lg(string.format("NEVER %s (%.1f,%.1f): ", m.e.get_recipe().name, m.e.position.x, m.e.position.y) .. table.concat(z, "; ")) end end
+  end
   if t % 18000 == 0 and t > 0 then
     local st = f.get_item_production_statistics(s); local l = {}
     for _, p in ipairs(PACKS) do local n = st.get_input_count(p); l[#l+1] = string.format("%.0f", (n - (S.rates[p] or 0))/5); S.rates[p] = n end

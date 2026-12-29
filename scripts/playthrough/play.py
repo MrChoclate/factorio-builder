@@ -37,6 +37,25 @@ def plan(b, r):
     starts = f.connections()
     for i, x, y, l in starts[0]:
         if (x, y) in tile: late.add(tile[x, y])
+    # a belt that joins another from the side waits for the belt behind the joint: without it the joint is a bend, both lanes fill with one item and the other never gets through
+    step = {0: (0, -1), 4: (1, 0), 8: (0, 1), 12: (-1, 0)}; lies = {}; behind = {}
+    def tiles(e):
+        x, y = e["position"]["x"], e["position"]["y"]; d = e.get("direction", 0) or 0
+        if "splitter" in e["name"]: return [(math.floor(x - .5), math.floor(y)), (math.floor(x + .5), math.floor(y))] if d % 8 == 0 else [(math.floor(x), math.floor(y - .5)), (math.floor(x), math.floor(y + .5))]
+        return [(math.floor(x), math.floor(y))]
+    belts = [i for i, e in enumerate(E) if ("belt" in e["name"] or "splitter" in e["name"]) and e["name"][-7:] != "machine"]
+    for i in belts:
+        for t in tiles(E[i]): lies[t] = i
+    for i in belts:
+        if E[i].get("type") == "input": continue
+        d = E[i].get("direction", 0) or 0
+        for t in tiles(E[i]):
+            j = lies.get((t[0] + step[d][0], t[1] + step[d][1]))
+            if j is None or not E[j]["name"].endswith("transport-belt"): continue
+            v = E[j].get("direction", 0) or 0
+            if (v - d) % 8 != 4: continue
+            u = tiles(E[j])[0]; k = lies.get((u[0] - step[v][0], u[1] - step[v][1]))
+            if k is not None and (E[k].get("direction", 0) or 0) == v and E[k].get("type") != "input": behind[i] = k + 1
     ents = []
     for i, e in enumerate(E):
         q = dict(n=b.first.get(i, e["name"]), x=e["position"]["x"], y=e["position"]["y"], d=e.get("direction", 0))
@@ -49,6 +68,7 @@ def plan(b, r):
         if i in mach: c, h = mach[i]; q["c"] = 10 ** 6 if h or c == math.inf else c + 1; q["h"] = i in hand or None
         if i in late: q["pr"] = 1
         if dst.get(i) in tile and E[tile[dst[i]]].get("recipe"): q["mk"] = tile[dst[i]] + 1      # an inserter that stands before its machine takes any item in its hand and is stuck with it
+        if i in behind: q["mk"] = behind[i]
         w = S.facing(g, e)
         if w is not None: q["f"] = w
         cc = (e.get("control_behavior") or {}).get("circuit_condition")

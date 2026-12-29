@@ -145,10 +145,10 @@ def oil_one(refineries=9, heavy=4, light=9, plastic=(4, 4, 5), solid=5, rocket=5
     b.now = "base"; t = b.add("storage-tank", 5, yr - 2)            # heavy oil waits here for the lubricant plant
     for a, z in zip([t] + [crack[1], crack[0]], [crack[1], crack[0], crack[2]]): b.wires.append([a["entity_number"], 1, z["entity_number"], 1])
     for a, z in zip(crack[2:heavy - 1], crack[3:heavy]): b.wires.append([a["entity_number"], 1, z["entity_number"], 1])
-    ax = next(x for x in range(lx[-1] + 4, lx[-1] + 14) if any(r + 3 <= x - 1 <= r + 5 for r in rx)); sx = ax + 4; px = sx + 7      # the acid pipe leaves between two refineries
+    ax = next(x for x in range(lx[-1] + 4, lx[-1] + 14) if any(r + 4 <= x - 1 <= r + 5 for r in rx)); sx = ax + 4; px = sx + 7      # the acid pipe leaves between two refineries
     row("water", -2, sx - 1, yc - 5); row("heavy", 0, hx[-1] + 1, yc - 3)
     row("light", 2, g, yc + 2); col("light", g, yc - 3, yr - 6); row("light", g, lx[-1] + 1, yc - 3)
-    row("petroleum", g + 2, lx[-1] + 1, yc + 2); row("petroleum", lx[-1] + 2, ax - 3, yc + 2); hop("petroleum", (ax - 2, yc + 2), (sx + 2, yc + 2)); row("petroleum", sx + 3, sx + 5, yc + 2)
+    row("petroleum", g + 2, lx[-1] + 1, yc + 2); row("petroleum", lx[-1] + 2, ax - 3, yc + 2); hop("petroleum", (ax - 2, yc + 2), (ax + 2, yc + 2)); row("petroleum", ax + 3, sx + 5, yc + 2)      # only below the acid plant: the refineries on both sides join the row
     b.now = "acid"; b.machine(CH, ax, yc, "sulfuric-acid"); hop("water", (ax - 1, yc - 4), (ax - 1, yc - 2)); b.ins(ax, yc - 2, N); b.belt((ax, yc - 3), (ax, yc - 3), last=S)
     b.ug((ax, yc - 6), (ax, yc - 4), S); b.belt((ax + 4, yc - 8), (ax, yc - 8), (ax, yc - 7), last=S)
     hop("acid", (ax - 1, yc + 2), (ax - 1, yr + 2)); hop("acid", (ax - 1, yr + 3), (ax - 1, yr + 8)); b.out["acid"] = (ax - 1, yr + 9)
@@ -176,6 +176,7 @@ def oil_one(refineries=9, heavy=4, light=9, plastic=(4, 4, 5), solid=5, rocket=5
         x += 3
     b.belt((g + 3, yn - 3), (last, yn - 3)); b.belt((g + 3 + 3 * solid, yn - 4), (last + 1, yn - 4)); b.fuel = (last + 2, yn - 4)
     b.now = "acid"; hop("heavy", (0, yc - 6), (0, yc - 4)); row("heavy", 0, 0, yc - 7); b.machine(CH, 1, yc - 9, "lubricant", S); b.out["lubricant"] = (2, yc - 11)
+    for x in rx: assert any(b.pipes.get((x + 2, y), (0, ()))[0] == "petroleum" and (N in b.pipes[x + 2, y][1] or len(b.pipes[x + 2, y][1]) == 4) for y in (yc + 2,)) and S in b.pipes[x + 2, yc + 2][1], f"petroleum of the refinery at {x} goes nowhere"
     b.ports, b.nets = {}, {}
     b.power("small-electric-pole"); b.powered = True; del b.add
     return b

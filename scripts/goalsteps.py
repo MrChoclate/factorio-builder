@@ -167,7 +167,7 @@ def document(b, cap=3300, silo=99):
     for k, (bl, x, y, _) in b.site.items():
         for ore, t in getattr(bl.bp, "drills", []): where[k].append((ore, x + t[0], y + t[1]))
     need = {s: ores(b, s) for s in range(1, last + 1)}
-    pulled = Counter()
+    pulled = Counter(); jacks = False
     cuts = cut(b, cap); supply_power(b, cuts, last); wire(b, cuts, silo)
     for n, (s, names, l, hand) in enumerate(cuts):
         p = BP("Step", ["transport-belt"], ""); p.powered = True; p.grid, p.origin, p.absolute = (32, 32), b.origin, True
@@ -189,7 +189,7 @@ def document(b, cap=3300, silo=99):
                 if not hand and c > pulled[k, ore] and (b.site[k][3] < s or any(q == k for q in (names if not isinstance(names, str) else [names]))):
                     out["electric-mining-drill"][ore] += c - pulled[k, ore]; pulled[k, ore] = c
         ref = sum(e["name"] == "oil-refinery" for e in l)
-        if ref and "fastest assemblers and modules" not in names: out["pumpjack"] = 2 * ref
+        if ref and "fastest assemblers and modules" not in names: out["pumpjack"] = 2 * ref if not jacks else 6 * ref; jacks = True      # speed modules in the refineries later drink half again as much
         if out: st["outside"] = {k: dict(v) if isinstance(v, Counter) else v for k, v in out.items() if v}
         same = {(e["position"]["x"], e["position"]["y"]): e["name"] for e in b.ents} if "fastest assemblers and modules" in names else {}
         m = Counter(e["name"] for e in l if same.get((e["position"]["x"], e["position"]["y"])) != e["name"]) + extra; d = sum(out["electric-mining-drill"].values()) if "electric-mining-drill" in out else 0
