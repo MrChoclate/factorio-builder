@@ -32,48 +32,48 @@
  ],
  "steps": [
   "Every step also holds all steps before it, so paste it over what already stands, in the order of the book. Hold Ctrl+Shift when you paste: later steps replace stone furnaces and yellow belts of the smelters by steel furnaces and red belts on the same spot.",
-  "The refineries start on basic oil. Step 22 switches them to advanced oil, which the robots need, so research advanced oil processing before you paste it.",
+  "The refineries start on basic oil. Step 20 switches them to advanced oil, which the robots need, so research advanced oil processing before you paste it.",
   "The base places its roboports only before the second mall, in the last book: up to then the mall sets the pace, not your hands. Robots that you put down earlier work too.",
-  "The power plant is part of the steps: 62 steam engines at the end of this book, on coal from the east side."
+  "The power plant is part of the steps: 70 steam engines at the end of this book, on coal from the east side."
  ],
  "expansion": "Go on with the last book.",
  "inputs": [
   {
    "item": "copper-ore",
-   "per_min": 1920,
-   "where": "west side, belts 5 and 9 of 11 from the north"
+   "per_min": 2340,
+   "where": "west side, belts 4 and 11 of 13 from the north"
   },
   {
    "item": "iron-ore",
-   "per_min": 4320,
-   "where": "west side, belts 3, 6, 7 and 8 of 11 from the north"
+   "per_min": 5310,
+   "where": "west side, belts 3, 5, 7, 8, 9 and 10 of 13 from the north"
+  },
+  {
+   "item": "coal",
+   "per_min": 2400,
+   "where": "west side, belt 12 of 13 from the north; north side, belt 1 of 6 from the west; east side, belts 12 and 13 of 14 from the north"
   },
   {
    "item": "stone",
    "per_min": 480,
-   "where": "west side, belts 4 and 11 of 11 from the north"
-  },
-  {
-   "item": "coal",
-   "per_min": 2160,
-   "where": "west side, belt 10 of 11 from the north; north side, belt 1 of 6 from the west; east side, belt 12 of 14 from the north"
+   "where": "west side, belts 6 and 13 of 13 from the north"
   },
   {
    "item": "water",
-   "per_min": 11160,
+   "per_min": 12600,
    "where": "south side, pipe, for the power plant"
   },
   {
    "item": "crude-oil",
-   "per_min": 11400,
+   "per_min": 6100,
    "where": "north side, pipe"
   },
   {
    "item": "water",
-   "per_min": 32000,
+   "per_min": 17000,
    "where": "north side, pipe"
   }
  ],
- "power_kw": 54135,
+ "power_kw": 59883,
  "tested": "calculated"
 }

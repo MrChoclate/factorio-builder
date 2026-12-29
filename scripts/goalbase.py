@@ -390,7 +390,7 @@ def energize(b, n):
 
 def stubs(b):
     """One belt behind every place where two belts meet head on. Without it the first side to be built makes a bend there, fills both lanes with its item, and the other item never gets through.
-    Returns the places without room for one."""
+    Returns the places without room for one, see finish()."""
     flow = {}; left = []
     for t, e in b.tile.items():
         if "belt" in e["name"] or "splitter" in e["name"]: flow[t] = e.get("direction", 0) or 0
@@ -427,6 +427,13 @@ def finish(b, n=len(STEPS)):
                     if e and e["_s"] >= RING and e["name"] in FAST and e.get("direction", 0) == W: e["name"] = FAST[e["name"]]
         assert not missing(b), ("the mall does not make", missing(b))
         pad = b.site["pad"]; b.origin = tuple(v - 20 - (v - 20 - p) % 2 for v, p in ((min(x0, b.site["boot"][1]), pad[1] + 34), (y0, pad[2] - 3)))      # the game only places the landing pad on even tiles of its grid
+    for t in getattr(b, "open_joints", ()):                    # no room behind the joint: the last belt of both sides comes in the same step as the joint, so that it is never a bend
+        e = b.tile[t]; d = e.get("direction", 0) or 0
+        for k in ((d + 4) % 16, (d - 4) % 16):
+            q = b.tile[t[0] - VEC[k][0], t[1] - VEC[k][1]]
+            if "splitter" in q["name"]: continue
+            if q["_s"] > e["_s"]: q["_s"] = e["_s"]
+            if b.part.get(e["entity_number"]) != b.part.get(q["entity_number"]) and e["entity_number"] in b.part and q["entity_number"] > min(i for i, j in b.part.items() if j == b.part[e["entity_number"]]): b.part[q["entity_number"]] = b.part[e["entity_number"]]
     assert not wide(b), ("pipes too wide", wide(b))
     out = []
     for e in b.ents:

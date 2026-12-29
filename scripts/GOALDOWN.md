@@ -18,18 +18,18 @@ Builds a whole base from the goal (60 of each science a minute) instead of chang
 | 9. Steps | `goalsteps.py`, `steps.py` | Cuts the base into 30 building steps with their materials, and scores the time to build them; `playthrough/play.py` lets a scripted player build them in the game |
 
     python3 scripts/goalsearch.py OUT --first 135 --n 14                     # about 10 minutes on 4 cores; needs networkx
-    python3 scripts/verify.py OUT/138.pkl                                   # must end with "faults: 0"
-    python3 scripts/goalsteps.py OUT/138.pkl steps.json && python3 scripts/steps.py steps.json      # estimated times
-    python3 scripts/goalpublish.py OUT/138.pkl - "6 h 14 min" "5 h 14 min"  # writes blueprints/base-*; the times are estimates
+    python3 scripts/verify.py OUT/188.pkl                                   # must end with "faults: 0"
+    python3 scripts/goalsteps.py OUT/188.pkl steps.json && python3 scripts/steps.py steps.json      # estimated times
+    python3 scripts/goalpublish.py OUT/188.pkl - "6 h 19 min" "5 h 32 min"  # writes blueprints/base-*; the times are estimates
 
 Do not play the whole base for every change. Compare layouts with the estimate (it said 4 h 55 min for a base that took 4 h 45 min in the game), check them with `verify.py`, and use the game only for one block or a few steps when the script cannot settle a question:
 
-    python3 scripts/goalgame.py FACTORIO_DIR OUT/138.pkl 1 15 1 20 10 25 15 30 180 1 1 > GAME_LOG      # full production test; give GAME_LOG instead of - to goalpublish.py
+    python3 scripts/goalgame.py FACTORIO_DIR OUT/188.pkl 1 15 1 20 10 25 15 30 180 1 1 > GAME_LOG      # full production test; give GAME_LOG instead of - to goalpublish.py
     python3 scripts/playthrough/play.py FACTORIO_DIR steps.json 95 --out PLAY --last 14                # the first 14 steps, 95 minutes of play
 
 The published base is six books of small steps on one 32-tile grid, the ammo ring with its turrets, and the wall. The blueprint of a step also holds all steps before it, so it is clear where to paste it; its description lists only the new pieces. The first ten steps are the bootstrap (`bootstrap()` in `blocks.py`): burner drills and furnaces, then assemblers fed by hand that make the parts of the mall. The plan assumes that a burner drill may stand anywhere on ore.
 
-The published base is layout 138 with the building order of `schedule.py` and eight roboports before the second mall. Estimated: 2 h 33 min until robots, 5 h 14 min until all sciences run, 6 h 6 min until the last piece. In the game the scripted player had robots at 3 h 06 min and the last piece at 6 h 48 min (6 h 56 min without the roboports); the layout before it (143) needed 3 h 26 min and was estimated at 2 h 45 min. Compare times only between runs of the same version of the estimate: it was made slower twice to fit the game.
+The published base is layout 188 (`bench.py --seeds 188 --keep OUT`) with the building order of `schedule.py` and eight roboports before the second mall. Estimated: 2 h 48 min until robots, 5 h 32 min until all sciences run, 6 h 19 min until the last piece. In the game the scripted player had robots at 3 h 10 min, the silo at 5 h 56 min and the last piece at 6 h 30 min, with all six sciences at 60 a minute. The base before it (138, estimated at 6 h 6 min) needed 6 h 48 min, 6 h 51 min and 7 h 14 min in three games. So this estimate cannot compare bases with different malls; games with the same player can. Compare times only between runs of the same version of the estimate: it was made slower twice to fit the game.
 
 The score of handwork (`handwork()` in `score.py`): 2 seconds for each turn of a piece, a new aim for each row of inserters that is not beside the last one, less time for a machine that touches an equal one in line, more for one that is out of line, and one drag for a straight belt. Ore, coal, stone, water and oil count as supplied where a belt or pipe for them starts.
 
@@ -91,6 +91,7 @@ The score of handwork (`handwork()` in `score.py`): 2 seconds for each turn of a
 - Order of building matters, also for a person. An inserter that stands before its machine takes any item from the belt and stays stuck with it. A belt that joins from the side before the belt behind the joint lies there turns the joint into a bend: one item fills both lanes and the other never gets through (`mk` in `play.py`). The same happens where two belts meet head on. `stubs()` in `goalbase.py` puts one belt behind such a place; where there is no room, the joint itself has to come last. Military science and one copper cable maker were dead in some games because of it.
 - Many differences between nearly equal games came from the scripted player: 20 science packs at once in the only assembler while one lab was missing (15 minutes), and feeding science by hand while the belts for the next step lay ready in a chest further away (25 to 50 minutes). With both fixed, three layouts agree within 8 minutes. Compare bases only with the same player.
 - Two of nine refineries were never connected to the petroleum pipe, because the row ran underground where they join it. The checker did not see it; the game showed one refinery with full output at every check. `oil_one()` now tests every refinery. Speed modules make nine refineries drink up to 343 crude a second, so the plan has 34 pumpjacks instead of 18. Before that, yellow science stood at 20 to 40 a minute in some games.
+- Coal for grenades came three steps after the iron on the other lane of the same belt, so iron filled both lanes and military science never ran. Where a joint has no room for a belt behind it, `finish()` puts the last belt of both sides into the step of the joint.
 - Status numbers in the log: 1 works, 31 lacks an ingredient, 32 full output. `NEVER` lists machines that have not made anything and what their inserters see.
 - Giving the last branch of the mall's iron belt priority starved the inserters and cost over an hour.
 - An arm moves only 50 pieces a minute and a long one about 70, so the arms and not the assemblers limited the mall: three belt makers stood full while the player waited for belts. Two arms and two chests behind each yellow belt maker, and three arms in front of the makers of belts, undergrounds and fast belts, saved 16 minutes.
