@@ -52,6 +52,7 @@ def main(game, source):
         if "recipe/" + n in want and not want["recipe/" + n] and r.get("results") and n not in want:
             want["recipe/" + n] = want.get(r["results"][0]["name"], [])
     want |= {"quality/" + n: layers(raw["quality"][n]) for n in data["qualities"]}
+    want |= {"planet/" + n: layers(raw["planet"].get(n) or raw["space-platform-hub"]["space-platform-hub"]) for n in data["planets"]}
     index, seen, cells = {}, {}, []
     for name, parts in want.items():
         if not parts:

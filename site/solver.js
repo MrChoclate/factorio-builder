@@ -9,7 +9,7 @@ const DEFAULTS = {
   'molten-copper': ['copper-ore-melting'], 'copper-bacteria': ['copper-bacteria-cultivation'],
   'iron-bacteria': ['iron-bacteria-cultivation'], ice: ['oxide-asteroid-crushing', 'ammoniacal-solution-separation'],
   'yumako-seed': ['yumako-processing'], 'jellynut-seed': ['jellynut-processing'],
-  'fluoroketone-hot': ['fluoroketone'], 'sulfuric-acid': ['sulfuric-acid'],
+  steam: ['boil-water'], 'fluoroketone-hot': ['fluoroketone'], 'sulfuric-acid': ['sulfuric-acid'],
   spoilage: [SUPPLY], 'metallic-asteroid-chunk': [SUPPLY], 'carbonic-asteroid-chunk': [SUPPLY],
   'oxide-asteroid-chunk': [SUPPLY], 'promethium-asteroid-chunk': [SUPPLY],
 };
@@ -17,43 +17,109 @@ const CRACKING = ['heavy-oil-cracking', 'light-oil-cracking'];
 // Far above the raw cost of anything, so a shortfall only shows when a chain really cannot feed itself.
 const SHORTFALL = 1e7;
 
+// Collected by hand or by drones, so a chain on that planet can start from them.
+const STARTERS = ['tree-seed', 'yumako-seed', 'jellynut-seed', 'pentapod-egg', 'spoilage', 'raw-fish', 'metallic-asteroid-chunk', 'carbonic-asteroid-chunk', 'oxide-asteroid-chunk', 'promethium-asteroid-chunk'];
+const FOUND = { 'space-platform': STARTERS.slice(6), nauvis: ['tree-seed', 'raw-fish'], gleba: STARTERS.slice(1, 5) };
+
 export function makeModel(data) {
   const makers = {}; // item -> recipes with a positive net yield
-  for (const [id, r] of Object.entries(data.recipes).filter(([, r]) => !r.recycle))
+  const add = ([id, r]) => {
     for (const [item, n] of r.out)
-      if (n > (r.in.find(i => i[0] === item)?.[1] ?? 0)) (makers[item] ??= []).push(id);
-  return { ...data, makers };
+      if (n > (r.in.find(i => i[0] === item)?.[1] ?? 0) && !makers[item]?.includes(id)) (makers[item] ??= []).push(id);
+  };
+  Object.entries(data.recipes).filter(([, r]) => !r.recycle).forEach(add);
+  // Fulgora gets its plates by recycling what the scrap gives. Recycling ore out of concrete is never worth it.
+  const second = data.recipes['scrap-recycling'].out.toSorted((a, b) => b[1] - a[1]).map(([i]) => `recycle-${i}`).filter(id => data.recipes[id] && id !== 'recycle-concrete')
+    .sort((a, b) => (b === 'recycle-copper-cable') - (a === 'recycle-copper-cable'));
+  second.forEach(id => add([id, data.recipes[id]]));
+  return { ...data, makers, second: new Set(second) };
 }
 
 const fits = (m, r) => r.categories.some(c => m.categories.includes(c));
+const meets = (surface, where) => Object.entries(where ?? {}).every(([k, [lo, hi]]) => (lo == null || surface[k] >= lo) && (hi == null || surface[k] <= hi));
 
-/** Unlocked buildings that can run a recipe, best first. */
-export function machinesFor(model, recipeId, unlocked) {
-  const r = model.recipes[recipeId], 
+/** Planets where a recipe can run, in a given building or in any. */
+export function planetsFor(model, recipeId, machineId) {
+  const r = model.recipes[recipeId], found = r.raw && !recipeId.startsWith('farm-');
+  return Object.keys(model.planets).filter(p => {
+    const { surface, raw } = model.planets[p];
+    if (!meets(surface, r.where) || (found && !raw.includes(recipeId))) return false;
+    return !machineId || meets(surface, model.machines[machineId].where);
+  });
+}
+const allPlanets = (model, state) => !state.planets || Object.keys(model.planets).every(p => state.planets.includes(p));
+const allowed = (model, recipeId, machineId, state) => allPlanets(model, state) || planetsFor(model, recipeId, machineId).some(p => state.planets.includes(p));
+
+/** Unlocked buildings that can run a recipe on the chosen planets, best first. */
+export function machinesFor(model, recipeId, state) {
+  const r = model.recipes[recipeId],
     // A biochamber burns nutrients, so it is only the default for recipes that belong to it first.
     value = m => m.speed * (1 + m.productivity) * (m.fuel?.includes('nutrients') && r.categories[0] !== 'organic' ? 0.01 : 1);
-  return Object.keys(model.machines).filter(id => unlocked.has(id) && fits(model.machines[id], r))
+  return Object.keys(model.machines).filter(id => (state.unlocked.has(id) || model.machines[id].always) && fits(model.machines[id], r) && allowed(model, recipeId, id, state))
     .sort((a, b) => value(model.machines[b]) - value(model.machines[a]) || model.machines[b].slots - model.machines[a].slots);
 }
 
-/** Recipes for an item that the unlocked buildings can run. */
-export const recipesFor = (model, item, unlocked) => (model.makers[item] ?? []).filter(r => machinesFor(model, r, unlocked).length);
+/** Recipes for an item that the unlocked buildings can run on the chosen planets. */
+export function recipesFor(model, item, state) {
+  const scrap = allowed(model, 'mine-scrap', '', state);
+  return (model.makers[item] ?? []).filter(r => (scrap || !model.second.has(r)) && machinesFor(model, r, state).length);
+}
 
 /** Buildings that would make an item, whether or not they are unlocked. */
 export function buildingsFor(model, item) {
-  const all = model.makers[item] ?? [], direct = all.filter(r => r !== 'scrap-recycling');
+  const all = model.makers[item] ?? [], direct = all.filter(r => r !== 'scrap-recycling' && !model.second.has(r));
   return Object.keys(model.machines).filter(m => (direct.length ? direct : all).some(r => fits(model.machines[m], model.recipes[r])));
 }
 
-export function chosenRecipe(model, item, state) {
-  const options = recipesFor(model, item, state.unlocked), pick = state.recipes[item];
-  if (pick === SUPPLY || options.includes(pick)) return pick;
-  if (state.casting) {
+// What the chosen planets can make from their own ground, with the round in which each item first appears.
+const reach = new WeakMap();
+function reachable(model, state) {
+  let have = reach.get(state);
+  if (have) return have;
+  reach.set(state, have = new Map());
+  for (const p of state.planets ?? Object.keys(model.planets)) for (const i of FOUND[p] ?? []) have.set(i, 0);
+  const left = new Set(Object.keys(model.items).flatMap(i => recipesFor(model, i, state)));
+  for (let round = 1, more = true; more; round++) {
+    const ready = [...left].filter(r => model.recipes[r].in.every(([i]) => have.has(i)));
+    more = ready.length > 0;
+    for (const r of ready) { left.delete(r); for (const [i] of model.recipes[r].out) if (!have.has(i)) have.set(i, round); }
+  }
+  return have;
+}
+
+/** The recipe the plan uses for an item, or 'supply'. A target is made here even when nothing in it is local. */
+export function chosenRecipe(model, item, state, target = false) {
+  const all = recipesFor(model, item, state), pick = state.recipes[item];
+  if (pick === SUPPLY || all.includes(pick)) return pick;
+  const have = reachable(model, state), everywhere = allPlanets(model, state), inputs = r => model.recipes[r].in.map(([i]) => i);
+  let options = all.filter(r => inputs(r).every(i => have.has(i)));
+  if (!everywhere) {
+    if (item === 'raw-fish') return SUPPLY; // the nutrients to breed fish come from fish
+    // Without a local source, make it from what the planet has plus a delivery. Nobody ships fluids or scrap.
+    if (!options.length) options = all.filter(r => inputs(r).some(i => have.has(i)) && inputs(r).every(i => have.has(i) || !(model.items[i].fluid || i === 'scrap')));
+    if (!options.length && !target) return SUPPLY;
+    // Coal from carbon from coal: skip a recipe when its ingredient can only come from the item itself.
+    const circular = r => inputs(r).some(i => { const q = have.get(i) === 0 ? [] : recipesFor(model, i, state); return q.length && q.every(x => inputs(x).includes(item)); });
+    const straight = options.filter(r => !circular(r));
+    if (options.length && !straight.length && !target) return SUPPLY;
+    if (straight.length) options = straight;
+  }
+  if (!options.length) options = all;
+  if (state.casting || (!everywhere && !have.has('iron-ore'))) {
     const cast = options.find(r => r.startsWith('casting-') || r === 'concrete-from-molten-iron');
     if (cast) return cast;
   }
+  const raw = options.find(r => model.recipes[r].raw);
+  if (!everywhere) {
+    if (raw) return raw;
+    const early = r => inputs(r).every(i => have.get(i) < have.get(item));
+    // On Fulgora the scrap already holds many parts, and the plates for the usual recipe come out of those parts.
+    if (options.includes('scrap-recycling') && !options.some(r => r !== 'scrap-recycling' && early(r))) return 'scrap-recycling';
+    // Where water only comes from steam, steam has to come from acid. On platforms, sulfur comes from asteroids and not from oil.
+    if (['steam', 'sulfur'].includes(item) && options.some(early)) options = options.filter(early);
+  }
   const preferred = DEFAULTS[item]?.find(r => r === SUPPLY || options.includes(r));
-  return preferred ?? options.find(r => model.recipes[r].raw) ?? options.find(r => r === item) ?? options[0] ?? SUPPLY;
+  return preferred ?? raw ?? options.find(r => r === item) ?? options[0] ?? SUPPLY;
 }
 
 export const moduleAllowed = (model, machine, recipe, module) => {
@@ -74,13 +140,18 @@ function moduleEffects(model, module, quality) {
 /** Speed, yield and power of one building that runs one recipe. A step that aims for quality has its own key and default module. */
 export function setup(model, recipeId, state, loop) {
   const key = loop?.key ?? recipeId, recipe = model.recipes[recipeId], own = state.setups[key] ?? {};
-  const options = machinesFor(model, recipeId, state.unlocked);
+  const options = machinesFor(model, recipeId, state);
   const machineId = options.includes(own.machine) ? own.machine : options[0];
   const machine = model.machines[machineId];
-  const wanted = own.module ?? loop?.module ?? state.module;
-  const module = wanted && (loop || model.modules[wanted]?.kind !== 'quality') && state.unlocked.has(wanted) && moduleAllowed(model, machine, recipe, wanted) ? wanted : '';
-  const beaconModule = state.unlocked.has('beacon') && machine.beacons && state.unlocked.has(own.beaconModule) ? own.beaconModule : '';
-  const beacons = beaconModule ? Math.max(0, Math.floor(own.beacons ?? 0)) : 0;
+  const canUse = m => (loop || model.modules[m]?.kind !== 'quality') && state.unlocked.has(m) && moduleAllowed(model, machine, recipe, m);
+  // One entry per slot. A single name fills every slot, and the second default covers buildings that refuse the first.
+  const wanted = own.modules ?? own.module ?? loop?.module ?? [state.module, state.module2].find(m => m && canUse(m)) ?? '';
+  const modules = Array.from({ length: machine.slots }, (_, i) => (Array.isArray(wanted) ? wanted[i] : wanted)).map(m => (m && canUse(m) ? m : ''));
+  const plain = !loop && machine.kind === 'crafting' && own.beacons == null; // the default beacons apply
+  const inBeacon = m => state.unlocked.has(m) && ['speed', 'efficiency'].includes(model.modules[m]?.kind);
+  const beaconWanted = own.beaconModules ?? own.beaconModule ?? (plain ? state.beaconModule : '');
+  const beaconModules = Array.from({ length: model.beacon.slots }, (_, i) => (Array.isArray(beaconWanted) ? beaconWanted[i] : beaconWanted)).map(m => (m && inBeacon(m) ? m : ''));
+  const beacons = state.unlocked.has('beacon') && machine.beacons && beaconModules.some(Boolean) ? Math.max(0, Math.floor((plain ? state.beacons : own.beacons) ?? 0)) : 0;
   const usable = q => (q === 'normal' || (model.qualities[q] && state.unlocked.has(q)) ? q : 'normal');
   // Drills, pumps and towers do not get faster with quality.
   const hasQuality = machine.kind === 'crafting';
@@ -88,10 +159,10 @@ export function setup(model, recipeId, state, loop) {
   const moduleQuality = usable(own.moduleQuality ?? state.moduleQuality ?? 'normal'), beaconQuality = usable(state.beaconQuality ?? 'normal');
   const faster = 1 + 0.3 * model.qualities[quality].level;
   const bonus = { speed: 0, productivity: machine.productivity, consumption: 0, quality: 0 };
-  if (module) for (const e in bonus) bonus[e] += moduleEffects(model, module, moduleQuality)[e] * machine.slots;
+  for (const m of modules.filter(Boolean)) for (const e in bonus) bonus[e] += moduleEffects(model, m, moduleQuality)[e];
   if (beacons) {
-    const b = model.beacon, k = beacons * b.slots * (b.efficiency + b.per_level * model.qualities[beaconQuality].level) * b.profile[Math.min(beacons, b.profile.length) - 1];
-    for (const e of ['speed', 'consumption', 'quality']) bonus[e] += moduleEffects(model, beaconModule, beaconQuality)[e] * k;
+    const b = model.beacon, k = beacons * (b.efficiency + b.per_level * model.qualities[beaconQuality].level) * b.profile[Math.min(beacons, b.profile.length) - 1];
+    for (const m of beaconModules.filter(Boolean)) for (const e of ['speed', 'consumption', 'quality']) bonus[e] += moduleEffects(model, m, beaconQuality)[e] * k;
   }
   if (recipeId.startsWith('mine-')) bonus.productivity += (state.mining ?? 0) / 100;
   for (const [id, b] of Object.entries(model.bonuses)) bonus.productivity += (b.recipes[recipeId] ?? 0) * (state.bonuses[id] ?? 0);
@@ -103,14 +174,21 @@ export function setup(model, recipeId, state, loop) {
   const flows = {}, add = (item, n) => { flows[item] = (flows[item] ?? 0) + n; };
   for (const [item, n] of recipe.in) add(item, -n);
   for (const [item, n, fixed] of recipe.out) add(item, n + (n - fixed) * bonus.productivity);
-  const crafts = speed / recipe.time; // per second, for one building
+  let crafts = speed / recipe.time; // per second, for one building
+  // A silo takes no new rocket until the last one is gone, however fast it makes the parts.
+  let rockets = 0;
+  if (recipeId === 'rocket-part') {
+    const each = model.silo.parts / (1 + bonus.productivity);
+    crafts = Math.min(crafts, each / (model.silo.ticks[quality] / 60));
+    rockets = crafts / each;
+  }
   let fuel = '', fuelUse = 0;
   if (machine.energy === 'burner') {
     fuel = machine.fuel.includes('chemical') ? state.fuel : Object.keys(model.items).find(i => machine.fuel.includes(model.items[i].fuel?.[0]));
     fuelUse = power / model.items[fuel].fuel[1] / crafts;
     add(fuel, -fuelUse);
   }
-  return { key, recipeId, recipe, machineId, machine, options, module, beaconModule, beacons, beaconQuality, quality, moduleQuality, hasQuality, bonus, crafts, flows, fuel, fuelUse,
+  return { key, recipeId, recipe, machineId, machine, options, modules, beaconModules, beacons, rockets, beaconQuality, quality, moduleQuality, hasQuality, bonus, crafts, flows, fuel, fuelUse,
     electric: machine.energy === 'electric' ? power : 0, drain: machine.drain };
 }
 
@@ -164,7 +242,7 @@ export function upcycle(model, item, quality, state) {
   const names = Object.keys(model.qualities), goal = names.indexOf(quality);
   const count = Math.max(goal, ...names.map((q, i) => (state.unlocked.has(q) ? i : 0))) + 1;
   const best = Object.keys(model.modules).filter(m => model.modules[m].kind === 'quality' && state.unlocked.has(m)).at(-1) ?? '';
-  const recipeId = chosenRecipe(model, item, state), solid = i => !model.items[i].fluid, steps = [];
+  const recipeId = chosenRecipe(model, item, state, true), solid = i => !model.items[i].fluid, steps = [];
   if (recipeId === SUPPLY) return null;
   const step = (id, from) => {
     const crafting = id === recipeId, q = names[from];
@@ -182,7 +260,7 @@ export function upcycle(model, item, quality, state) {
   };
   const parts = model.recipes[recipeId].in.some(([i]) => solid(i)), recycle = `recycle-${item}`;
   for (let i = 0; i <= goal; i++) if (i === 0 || parts) step(recipeId, i);
-  if (model.recipes[recycle] && machinesFor(model, recycle, state.unlocked).length) for (let i = 0; i < goal; i++) step(recycle, i);
+  if (model.recipes[recycle] && machinesFor(model, recycle, state).length) for (let i = 0; i < goal; i++) step(recycle, i);
 
   const rows = [...new Set(steps.flatMap(s => Object.keys(s.flows)))], wanted = withQuality(item, quality);
   if (!rows.includes(wanted)) rows.push(wanted);
@@ -198,9 +276,10 @@ export function upcycle(model, item, quality, state) {
 }
 
 /**
- * state: { targets: [{item, amount, unit: 'min' | 's' | 'machines', quality}], unlocked: Set, recipes: {item: recipe | 'supply'},
- *          setups: {step key: {machine, module, beacons, beaconModule, quality, moduleQuality}},
- *          module, quality, moduleQuality, beaconQuality, fuel, mining, bonuses, casting,
+ * state: { targets: [{item, amount, unit: 'min' | 's' | 'h' | 'machines', quality}], unlocked: Set, recipes: {item: recipe | 'supply'},
+ *          setups: {step key: {machine, modules: one per slot, or module for all, beacons, beaconModules or beaconModule, quality, moduleQuality}},
+ *          planets: where to build, or nothing for everywhere,
+ *          module, module2: for buildings that refuse the first, beacons and beaconModule: on every crafting building, quality, moduleQuality, beaconQuality, fuel, mining, bonuses, casting,
  *          beaconReach: buildings that share one beacon }
  * All rates in the result are per second.
  */
@@ -209,7 +288,7 @@ export function solve(model, state) {
   const add = (list, k, n) => { list[k] = (list[k] ?? 0) + n; };
   for (const t of state.targets) {
     if (!(t.amount > 0) || !model.items[t.item]) continue;
-    let rate = t.unit === 's' ? t.amount : t.amount / 60;
+    let rate = t.amount / ({ s: 1, h: 3600 }[t.unit] ?? 60);
     if (t.quality && t.quality !== 'normal' && !model.items[t.item].fluid) {
       const u = upcycle(model, t.item, t.quality, state);
       if (!u) { add(missing, withQuality(t.item, t.quality), rate); continue; }
@@ -223,7 +302,7 @@ export function solve(model, state) {
       continue;
     }
     if (t.unit === 'machines') {
-      const id = chosenRecipe(model, t.item, state);
+      const id = chosenRecipe(model, t.item, state, true);
       if (id !== SUPPLY) { const s = setup(model, id, state); rate = t.amount * s.crafts * s.flows[t.item]; }
     }
     need[t.item] = (need[t.item] ?? 0) + rate;
@@ -242,13 +321,13 @@ export function solve(model, state) {
       const item = queue.shift();
       if (item in choice) continue;
       if (!order.includes(item)) order.push(item);
-      choice[item] = chosenRecipe(model, item, state);
+      choice[item] = chosenRecipe(model, item, state, targets.includes(item));
       if (choice[item] !== SUPPLY) use(choice[item]);
     }
     // Oil recipes give a fixed mix, so cracking must be able to balance it.
     for (const id of CRACKING) {
       const from = id === CRACKING[0] ? 'heavy-oil' : 'light-oil';
-      if (!active.has(id) && [...active.values()].some(s => s.flows[from] > 0) && machinesFor(model, id, state.unlocked).length) use(id);
+      if (!active.has(id) && [...active.values()].some(s => s.flows[from] > 0) && machinesFor(model, id, state).length) use(id);
     }
     if (!queue.length) break;
   }
