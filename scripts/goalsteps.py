@@ -219,7 +219,12 @@ def document(b, cap=3300, silo=99):
     supply = [[j, x - ox, y - oy] for (x, y, lane), j in G.supplied(b).items() if lane]
     for k, (bl, x, y, _) in b.site.items():
         if k == "boot": supply += [["iron-plate", x - ox, y + 5 - oy], ["iron-plate", x - ox, y + 17 - oy], ["copper-plate", x - ox, y + 29 - oy], ["stone", x + 11 - ox, y + 33 - oy]]
-    return {"grid": [32, 32], "origin_note": "all blueprints on the absolute 32-tile grid of the published base", "steps": steps, "sized": True, "supply": supply, "stock": most}
+    circuit = None
+    if getattr(b, "auto", None):                               # the circuit mall with its wires and the poles that carry its signal, to paste over what stands
+        talk = {q for a, c, z, d in b.wires if c != 5 for q in (a, z) if "pole" in b.ents[q - 1]["name"]}; l = [e for e in b.ents if b.part.get(e["entity_number"]) == "late mall" and e["_s"] == last or e["entity_number"] in talk]
+        p = BP("Circuit mall", ["selector-combinator"], ""); p.powered = True; p.grid, p.origin, p.absolute = (32, 32), b.origin, True; num = {e["entity_number"]: i + 1 for i, e in enumerate(l)}
+        p.ents = [{**{a: v for a, v in e.items() if a[0] != "_"}, "entity_number": i + 1} for i, e in enumerate(l)]; p.wires = [[num[a], c, num[z], d] for a, c, z, d in b.wires if a in num and z in num]; circuit = dict(string=encode(p.obj()), want=b.auto)
+    return {"circuit": circuit, "grid": [32, 32], "origin_note": "all blueprints on the absolute 32-tile grid of the published base", "steps": steps, "sized": True, "supply": supply, "stock": most}
 
 
 if __name__ == "__main__":

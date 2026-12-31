@@ -9,9 +9,26 @@ import goalbase as G
 
 
 PLAN = {"steel": 0, "at": 1, "first": 150, "more": [50], "speed": [1, 2]}     # stage before which the first steel smelter gets better furnaces; steps of the stage before the ports; robots with the ports and with the steps after them; steps after the ports that wait for faster robots
-STAGE = 10                                                      # the second mall: 5,500 pieces in one spot. From stage 6 on, robots cost more than they gave: the mall sets the pace there
-PORTS, LEAST = int(os.environ.get("PORTS", 8)), 250            # ports at most; pieces that one more port must bring in reach
+STAGE = int(os.environ.get("STAGE", 10))                                                      # the second mall: 5,500 pieces in one spot. From stage 6 on, robots cost more than they gave: the mall sets the pace there
+PORTS, LEAST = int(os.environ.get("PORTS", 18)), 250            # ports at most; pieces that one more port must bring in reach
 CHEST = "passive-provider-chest"
+
+
+def chain(used, poles, ring, start, avoid=(), limit=9000):
+    """Shortest chain of new small poles from one of the start tiles to a pole that stands: ([tiles], number of that pole)."""
+    x0, y0, x1, y1 = ring; back = {p: None for p in start if p not in used and p not in avoid}; queue = list(back)
+    for p in queue:
+        end = next((n for n, q in poles.items() if math.dist((p[0] + .5, p[1] + .5), q) <= 7.4), None)
+        if end is not None:
+            way = [p]
+            while back[way[-1]]: way.append(back[way[-1]])
+            return way, end
+        if len(queue) > limit: return None
+        for i in range(-7, 8):
+            for j in range(-7, 8):
+                q = (p[0] + i, p[1] + j)
+                if abs(i) + abs(j) >= 6 and math.hypot(i, j) <= 7.4 and q not in back and q not in used and x0 < q[0] < x1 and y0 < q[1] < y1 and q not in avoid: back[q] = p; queue.append(q)
+    return None
 
 
 def network(b):
@@ -25,21 +42,7 @@ def network(b):
     def gain(s):
         c = (s[0] + 2, s[1] + 2); chests = sum(abs(at(e)[0] - c[0]) < 24.5 and abs(at(e)[1] - c[1]) < 24.5 and e["entity_number"] not in held for e in mall)
         return 1000 * chests + sum(n for (i, j), n in count.items() if (i, j) not in covered and abs(5 * i + 2.5 - c[0]) < 52 and abs(5 * j + 2.5 - c[1]) < 52)
-    def wired(s):                                              # shortest chain of new poles to one that stands
-        start = [(x, y) for x in range(s[0] - 1, s[0] + 5) for y in range(s[1] - 1, s[1] + 5) if not (s[0] <= x < s[0] + 4 and s[1] <= y < s[1] + 4) and (x, y) not in used]
-        back = {p: None for p in start}; queue = list(start)
-        for p in queue:
-            end = next((n for n, q in poles.items() if math.dist((p[0] + .5, p[1] + .5), q) <= 7.4), None)
-            if end is not None:
-                way = [p]
-                while back[way[-1]]: way.append(back[way[-1]])
-                return way, end
-            if len(queue) > 9000: return None
-            for i in range(-7, 8, 1):
-                for j in range(-7, 8, 1):
-                    q = (p[0] + i, p[1] + j)
-                    if (abs(i) + abs(j) >= 6) and math.hypot(i, j) <= 7.4 and q not in back and q not in used and x0 < q[0] < x1 and y0 < q[1] < y1 and not (s[0] <= q[0] < s[0] + 4 and s[1] <= q[1] < s[1] + 4): back[q] = p; queue.append(q)
-        return None
+    def wired(s): return chain(used, poles, b.ring, [(x, y) for x in range(s[0] - 1, s[0] + 5) for y in range(s[1] - 1, s[1] + 5)], {(s[0] + i, s[1] + j) for i in range(4) for j in range(4)})
     def put(name, x, y, w):
         n = len(b.ents) + 1; e = {"entity_number": n, "name": name, "position": {"x": x + w / 2, "y": y + w / 2}, "_s": STAGE}; b.ents.append(e); b.part[n] = "network"
         for i in range(w):

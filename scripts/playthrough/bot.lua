@@ -400,6 +400,12 @@ local function finish(o, j)
   end
   local w = (S.short or {})[j]; if w then local z = {}; for i, n in pairs(w) do if i ~= "t" and n >= 10 then z[#z+1] = string.format("%s %d", i, n) end end; lg(string.format("WAIT %d: %d s; %s", j, w.t, table.concat(z, ", "))) end
   lg(string.format("STEP %d of %d placed, score %d s", j, #O, o["end"]))
+  if j == #O and P.circuit then                        -- wires and settings of the circuit mall: the player pastes the blueprint over it once more
+    local v = game.create_inventory(1); v.insert("blueprint"); local ok = v[1].import_stack(P.circuit.string)
+    v[1].build_blueprint{surface=s, force="player", position={0,0}, build_mode=defines.build_mode.normal}; local gh = s.find_entities_filtered{type="entity-ghost"}
+    lg("CIRCUIT import " .. ok .. " ghosts " .. #gh); for i = 1, math.min(5, #gh) do lg("GHOST " .. gh[i].ghost_name .. " " .. gh[i].position.x .. "," .. gh[i].position.y) end
+    S.auto = {}; for _, z in pairs(s.find_entities_filtered{name="selector-combinator"}) do S.auto[#S.auto+1] = z end
+  end
 end
 
 local function act()
@@ -505,7 +511,7 @@ local function fly()
       while n > 0 do
         local k = S.left[n]; local q = E[k]; local ok
         for _, p in ipairs(S.ports) do if math.max(math.abs(q.x - p[1]), math.abs(q.y - p[2])) < 52 then ok = true; break end end
-        if ok and q.n ~= "roboport" then
+        if ok and q.n ~= "roboport" and not q.mk2 and (not q.mk or ent[q.mk]) then      -- robots build in any order, so the player places the belt joints
           local way = math.sqrt((q.x - home[1])^2 + (q.y - home[2])^2) / 3.6 / (1 + f.worker_robots_speed_modifier) * 60
           add(q.n, -1); S.air[#S.air+1] = {t + way + 60, k}; S.robots[i] = t + way * 2.3 + 60; S.left[n] = S.left[#S.left]; S.left[#S.left] = nil; n = n - 1; break
         end
@@ -658,6 +664,9 @@ script.on_event(defines.events.on_tick, function(ev)
   if t % 18000 == 0 and t > 0 then
     local st = f.get_item_production_statistics(s); local l = {}
     for _, p in ipairs(PACKS) do local n = st.get_input_count(p); l[#l+1] = string.format("%.0f", (n - (S.rates[p] or 0))/5); S.rates[p] = n end
+    if S.auto and S.auto[1] then local have = {}; for _, c in pairs(s.find_entities_filtered{name="steel-chest", position=S.auto[1].position, radius=45}) do for _, x in pairs(c.get_inventory(defines.inventory.chest).get_contents()) do have[x.name] = (have[x.name] or 0) + x.count end end
+      local m, k, no = 0, 0, {}; for i, n in pairs(P.circuit.want) do m = m + 1; if (have[i] or 0) >= n * 0.9 then k = k + 1 else no[#no+1] = i .. " " .. (have[i] or 0) end end; local w = {}; for i, n in pairs(have) do if not P.circuit.want[i] then w[#w+1] = i .. " " .. n end end
+      lg("AUTO " .. k .. " of " .. m .. " stocked; not " .. table.concat(no, ", ") .. " | materials " .. table.concat(w, ", ")) end
     lg(string.format("RATE %s | nil " .. (S.nbad or 0) .. " | orders %d/%d pieces %d machines %d | ore %d hand %d belt %d | kW %d load %.2f | drills %d+%d | %s | coal by hand %d times, %d s of walking | flown %d | time: %s", table.concat(l, " "), S.done, #O, S.placed, #S.mach, S.mined, S.hand, S.belt, S.supply or 0, S.load or 0, S.drills, S.burners, f.current_research and f.current_research.name or "-", S.coals or 0, S.coal or 0, S.flown or 0, names()))
     if S.done < 14 then local z = {}; for _, m in pairs(S.by.smelt or {}) do if m.dr then local o = m.e.get_output_inventory()[1]; local i = m.e.get_inventory(defines.inventory.crafter_input)[1]; local u = m.e.get_fuel_inventory()[1]
       z[#z+1] = string.format("%s %d>%s%d f%d s%d", m.dr:sub(1, 2), i.valid_for_read and i.count or 0, o.valid_for_read and o.name:sub(1, 2) or "", o.valid_for_read and o.count or 0, u.valid_for_read and u.count or 0, m.e.status) end end; lg("  furnaces " .. table.concat(z, ", ")) end

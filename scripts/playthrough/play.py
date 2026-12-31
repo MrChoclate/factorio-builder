@@ -108,14 +108,14 @@ def plan(b, r):
     sa = free[0][1:]; sf = next(q[1:] for q in free if max(abs(q[1] - sa[0]), abs(q[2] - sa[1])) >= 4)
     xs, ys = [e["position"]["x"] for e in E], [e["position"]["y"] for e in E]
     return dict(ents=ents, orders=orders, techs=techs, T=T, R=recipes, RI=RI, carry=carry, belts=[q for q in starts[0] if q[0] in S.SOLID], fluids=starts[1], SA=[sa[0] + .5, sa[1] + .5], SF=[sf[0] + 1, sf[1] + 1],
-                box=[min(xs), min(ys), max(xs), max(ys)])
+                box=[min(xs), min(ys), max(xs), max(ys)], circuit=b.circuit)
 
 
 def main(a):
     opt = {k: a[a.index(k) + 1] for k in ("--out", "--last") if k in a}; game, file, minutes = a[0], a[1], int(a[2])
     doc = json.load(open(file)); g = S.Game()
     if "--last" in opt: doc["steps"] = doc["steps"][:int(opt["--last"])]
-    b = ST.Base(g, doc); r = ST.run(b)
+    b = ST.Base(g, doc); r = ST.run(b); b.circuit = doc.get("circuit")
     d = os.path.abspath(opt.get("--out", "playthrough-out")); shutil.rmtree(d, ignore_errors=True); mod = d + "/mods/bot"; os.makedirs(mod)
     json.dump({"name": "bot", "version": "0.0.1", "title": "t", "author": "t", "factorio_version": "2.1", "dependencies": ["base", "space-age"]}, open(mod + "/info.json", "w"))
     shutil.copy(HERE + "/bot.lua", mod + "/control.lua")
