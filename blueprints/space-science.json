@@ -15,11 +15,11 @@
  "requires": [
   "space-platform",
   "space-science-pack",
-  "electric-energy-distribution-2"
+  "efficiency-module"
  ],
  "steps": [
   "Launch a space platform starter pack, then paste this on the new platform with the two hubs exactly on top of each other.",
-  "It needs about 170 more platform foundations and the buildings, 5 rockets in all; the hub asks for them by itself.",
+  "It needs about 110 more platform foundations and the buildings, 4 rockets in all; the hub asks for them by itself. It takes up to 30 minutes to reach full speed.",
   "On Nauvis, set the cargo landing pad to request space science packs."
  ],
  "expansion": "The inner planets ship is a separate platform, so this one keeps making science all the time.",

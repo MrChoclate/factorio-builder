@@ -2,7 +2,7 @@
 """Build the platforms in orbit in a headless Factorio, measure them, then fly the ship around the inner planets.
 Usage: python3 scripts/test_space.py <factorio dir> [minutes] [space-science inner-ship]
 PARK is the minutes parked at each planet of ROUTE (default 1, vulcanus,fulgora,gleba). SEED=1 starts with a full hub, LEVEL is the turret damage research, TRACE=1 and DETAIL=1 print more.
-SHIP=<file> flies another ship blueprint instead, without marking it as tested."""
+SHIP=<file> or SCIENCE=<file> tests another blueprint instead, without marking it as tested."""
 import json, os, re, shutil, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
@@ -178,13 +178,15 @@ if __name__ == "__main__":
     minutes = int(sys.argv[2]) if len(sys.argv) > 2 else 45
     bp = {i: open(os.path.join(ROOT, "blueprints", i + ".txt")).read().strip() for i in ("space-science", "inner-ship")}
     if os.environ.get("SHIP"): bp["inner-ship"] = open(os.environ["SHIP"]).read().strip()  # compare with another ship
+    if os.environ.get("SCIENCE"): bp["space-science"] = open(os.environ["SCIENCE"]).read().strip()  # or another science platform
     route = os.environ.get("ROUTE", "vulcanus,fulgora,gleba").split(",")
     def one(i):
         lua = LUA.replace("@BP@", json.dumps(bp)).replace("@FLY@", os.environ.get("FLY", "1")).replace("@MAGS@", os.environ.get("MAGS", "0")).replace("@STOCK@", os.environ.get("STOCK", "500")).replace("@START@", os.environ.get("START", "450")).replace("@SEED@", "true" if os.environ.get("SEED") else "false").replace("@TRACE@", "true" if os.environ.get("TRACE") else "false").replace("@PARK@", os.environ.get("PARK", "1")).replace("@ROUTE@", ", ".join(f'"{x}", "nauvis"' for x in route)).replace("@LEVEL@", os.environ.get("LEVEL", "5")).replace("@IDS@", '{"%s"}' % i).replace("@LINE@", "true" if os.environ.get("LINE") else "false").replace("@DETAIL@", "true" if os.environ.get("DETAIL") else "false")
         out = factorio(sys.argv[1], lua, minutes * 3600 + 1)
         ok = not any(w in l for l in out for w in ("GHOST LEFT", "REMOVES", "NOT CONNECTED", "DESTROYED", "rror"))
         if i == "space-science":
-            rate = re.findall(r"space-science-pack \+([\d.]+)", "\n".join(out)); steady = [float(x) for x in rate[1:]]; ok = ok and sum(steady) / len(steady) >= 58
+            rate = re.findall(r"space-science-pack \+([\d.]+)", "\n".join(out)); steady = [float(x) for x in rate[6:] or rate[-1:]]  # after 30 min: the first stocks take time to fill
+            ok = ok and sum(steady) / len(steady) >= 58
         else:  # back at Nauvis from every planet without losing a single building
             stops = re.findall(r" at (\w+) minute [\d.]+ lost (\d+)", "\n".join(out))
             names = [n for n, _ in stops]
@@ -198,7 +200,7 @@ if __name__ == "__main__":
         print("\n".join(lines))
     done = json.load(open(path)) if os.path.exists(path) else {}
     for i, (_, ok) in res.items():
-        if i in bp and not (i == "inner-ship" and os.environ.get("SHIP")):
+        if i in bp and not os.environ.get({"inner-ship": "SHIP", "space-science": "SCIENCE"}[i]):
             done.pop(i, None)
             if ok: done[i] = bp[i]
     json.dump(done, open(path, "w"), indent=1)

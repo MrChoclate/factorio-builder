@@ -8,8 +8,9 @@ ASSEMBLER = "assembling-machine-2"   # 4 of them make exactly 60 space science p
 CHUNKS_KEPT = 6                      # chunks of each kind kept in the hub (each uses a slot)
 STOCK = {"iron-ore": 200, "carbon": 200, "ice": 200, "iron-plate": 200, "firearm-magazine": 1000, "space-science-pack": 2000,
          "oxide-asteroid-chunk": 12}
-PANELS_FIRST = 8                     # solar panels on the science platform
-PANEL_SPOTS = [(-9 + 3 * i, -11) for i in range(6)] + [(-9 + 3 * i, -14) for i in (2, 3, 1, 4, 0, 5)]
+SCIENCE_MODULES = 2                  # efficiency modules in each machine of the science platform
+PANELS_FIRST = 4                     # solar panels on the science platform
+PANEL_SPOTS = [(-7, -8), (5, -8)] + [(-4 + 3 * i, -11) for i in range(3)] + [(-7, -11), (5, -11)]
 # the ship
 SHIP_STOCK = {"iron-ore": 200, "carbon": 200, "ice": 200, "firearm-magazine": 500}
 SHIP_CHUNKS = {"metallic": 6, "carbonic": 2, "oxide": 3}  # kept in the hub, where each takes a slot
@@ -86,18 +87,19 @@ class Platform(BP):
 
 def science(p):
     p.stock = STOCK
+    eff = {"items": modules("efficiency-module", SCIENCE_MODULES)} if SCIENCE_MODULES else {}
     for i, (chunk, item) in enumerate([("metallic", "iron-ore"), ("carbonic", "carbon"), ("oxide", "ice")]):
         x = -4 + 2 * i
-        p.box("crusher", x, -8, 2, 3, recipe=f"{chunk}-asteroid-crushing")
+        p.box("crusher", x, -8, 2, 3, recipe=f"{chunk}-asteroid-crushing", **eff)
         p.arm(x, -5, S, item); p.arm(x + 1, -5, N)
-    p.box("electric-furnace", 2, -8, 3, 3)
+    p.box("electric-furnace", 2, -8, 3, 3, **eff)
     p.arm(2, -5, S, "iron-plate")
     p.ents[-1].update(only("iron-ore"))
     p.arm(3, -5, N)
     for x, ring, out, inn in ((-8, -5, W, E), (5, 4, E, W)):  # out: direction away from the hub
         for y in (-5, -2):
             r = "space-science-pack"
-            p.box(ASSEMBLER, x, y, 3, 3, recipe=r)
+            p.box(ASSEMBLER, x, y, 3, 3, recipe=r, **eff)
             a = y + (1 if y == -5 else 0)
             p.arm(ring, a, inn, r); p.arm(ring, a + 1, out)
         c = p.box("asteroid-collector", x, 2, 3, 3, out, control_behavior={"circuit_set_filters": True})
@@ -106,24 +108,16 @@ def science(p):
         i = p.box("inserter", ring, 3, 1, 1, out, use_filters=True, control_behavior={"circuit_set_filters": True})
         p.collectors = getattr(p, "collectors", []) + [i, c]
     # wanted chunks = limit - stock, sent to the collectors as filters
-    # third collector, further out and only for ice, the scarcest chunk around Nauvis; it feeds a short belt
-    p.box("asteroid-collector", 10, -1, 3, 3, E, **{"chunk-filter": [{"index": 1, "name": "oxide-asteroid-chunk"}]})
-    p.floor -= {(12, y) for y in (-1, 0, 1)}
-    p.arm(9, 1, E); p.belt((8, 1), (5, 1)); p.arm(4, 1, E, "oxide-asteroid-chunk")
-    p.floor |= {(x, 1) for x in range(5, 10)}
-    a = p.box("arithmetic-combinator", 5, -8, 2, 1, E, control_behavior={"arithmetic_conditions": {
+    a = p.box("arithmetic-combinator", 1, 4, 2, 1, E, control_behavior={"arithmetic_conditions": {
         "first_signal": {"type": "virtual", "name": "signal-each"}, "second_constant": -1, "operation": "*",
         "output_signal": {"type": "virtual", "name": "signal-each"}}})
     k = p.box("constant-combinator", 4, 0, 1, 1, control_behavior={"sections": {"sections": [{"index": 1, "filters": [
         {"index": i + 1, "name": f"{c}-asteroid-chunk", "quality": "normal", "comparator": "=", "count": CHUNKS_KEPT}
         for i, c in enumerate(("metallic", "carbonic", "oxide"))]}]}})
-    near = p.tile[2, -5]  # the hub itself is too far for one wire
-    p.wires.append([near["entity_number"], RED, a["entity_number"], RED])
+    p.red(a)
     n = [k["entity_number"]] + [c["entity_number"] for c in p.collectors]
     p.wires.append([a["entity_number"], OUT_GREEN, n[0], GREEN])
     p.wires += [[a, GREEN, b, GREEN] for a, b in zip([n[0], n[1], n[0], n[3]], n[1:])]
-    p.subs = [p.box("substation", x, -7, 2, 2) for x in (-6, 5)]
-    p.wires.append([p.subs[0]["entity_number"], 5, p.subs[1]["entity_number"], 5])
     for x, y in PANEL_SPOTS[:PANELS_FIRST]:
         p.box("solar-panel", x, y, 3, 3)
 
@@ -227,9 +221,9 @@ META = {
         "summary": "60 space science per minute from asteroids alone.",
         "inputs": [],
         "outputs": [{"item": "space-science-pack", "per_min": 60, "where": "in the hub; stops at 2,000 in stock"}],
-        "requires": ["space-platform", "space-science-pack", "electric-energy-distribution-2"],
+        "requires": ["space-platform", "space-science-pack", "efficiency-module"],
         "steps": ["Launch a space platform starter pack, then paste this on the new platform with the two hubs exactly on top of each other.",
-                  "It needs about 170 more platform foundations and the buildings, 5 rockets in all; the hub asks for them by itself.",
+                  "It needs about 110 more platform foundations and the buildings, 4 rockets in all; the hub asks for them by itself. It takes up to 30 minutes to reach full speed.",
                   "On Nauvis, set the cargo landing pad to request space science packs."],
         "expansion": "The inner planets ship is a separate platform, so this one keeps making science all the time."},
     "inner-ship": {"title": "Inner planets ship", "stage": "space", "order": 20,
