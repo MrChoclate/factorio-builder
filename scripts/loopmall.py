@@ -8,10 +8,11 @@ products back on the loop, and arms with filters collect the products in chests.
 """
 import math, os
 from automall import GAME, WET, FIXED, RED, GREEN, ORED, OGREEN, COPPER, EACH, C, R, G, signals
-RAW = ("iron-plate", "copper-plate", "steel-plate", "stone", "stone-brick", "coal", "sulfur", "plastic-bar", "iron-gear-wheel", "electronic-circuit", "advanced-circuit", "battery", "engine-unit", "concrete")
+RAW = ("iron-plate", "copper-plate", "steel-plate", "stone", "stone-brick", "coal", "sulfur", "plastic-bar", "electronic-circuit", "advanced-circuit", "battery", "concrete")      # gears and engines are made here: the belts that carry them in the base are often empty
+FIXED = {**FIXED, "iron-gear-wheel": ("assembling-machine-3", {"iron-plate": 2}, None)}
 CLOCK, REST = 360, 100
 N, E, S, W = 0, 4, 8, 12
-FAR = {"iron-plate": 200, "copper-plate": 150, "steel-plate": 200, "concrete": 200, "electronic-circuit": 200, "iron-gear-wheel": 150}      # on the way and in the chests of the mall together; 100 of the others
+FAR = {"iron-plate": 200, "copper-plate": 150, "steel-plate": 200, "concrete": 200, "electronic-circuit": 200, }      # on the way and in the chests of the mall together; 100 of the others
 
 
 def wanted(products, stock=10):
@@ -56,7 +57,7 @@ def build(products, makers=int(os.environ.get("MAKERS", 3)), partcells=int(os.en
         gate = dict(control_behavior={"circuit_enabled": True, "circuit_condition": dict(first_signal=C, constant=CLOCK - REST, comparator="<")}) if not recipe else {}
         i = fast(ax, y, back, **gate); p = pole(ax, y + 1)
         if recipe:
-            n = 10 if recipe == "refined-concrete" else 5; o = fast(ax, y + 2, d, control_behavior={"circuit_enabled": True, "circuit_condition": dict(first_signal={"name": recipe}, constant=n, comparator="<")}); m = add(machine, mx, y + 1.5, direction=0, recipe=recipe); return o
+            n = {"refined-concrete": 10, "iron-gear-wheel": 14}.get(recipe, 5); o = fast(ax, y + 2, d, control_behavior={"circuit_enabled": True, "circuit_condition": dict(first_signal={"name": recipe}, constant=n, comparator="<")}); m = add(machine, mx, y + 1.5, direction=0, recipe=recipe); return o
         fast(ax, y + 2, d); m = add(machine, mx, y + 1.5, direction=0, control_behavior={"set_recipe": True, "input_networks": G}); bx = 2.5 if west else 14.5
         rank = {j: len(order) - order.index(j) for j in items}
         P = add("constant-combinator", bx + (0 if west else 1), y + .5 if not west else y + .5, control_behavior=signals(rank)) if not west else add("constant-combinator", 3.5, y + 2.5, control_behavior=signals(rank))
@@ -69,11 +70,11 @@ def build(products, makers=int(os.environ.get("MAKERS", 3)), partcells=int(os.en
     far = []; top = 0; y = top + 1
     for g in groups[:-1]: cell(True, y, g); y += 3
     hub = y + 3; bottom = hub + 2
-    # materials: the mixed belt x=3 comes up from the south, one arm empties its end into a chest, three arms keep some of each on the loop, over a stub that joins the outer lane
-    hubs = []; stub = {}; read = {"circuit_enabled": False, "circuit_read_hand_contents": True, "circuit_contents_read_mode": 2}; few = {i: 4 for i in RAW}; few.update({"iron-plate": 18, "iron-gear-wheel": 14, "electronic-circuit": 14, "steel-plate": 10, "copper-plate": 10, "advanced-circuit": 8, "stone-brick": 8, "concrete": 10, "plastic-bar": 5})
-    fast(4, hub, W); ch = add("steel-chest", 5.5, hub + .5); outs = [fast(5, hub - 1, S), fast(5, hub + 1, N)]; pole(6, hub + 1); pole(4, hub + 1)
-    for x, v in [(5, -2), (6, -2), (7, -2), (5, 2), (6, 2), (7, 2)]: stub[x, v] = add("fast-transport-belt", x + .5, hub + v + .5, direction=E)
-    for t in ((6, -2), (6, 2)): ents[stub[t] - 1]["control_behavior"] = read      # what waits to join the loop counts as well
+    # materials: the mixed belt x=3 comes up from the south, two arms empty its end into a chest, two more keep some of each on the loop, over a stub that joins the outer lane
+    hubs = []; stub = {}; read = {"circuit_enabled": False, "circuit_read_hand_contents": True, "circuit_contents_read_mode": 2}; few = {i: 4 for i in RAW}; few.update({"iron-plate": 24, "iron-gear-wheel": 14, "electronic-circuit": 14, "steel-plate": 10, "copper-plate": 10, "advanced-circuit": 8, "stone-brick": 8, "concrete": 10, "plastic-bar": 5})
+    fast(4, hub, W); ch = add("steel-chest", 5.5, hub + .5); fast(5, hub - 1, N); outs = [fast(6, hub, W), fast(5, hub + 1, N)]; pole(6, hub - 1); pole(4, hub + 1)
+    for x, v, d in [(3, -1, N), (3, -2, E), (4, -2, E), (5, -2, E), (7, 0, S), (7, 1, S), (5, 2, E), (6, 2, E), (7, 2, E)]: stub[x, v] = add("fast-transport-belt", x + .5, hub + v + .5, direction=d)
+    for t in ((7, 0), (6, 2)): ents[stub[t] - 1]["control_behavior"] = read      # what waits to join the loop counts as well
     # out: what the loop is short of and the chest has. Back into the chest: what the loop has too much of, or parts of an old recipe would fill it
     low_ = {**few, **parts}; each = lambda op: {"arithmetic_conditions": dict(first_signal=EACH, second_signal=EACH, operation=op, output_signal=EACH, first_signal_networks=R, second_signal_networks=G)}
     q = add("constant-combinator", .5, hub - 1.5, control_behavior=signals(low_)); a = add("arithmetic-combinator", 1.5, hub - 1, direction=0, control_behavior=each("-")); d = add("decider-combinator", 2.5, hub - 1, direction=0, control_behavior={"decider_conditions": {"conditions": [
@@ -81,12 +82,15 @@ def build(products, makers=int(os.environ.get("MAKERS", 3)), partcells=int(os.en
     wire(q, RED, a, RED); wire(a, ORED, d, RED); wire(ch, GREEN, d, GREEN); setf = {"circuit_set_filters": True, "circuit_enabled": False}
     for o in outs: ents[o - 1].update(use_filters=True, control_behavior=setf); wire(d, ORED, o, RED)
     q2 = add("constant-combinator", .5, hub + 1.5, control_behavior=signals({**{i: 1000 for i in [*target, *FIXED]}, **{i: n + 3 for i, n in low_.items()}})); a2 = add("arithmetic-combinator", 1.5, hub + 2, direction=0, control_behavior={"arithmetic_conditions": dict(first_signal=EACH, second_signal=EACH, operation="-", output_signal=EACH, first_signal_networks=G, second_signal_networks=R)})
-    back = add("long-handed-inserter", 7.5, hub + .5, direction=E, use_filters=True, control_behavior=setf); wire(q2, RED, a2, RED); wire(a2, ORED, back, RED); hubs = [(ch, a), (ch, a2)]
+    back = add("long-handed-inserter", 7.5, hub - 1.5, direction=E, use_filters=True, control_behavior=setf); wire(q2, RED, a2, RED); wire(a2, ORED, back, RED); hubs = [(ch, a), (ch, a2)]
     pole(2, hub)
     # the other side: the cell with lubricant, explosives, refined concrete, then the product chests
     ends = {}; y = top + 2; cell(False, y, groups[-1]); ends["lubricant"] = (12, y - 1); y += 4
     fixed = []
-    for i, (mach, _, _) in FIXED.items(): fixed.append(cell(False, y, None, i, mach)); ends[i] = (12 if mach[0] == "a" else 11, y - 1); y += 4
+    for i, (mach, _, fluid) in FIXED.items():
+        fixed.append(cell(False, y, None, i, mach)); y += 4 if fluid else 3
+        if fluid: ends[i] = (12 if mach[0] == "a" else 11, y - 5)
+    y += 1
     alone = [i for i in stock if i not in both]; lots = [[i] for i in both] + [alone[k:k + 5] for k in range(0, len(alone), 5)]; chests = []
     r = y
     while lots:
@@ -111,7 +115,7 @@ def build(products, makers=int(os.environ.get("MAKERS", 3)), partcells=int(os.en
             p = ents[g_ - 1]["position"]
             while abs(p["y"] - ents[at - 1]["position"]["y"]) > 6: nxt = ring[8, int(ents[at - 1]["position"]["y"]) + 6]; wire(at, colour, nxt, colour); at = nxt
             wire(at, colour, g_, slot)
-    carry(eye, RED, [(c, RED) for c, _ in chests]); carry(eye, GREEN, [(a, GREEN) for _, a in hubs] + [(a, GREEN) for _, a in chests if a] + [(o, GREEN) for o in fixed] + [(stub[6, -2], GREEN), (stub[6, 2], GREEN)])
+    carry(eye, RED, [(c, RED) for c, _ in chests]); carry(eye, GREEN, [(a, GREEN) for _, a in hubs] + [(a, GREEN) for _, a in chests if a] + [(o, GREEN) for o in fixed] + [(stub[7, 0], GREEN), (stub[6, 2], GREEN)])
     M, i = far[0]; at = lambda x, y: next(e["entity_number"] for e in ents if e["position"] == dict(x=x + .5, y=y + .5)); wire(at(7, 1), RED, i, RED); wire(L, ORED, at(7, 2), RED); wire(at(7, 2), RED, at(10, 3), RED); wire(at(10, 3), RED, M, RED)
     return ents, wires, target, ends, (3, hub), hubs[0][0], low
 
@@ -129,7 +133,7 @@ def belts(b, root, stops, extra=()):
             v = VEC[(e.get("direction", 0) or 0) % 16]; fed.add((t[0] + v[0], t[1] + v[1]))
     free = lambda t: t not in b.tile and t not in extra and x0 < t[0] < x1 and y0 < t[1] < y1
     ways = lambda t, v, i: b.tile.get((t[0] - v[0] * i, t[1] - v[1] * i), {})
-    tree = {}; todo = dict(stops); done = []; heads = []; span = 7
+    tree = {}; todo = {i: dict(l) for i, l in stops.items()}; done = []; heads = []; span = 7
 
     def join(t, d):                                             # tiles from which a belt can push onto this one from the side
         return [((t[0] - VEC[k][0], t[1] - VEC[k][1]), k) for k in ((d + 4) % 16, (d + 12) % 16)]
@@ -158,8 +162,10 @@ def belts(b, root, stops, extra=()):
                 if e.get("name") == "fast-underground-belt" and ((e.get("direction", 0) or 0) - d) % 8 == 0: break
                 if free(z) and i > 1 and z not in fed: go(((z[0] - v[0], z[1] - v[1]), d), c + 2.2, [(t, "output", d), (z, "input", d)])
         assert found, ("no way for the mixed belt to", list(todo))
-        q, i = found; t, d = q; a = todo.pop(i)[t]; new = [(t, "belt", d)]; heads.append(t)
+        q, i = found; t, d = q; tap = t; a = todo[i][t]; new = [(t, "belt", d)]
         while back[q]: q, l = back[q]; new += l
+        if a[0] in {n[0] for n in new} or len({n[0] for n in new}) < len(new): del todo[i][tap]; continue      # the way would cross the arm or itself
+        todo.pop(i); heads.append(tap)
         last = new[-1]; v = VEC[last[2]]; joined = (last[0][0] + v[0], last[0][1] + v[1])
         if joined in heads: heads.remove(joined)               # the branch goes on from its first belt
         for t, kind, d in new:
@@ -175,7 +181,7 @@ def sources(b):
     from automall import VEC, STAGE
     now = [e for e in b.ents if e["_s"] < STAGE]; f = flow.trace(Z.Game(), [{**e, "entity_number": i + 1} for i, e in enumerate(now)], None, Q.supplied(b)); out = {}
     for item in RAW:
-        bit = f.b(item); l = [parts[0][0] for k, parts in f.belt.items() if "transport-belt" in f.ents[k]["name"] and (f.have[parts[0][1]] | f.have[parts[0][2]]) & bit]
+        bit = f.b(item); l = [parts[0][0] for k, parts in f.belt.items() if "transport-belt" in f.ents[k]["name"] and ((f.have[parts[0][1]] | f.have[parts[0][2]]) & bit if item not in ("coal", "stone") else f.have[parts[0][1]] == f.have[parts[0][2]] == bit)]      # coal or stone that shares a belt is only there while the furnaces take it
         makers = {e["entity_number"] for e in now if e.get("recipe") == item}; l += [t for t, e in b.tile.items() if e["entity_number"] in makers]; m = out[item] = {}
         for t in l:
             for d, v in VEC.items():

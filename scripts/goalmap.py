@@ -24,6 +24,8 @@ if __name__ == "__main__":
         if not name: continue
         X = bl.box; X = (34, -3, 41, 4) if k == "pad" else X; cx, cy = at(x + (X[0] + X[2] + 1) / 2, y + (X[1] + X[3] + 1) / 2); f = font(30 if bl.bp and X[3] - X[1] > 12 else 24); t = d.textbbox((cx, cy), name, font=f, anchor="mm")
         d.rectangle((t[0] - 5, t[1] - 4, t[2] + 5, t[3] + 4), fill=(20, 20, 24)); d.text((cx, cy), name, font=f, anchor="mm", fill=(255, 255, 255))
+    if getattr(b, "auto", None):
+        q = [e["position"] for e in b.ents if e["name"] in ("selector-combinator", "decider-combinator")]; cx, cy = at(sum(p["x"] for p in q) / len(q), min(p["y"] for p in q) + 12); f = font(24); t = d.textbbox((cx, cy), "circuit mall", font=f, anchor="mm"); d.rectangle((t[0] - 5, t[1] - 4, t[2] + 5, t[3] + 4), fill=(20, 20, 24)); d.text((cx, cy), "circuit mall", font=f, anchor="mm", fill=(255, 255, 255))
     x = 12
     for s, t in ((1, "start, mall"), (2, "red, green"), (3, "ammo, steel"), (4, "blue"), (5, "robots"), (6, "purple"), (7, "upgrades"), (8, "yellow"), (9, "rocket/min"), (10, "second mall"), (goalbase.RING, "ring, wall")):
         d.rectangle((x, 14, x + 26, 40), fill=STAGE[s]); d.text((x + 36, 27), t, font=font(24), anchor="lm", fill=(255, 255, 255)); x += 175

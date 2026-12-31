@@ -3,7 +3,7 @@
  "title": "Whole base 1: bootstrap and mall",
  "stage": "start",
  "order": 1,
- "summary": "Keep the wood chest of the mall filled by hand: it makes the small poles and wooden chests. Starts with one assembler and one furnace: ten tiny steps with burner drills, whose products you collect by hand, then the first smelters on electric drills and the mall. The estimated time to build the whole base is 6 h 19 min.",
+ "summary": "Keep the wood chest of the mall filled by hand: it makes the small poles and wooden chests. Starts with one assembler and one furnace: ten tiny steps with burner drills, whose products you collect by hand, then the first smelters on electric drills and the mall. The estimated time to build the whole base is 4 h 54 min.",
  "outputs": [
   {
    "item": "automation-science-pack",
@@ -40,7 +40,7 @@
   {
    "item": "stone",
    "per_min": 60,
-   "where": "west side, belt 13 of 13 from the north"
+   "where": "north side, belt 3 of 4 from the west"
   },
   {
    "item": "water",

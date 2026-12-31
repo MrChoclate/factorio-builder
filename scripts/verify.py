@@ -39,7 +39,8 @@ def check(g, b, stages, k):
     kinds = Counter(); 
     for m in f.mach:
         if m["ok"] and m["on"] and m.get("fed", 1) < SLOW_BELOW: kinds[m["recipe"] or m["name"], round(m["fed"], 1)] += 1
-    if getattr(b, "auto", None): bad = [q if "(explosives)" not in q[1] and "(refined-concrete)" not in q[1] else ("belt", "circuit mall, checked in the game: " + q[1]) for q in bad]      # what goes round its loop is not known without the game
+    if getattr(b, "auto", None):                               # what goes round the loop of the circuit mall is not known without the game
+        own = {f"at ({e['position']['x'] - o[0]:g}, {e['position']['y'] - o[1]:g})" for o in ((0, 0), b.origin) for e in b.ents if b.part.get(e["entity_number"]) == "late mall"}; bad = [("belt", "circuit mall, checked in the game: " + q[1]) if any(t in q[1] for t in own) else q for q in bad]
     slow += [f"{n} x {r} at {p:.0%} of full speed" for (r, p), n in sorted(kinds.items(), key=str)]
     return bad, slow, f
 

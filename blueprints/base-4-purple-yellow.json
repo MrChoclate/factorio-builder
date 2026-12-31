@@ -3,7 +3,7 @@
  "title": "Whole base 4: military, purple and yellow science",
  "stage": "space",
  "order": 1,
- "summary": "Adds military, purple and yellow science at 60 a minute and turns the early sites into fast ones on the same spot. All sciences but the white one run at the end of this book; that is after an estimated 5 h 32 min.",
+ "summary": "Adds military, purple and yellow science at 60 a minute and turns the early sites into fast ones on the same spot. All sciences but the white one run at the end of this book; that is after an estimated 4 h 52 min.",
  "outputs": [
   {
    "item": "military-science-pack",
@@ -42,6 +42,7 @@
  ],
  "steps": [
   "Every step also holds all steps before it, so paste it over what already stands, in the order of the book. Hold Ctrl+Shift when you paste: later steps replace stone furnaces and yellow belts of the smelters by steel furnaces and red belts on the same spot.",
+  "The first small step places the roboports and turns the chests of the first mall into provider chests. Put the construction robots of the step descriptions into any roboport: they place what is in their reach. Place the spots where one belt joins another from the side yourself, the belt behind the joint first; otherwise one item fills both lanes.",
   "Ore and plates for purple and yellow science come in from the east side.",
   "New belts take 20 to 40 minutes to fill, and the older sciences run slower meanwhile.",
   "The step with the fastest assemblers and modules replaces assemblers on the same spot. The workshop makes them: take them from its chests, and put the modules in by hand if you have no robots.",
@@ -58,17 +59,17 @@
   {
    "item": "iron-ore",
    "per_min": 11940,
-   "where": "west side, belts 3, 5, 7, 8, 9 and 10 of 13 from the north; north side, belt 5 of 6 from the west; east side, belts 2, 3, 5, 8 and 9 of 14 from the north"
+   "where": "west side, belts 3, 5, 7, 8, 9 and 10 of 13 from the north; north side, belt 4 of 4 from the west; east side, belts 2, 3, 5, 8 and 9 of 14 from the north"
   },
   {
    "item": "coal",
    "per_min": 6570,
-   "where": "west side, belt 12 of 13 from the north; north side, belts 1 and 2 of 6 from the west; east side, belts 1, 12, 13 and 14 of 14 from the north"
+   "where": "west side, belt 12 of 13 from the north; north side, belts 1 and 2 of 4 from the west; east side, belts 1, 12, 13 and 14 of 14 from the north"
   },
   {
    "item": "stone",
    "per_min": 2010,
-   "where": "west side, belts 2, 6 and 13 of 13 from the north; north side, belt 6 of 6 from the west; east side, belt 4 of 14 from the north"
+   "where": "west side, belts 2, 6 and 13 of 13 from the north; north side, belt 3 of 4 from the west; east side, belt 4 of 14 from the north"
   },
   {
    "item": "water",
@@ -86,6 +87,6 @@
    "where": "north side, pipe"
   }
  ],
- "power_kw": 140845,
+ "power_kw": 142645,
  "tested": "calculated"
 }

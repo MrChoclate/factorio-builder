@@ -9,7 +9,7 @@ import goalbase as G
 
 
 PLAN = {"steel": 0, "at": 1, "first": 150, "more": [50], "speed": [1, 2]}     # stage before which the first steel smelter gets better furnaces; steps of the stage before the ports; robots with the ports and with the steps after them; steps after the ports that wait for faster robots
-STAGE = int(os.environ.get("STAGE", 10))                                                      # the second mall: 5,500 pieces in one spot. From stage 6 on, robots cost more than they gave: the mall sets the pace there
+STAGE = int(os.environ.get("STAGE", 6))                        # right after the robots: from here on the player's hands are the limit, not the mall
 PORTS, LEAST = int(os.environ.get("PORTS", 18)), 250            # ports at most; pieces that one more port must bring in reach
 CHEST = "passive-provider-chest"
 

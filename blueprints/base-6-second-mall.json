@@ -3,7 +3,7 @@
  "title": "Whole base 6: second mall",
  "stage": "space",
  "order": 3,
- "summary": "Makes every building of Nauvis that needs no space science and that the base itself does not use: rails, signals, substations, solar panels, accumulators, nuclear power, turrets, combinators, storage and more, each into its own chest. The base runs without it.",
+ "summary": "Makes every building of Nauvis that needs no space science and that the base itself does not use: rails, signals, substations, solar panels, accumulators, nuclear power, turrets, combinators, storage and more, from a few assemblers that choose their recipe by circuit. The base runs without it.",
  "outputs": [
   {
    "item": "accumulator",
@@ -205,35 +205,37 @@
   "circuit-network",
   "bulk-inserter",
   "logistics-3",
-  "worker-robots-speed-2"
+  "worker-robots-speed-2",
+  "advanced-combinators"
  ],
  "steps": [
   "Every step also holds all steps before it, so paste it over what already stands, in the order of the book. Hold Ctrl+Shift when you paste: later steps replace stone furnaces and yellow belts of the smelters by steel furnaces and red belts on the same spot.",
-  "The step before the second mall adds eight roboports and turns the chests of the first mall into provider chests. Put the construction robots of the step descriptions into any roboport: they place what is in their reach from the mall while you place the rest.",
-  "Every chest is limited, so the mall stops by itself once it is full. Roboports come from the robots site.",
+  "The second mall is a circuit: six assemblers around a loop of belt take their recipe from the circuit network, always the first thing that is missing. Constant combinators hold the amounts, so change them there if you want more of something.",
+  "One mixed belt feeds it. The inserters that fill this belt all over the base work only while the mall is short of their item. If you place pieces by hand, paste the blueprint once more at the end, so that all wires and conditions are there.",
+  "It fills slowly, over several hours, and stops by itself.",
   "The power plant is part of the steps: 255 steam engines at the end of this book, on coal from the east side."
  ],
  "expansion": "Next step: better modules, and foundries from Vulcanus.",
  "inputs": [
   {
    "item": "copper-ore",
-   "per_min": 8700,
+   "per_min": 8670,
    "where": "west side, belts 1, 4 and 11 of 13 from the north; east side, belts 6, 7, 10 and 11 of 14 from the north"
   },
   {
    "item": "iron-ore",
-   "per_min": 12030,
-   "where": "west side, belts 3, 5, 7, 8, 9 and 10 of 13 from the north; north side, belts 4 and 5 of 6 from the west; east side, belts 2, 3, 5, 8 and 9 of 14 from the north"
+   "per_min": 11940,
+   "where": "west side, belts 3, 5, 7, 8, 9 and 10 of 13 from the north; north side, belt 4 of 4 from the west; east side, belts 2, 3, 5, 8 and 9 of 14 from the north"
   },
   {
    "item": "coal",
-   "per_min": 6930,
-   "where": "west side, belt 12 of 13 from the north; north side, belts 1 and 2 of 6 from the west; east side, belts 1, 12, 13 and 14 of 14 from the north"
+   "per_min": 6900,
+   "where": "west side, belt 12 of 13 from the north; north side, belts 1 and 2 of 4 from the west; east side, belts 1, 12, 13 and 14 of 14 from the north"
   },
   {
    "item": "stone",
-   "per_min": 2070,
-   "where": "west side, belts 2, 6 and 13 of 13 from the north; north side, belts 3 and 6 of 6 from the west; east side, belt 4 of 14 from the north"
+   "per_min": 2010,
+   "where": "west side, belts 2, 6 and 13 of 13 from the north; north side, belt 3 of 4 from the west; east side, belt 4 of 14 from the north"
   },
   {
    "item": "water",
@@ -251,6 +253,6 @@
    "where": "north side, pipe"
   }
  ],
- "power_kw": 161613,
+ "power_kw": 155833,
  "tested": "calculated"
 }

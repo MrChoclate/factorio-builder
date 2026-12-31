@@ -33,7 +33,7 @@
  "steps": [
   "Every step also holds all steps before it, so paste it over what already stands, in the order of the book. Hold Ctrl+Shift when you paste: later steps replace stone furnaces and yellow belts of the smelters by steel furnaces and red belts on the same spot.",
   "The refineries start on basic oil. Step 20 switches them to advanced oil, which the robots need, so research advanced oil processing before you paste it.",
-  "The base places its roboports only before the second mall, in the last book: up to then the mall sets the pace, not your hands. Robots that you put down earlier work too.",
+  "Collect construction robots while you build: the next book starts by placing eighteen roboports, and 150 robots then place most pieces for you.",
   "The power plant is part of the steps: 70 steam engines at the end of this book, on coal from the east side."
  ],
  "expansion": "Go on with the last book.",
@@ -51,12 +51,12 @@
   {
    "item": "coal",
    "per_min": 2400,
-   "where": "west side, belt 12 of 13 from the north; north side, belt 1 of 6 from the west; east side, belts 12 and 13 of 14 from the north"
+   "where": "west side, belt 12 of 13 from the north; north side, belt 1 of 4 from the west; east side, belts 12 and 13 of 14 from the north"
   },
   {
    "item": "stone",
    "per_min": 480,
-   "where": "west side, belts 6 and 13 of 13 from the north"
+   "where": "west side, belt 6 of 13 from the north; north side, belt 3 of 4 from the west"
   },
   {
    "item": "water",
