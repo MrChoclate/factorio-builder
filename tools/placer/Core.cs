@@ -111,13 +111,14 @@ public static class Planner {
     public const double Reach = 9.5;   // the game allows 10 tiles
 
     // left, top, width, height: the game's picture on the screen. The character stands in its middle.
-    public static List<Step> Plan(Blueprint bp, View v, double left, double top, double width, double height, HashSet<int> done, HashSet<string> skip, out int hidden) {
+    public static List<Step> Plan(Blueprint bp, View v, double left, double top, double width, double height, HashSet<int> done, HashSet<string> skip, out int hidden, out int under) {
         double cx = left + width / 2, cy = top + height / 2, tx, ty; v.Tile(cx, cy, out tx, out ty);
-        var steps = new List<Step>(); hidden = 0;
+        var steps = new List<Step>(); hidden = under = 0;
         var todo = new List<int>();
         for (int i = 0; i < bp.Ents.Count; i++) {
             var e = bp.Ents[i]; double d = Math.Sqrt((e.X - tx) * (e.X - tx) + (e.Y - ty) * (e.Y - ty)), sx, sy;
             if (done.Contains(i) || skip.Contains(e.Name) || d > Reach) continue;
+            if (Math.Abs(e.X - tx) < e.W / 2 + 0.5 && Math.Abs(e.Y - ty) < e.H / 2 + 0.5) { under++; continue; }   // where the player stands
             v.Screen(e.X, e.Y, out sx, out sy);
             if (Covered(sx - left, sy - top, width, height)) { hidden++; continue; }
             todo.Add(i);
