@@ -149,9 +149,9 @@ local function feed_machine(m, name, n)               -- n crafts more in this m
       end
     end
   end end
-  if m.starter and seen.starter then return end
+  if m.starter and (seen.starter or seen[m.starter]) then return end
   if ok or next(give) and (function() for _, x in pairs(r.i) do if not x[3] and (give[x[1]] or 0) + inv.get_item_count(x[1]) < x[2] then return false end end return true end)() then
-    if m.starter then seen.starter = true end
+    if m.starter then seen[m.starter] = true end
     job{what="feed", m=m, give=give, name=name, x=m.x, y=m.y}
   end
 end
@@ -258,12 +258,17 @@ need = function(i, n)                                  -- how many are in hand; 
         end
       end
     end
-    if n > 0 and r.hand and (not some or S.starter.r == name or pri == 1 and (S.idle2 or 0) >= 70) and not seen.starter then       -- the first assembler makes what no other machine makes
-      local m = S.starter; local cr = m.e.get_recipe(); local idle = not cr or m.e.status == defines.entity_status.full_output or (not m.e.is_crafting() and crafts_inside(m, R[cr.name]) == 0)
-      if idle or cr.name == name and crafts_inside(m, r) < 3 then
-        local c = S.done < 12 and n or math.max(n, math.min(math.ceil(((agg[i] or 0) - (S.inv[i] or 0))/out), math.ceil(40/r.t * math.min(1, S.rate/6))))
-        feed_machine(m, name, math.min(c, math.max(2, math.ceil((pri == 1 and not isres and 100 or 30)/r.t)), 100))
-      elseif cr.name ~= name then seen.starter = true end
+    if n > 0 and r.hand and (not some or (function() for _, x in ipairs(S.loose) do if x.r == name then return true end end end)() or pri == 1 and (S.idle2 or 0) >= 70) and not seen.starter then       -- the loose assemblers make what no other machine makes
+      local function now(m) local cr = m.e.get_recipe(); return cr and cr.name, not cr or m.e.status == defines.entity_status.full_output or (not m.e.is_crafting() and crafts_inside(m, R[cr.name]) == 0) end
+      local m; for _, x in ipairs(S.loose) do if now(x) == name then m = x end end
+      for _, x in ipairs(S.loose) do local _, idle = now(x); if not m and idle and not seen[x.starter] then m = x end end
+      if m and not seen[m.starter] then
+        local cr, idle = now(m)
+        if idle or crafts_inside(m, r) < 3 then
+          local c = S.done < 12 and n or math.max(n, math.min(math.ceil(((agg[i] or 0) - (S.inv[i] or 0))/out), math.ceil(40/r.t * math.min(1, S.rate/6))))
+          feed_machine(m, name, math.min(c, math.max(2, math.ceil((pri == 1 and not isres and 100 or 30)/r.t)), 100))
+        end
+      elseif not m then for _, x in ipairs(S.loose) do seen[x.starter] = true end end
     end
   end
   depth = depth - 1
@@ -301,6 +306,7 @@ local function think()
   local n = 0
   for j = S.k, #O do
     local o = O[j]
+    if o.strict and j ~= S.k and not o.done then break end              -- yellow science waits for the silo, which needs the same electric engines
     if not o.done and (known(o) or j == S.k) then
       n = n + 1; pri = n; if n > AHEAD then break end
       isres = false; local all = true; local w = wants(o); local pend = {}
@@ -339,7 +345,7 @@ local function think()
         if r and S.by.LAB then
           local left = math.ceil((1 - f.research_progress) * r.research_unit_count)
           local labs = {}; for _, m in ipairs(S.by.LAB) do local short = m.c > S.conn
-            if not short then local iv = m.e.get_inventory(defines.inventory.lab_input); for _, p in pairs(r.research_unit_ingredients) do if iv.get_item_count(p.name) == 0 then short = true end end end
+            if not short and S.done < 17 then local iv = m.e.get_inventory(defines.inventory.lab_input); for _, p in pairs(r.research_unit_ingredients) do if iv.get_item_count(p.name) == 0 then short = true end end end
             if short then labs[#labs+1] = m end end
           table.sort(labs, function(a, b) return a.k < b.k end); while #labs > 24 do labs[#labs] = nil end
           if #labs > 0 then
@@ -383,6 +389,7 @@ local function finish(o, j)
     elseif i == "pumpjack" then S.jacks = S.jacks + n; f.technologies["oil-processing"].researched = true end
   end
   for _, x in pairs(o.m or {}) do local e = ent[x[1]]; local v = e and e.valid and e.get_module_inventory(); if v then for i, n in pairs(x[2]) do v.insert{name=i, count=n} end end end
+  for _, q in ipairs(P.loose) do if q[1] == j then local m = register(0, s.create_entity{name="assembling-machine-1", position={q[2], q[3]}, force="player"}); S.loose[#S.loose+1] = m; m.starter = "loose" .. #S.loose end end      -- more loose assemblers beside the first: until the mall runs, they make what no machine has a belt for
   for _ = 1, o.robots or 0 do S.robots[#S.robots+1] = game.tick end      -- the tick at which each robot is free again
   o.done = true; S.done = S.done + 1; S.od[j] = true
   if o.stop and not S.nocoal then S.nocoal = true; lg("no more coal by hand after step " .. j) end
@@ -452,7 +459,7 @@ local function act()
   local late = S.collect == S.k and game.tick - (S.collectt or 0) > 3600      -- the parts of the next step lie ready a minute long: small jobs nearby wait
   local best, bc
   local cum = 0; for _, j in ipairs(ores) do if S.hand < cum + math.min(j.n, 20) then j.skip = true end; cum = cum + j.n end   -- first things first while ore is scarce
-  for _, j in ipairs(jobs) do if not j.skip and not (j.direct and (j.what == 'take' and not j.h.hand or j.what == 'belt')) and (not only or j.res or j.what == 'ore') and (S.bad[j.key] or 0) < game.tick then local c = (j.x and math.max(0, dist(j.x, j.y) - REACH)/7 or 0) + (j.h and 8/math.min(j.h.n, 8) - 1 or 0) + j.pri*0.3 + j.rank*0.1; if late and j.what == 'take' and j.pri == 1 and not j.res and not j.direct then c = c - 1000 end; if not bc or c < bc then best, bc = j, c end end end
+  for _, j in ipairs(jobs) do if not j.skip and not (j.direct and (j.what == 'take' and not j.h.hand or j.what == 'belt')) and (not only or j.res or j.what == 'ore') and (S.bad[j.key] or 0) < game.tick then local c = (j.x and math.max(0, dist(j.x, j.y) - REACH)/7 or 0) + (j.h and 8/math.min(j.h.n, 8) - 1 or 0) + j.pri*P.pri + j.rank*0.1; if late and j.what == 'take' and j.pri == 1 and not j.res and not j.direct then c = c - 1000 end; if not bc or c < bc then best, bc = j, c end end end
   if not best then
     S.idle2 = (S.idle2 or 0) + 0.5; spend(0.5, "waiting")
     if O[S.k] then                                     -- what the step still lacks while the player has nothing to do
@@ -551,7 +558,7 @@ end
 
 script.on_init(function()
   f = game.forces.player; setup(); S = storage.S; S.share = 0.5; S.rate = 0.5; S.ptr = 0; S.mined = 0; S.lines = {}; S.valves = {}; S.ent = {}; S.od = {}; S.by = {}; S.rates = {}; S.bad = {}; S.hist = {}; S.dr = {}
-  local a = s.create_entity{name="assembling-machine-1", position=P.SA, force="player"}; S.starter = register(0, a)
+  local a = s.create_entity{name="assembling-machine-1", position=P.SA, force="player"}; S.starter = register(0, a); S.starter.starter = "loose1"; S.loose = {S.starter}
   local b = s.create_entity{name="stone-furnace", position=P.SF, force="player"}; register(0, b).starter = false
   stock(); S.pipes = {}
 end)
