@@ -4,14 +4,16 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-public class Pic { public int X, Y, W, H; public int[] P; public int At(int x, int y) { return P[(y - Y) * W + x - X]; } }
+public class Pic { public int X, Y, W, H; public int[] P; public int At(int x, int y) { return P[(y - Y) * W + x - X]; }
+    public Pic Near(int x, int y, int r) { int a = Math.Max(X, x - r), b = Math.Max(Y, y - r), c = Math.Min(X + W, x + r), d = Math.Min(Y + H, y + r); var p = new Pic { X = a, Y = b, W = c - a, H = d - b, P = new int[(c - a) * (d - b)] }; for (int j = 0; j < p.H; j++) Array.Copy(P, (b - Y + j) * W + a - X, p.P, j * p.W, p.W); return p; }
+}
 
 public interface IGame {
     int W { get; } int H { get; }
     Pic Grab(int x, int y, int w, int h);   // the picture of this part of the game, clipped to it
     void Move(int x, int y); void Key(); void Click(); void Escape();
     void Press(int x, int y);   // in one go: button up, mouse to here, button down
-    void Release(); void Free();   // Free: the player may use the mouse
+    void Release(); bool Free();   // Free: the player may use the mouse; false while they do
     int Walk();   // which walking keys are down
     void Wait(int ms);
     void Say(string s); long Now { get; }   // ms
@@ -40,7 +42,8 @@ public class Template {
     }
 }
 // Ghosts that the same item in the hand builds, in the same direction.
-public class Kind { public int[] Hover, Hand; public Template Look; public bool Flips, Checked; public int Fails; public long Until; }
+public class Kind { public int[] Hover, Hand; public Template Look; public bool Flips, Checked, Good;   // Good: has built something
+    public int Fails; public long Until; }
 
 public partial class Finder {
     readonly IGame g; readonly int d, cx, cy; readonly List<Template> known;
