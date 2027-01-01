@@ -3,7 +3,7 @@
  "title": "Whole base 5: one rocket a minute",
  "stage": "space",
  "order": 2,
- "summary": "Adds yellow science, so that all sciences but the white one run at 60 a minute, in the test game after 4 h 35 min, and the rocket silo with four productivity modules and six beacons, and rocket fuel, for one rocket a minute.",
+ "summary": "Adds yellow science, so that all sciences but the white one run at 60 a minute, in the test game after 4 h 30 min, and the rocket silo with four productivity modules and six beacons, and rocket fuel, for one rocket a minute.",
  "outputs": [
   {
    "item": "utility-science-pack",
