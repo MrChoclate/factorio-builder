@@ -101,6 +101,8 @@ def plan(b, r):
     recipes = {n: dict(i=[[a, c, a in g.fluids] for a, c in q["i"].items()], o=q["o"], t=q["t"], hand=any(z in ("crafting", "advanced-crafting") for z in q["cat"]) and not any(a in g.fluids for a in q["i"])) for n, q in g.R.items() if len(q["o"]) == 1}
     RI = {i: g.recipe(i) for i in {a for q in recipes.values() for a in q["o"]} if g.recipe(i) in recipes}
     techs = sorted(r["techs"], key=r["techs"].get)
+    if os.environ.get("ROBOTS", "0") == "1" and {"construction-robotics", "logistic-robotics"} <= set(techs):      # the first hundred robots take nine minutes, the chests that they take from take five
+        techs.remove("construction-robotics"); techs.insert(techs.index("logistic-robotics"), "construction-robotics")
     T = {t: dict(count=g.T[t]["count"], packs=g.T[t]["packs"], pre=g.T[t]["pre"], trig=g.T[t]["trig"], time=g.T[t]["time"]) for t in techs}
     used = {(math.floor(e["position"]["x"]) + a, math.floor(e["position"]["y"]) + c) for e in E for a in range(-3, 4) for c in range(-3, 4)}
     cx, cy = (math.floor(v) for v in b.start)
