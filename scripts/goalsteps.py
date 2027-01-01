@@ -137,7 +137,8 @@ def cut(b, cap=3300, ring=False):
         l = [{**{k: v for k, v in e.items() if k not in ("_up", "_ms")}, "_s": 6, "items": [{"id": {"name": "speed-module", "quality": "normal"}, "items": {"in_inventory": [{"inventory": 4, "stack": i} for i in range(2)]}}]}
              for e in b.ents if e.get("recipe") in plan.get("boost", ("advanced-circuit",)) and "_up" in e and group(b, e) in ("advanced", "frames")]
         n = max(i for i, c in enumerate(out) if c[0] == 6 and "advanced" in c[1]); out.insert(n + plan["first modules"], [6, ["first modules"], l, False])
-    if soon: n = next(i for i, c in enumerate(out) if c[0] == bots["steel"]); out.insert(n, [bots["steel"], ["faster steel"], [{**e, "_s": bots["steel"]} for e in soon], False])
+    if soon:                                                   # before the first step of a stage, or right after the step with this name
+        k = bots["steel"]; n = next(i for i, c in enumerate(out) if c[0] == k or c[1] == [k]); n, k = (n + 1, out[n][0]) if isinstance(k, str) else (n, k); out.insert(n, [k, ["faster steel"], [{**e, "_s": k} for e in soon], False])
     if net: b.parts["ports"] = True; n = next(i for i, c in enumerate(out) if c[0] == net[0]["_s"]) + bots["at"]; split(net, bots, out, n)
     return out
 
@@ -268,6 +269,7 @@ def document(b, cap=3300, silo=99):
     max((x for x in steps if x["stage"] <= 2), key=lambda x: x["id"])["stop_feeding"] = True      # the first real smelters feed the mall now; bringing coal to the bootstrap costs more than it gives
     most = base.limits({k: max(x["materials"].get(k, 0) for x in steps) for k in {k for x in steps for k in x["materials"]}})      # the mall keeps enough of everything for the biggest step
     for i in ("steel-furnace", "assembling-machine-2", "chemical-plant", "fast-splitter", "oil-refinery", "long-handed-inserter", "fast-inserter"): most[i] = sum(x["materials"].get(i, 0) for x in steps)      # they take long to make, so the mall may collect all of them while the player builds
+    most["steel-chest"] = most.get("steel-chest", 0) + max(x["materials"].get("passive-provider-chest", 0) for x in steps)      # the chests that robots can take from are made of them: the first roboports waited five minutes for 43
     most["electric-mining-drill"] = min(most.get("electric-mining-drill", 0), 70)      # in each of two chests: with more, 500 drills piled up and ate the iron of the belts and gears
     for x in steps:
         d = json.loads(zlib.decompress(base64.b64decode(x["blueprint"][1:]))); stock(d["blueprint"]["entities"], most); x["blueprint"] = encode(d)

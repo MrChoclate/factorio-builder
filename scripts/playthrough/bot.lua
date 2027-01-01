@@ -315,6 +315,7 @@ local function think()
       if r and S.by.LAB then
         local left = math.ceil((1 - f.research_progress) * r.research_unit_count)
         local labs = {}; for _, m in ipairs(S.by.LAB) do local short = m.c > S.conn
+            if short and P.lean and S.done > 17 then short = false; local iv = m.e.get_inventory(defines.inventory.lab_input); for _, p in pairs(r.research_unit_ingredients) do if iv.get_item_count(p.name) == 0 then short = true end end end      -- the packs already come by belt
           if not short and S.done < 17 then local iv = m.e.get_inventory(defines.inventory.lab_input); for _, p in pairs(r.research_unit_ingredients) do if iv.get_item_count(p.name) == 0 then short = true end end end
           if short then labs[#labs+1] = m end end
         table.sort(labs, function(a, b) return a.k < b.k end); while #labs > 24 do labs[#labs] = nil end
@@ -654,9 +655,14 @@ script.on_event(defines.events.on_tick, function(ev)
       local q = {}; for i, x in pairs(m.e.get_fluid_contents()) do q[#q+1] = string.format("%.0f %s", x, i) end
       lg(string.format("FLUID %s (%.1f,%.1f) %s: %s", key, m.e.position.x, m.e.position.y, nm[m.e.status] or "?", table.concat(q, ", "))) end end end
   end
-  if t % 108000 == 0 and t > 200000 then local ok, er = pcall(function()
+  if (t % 108000 == 0 or P.probe and t % 18000 == 0) and t > 200000 then local ok, er = pcall(function()
     local function has(b) local c = {}; for q = 1, b.get_max_transport_line_index() do for _, x in pairs(b.get_transport_line(q).get_contents()) do c[#c+1] = (q % 2 == 1 and "L " or "R ") .. x.name end end; table.sort(c); return table.concat(c, "+") end
-    for _, key in ipairs{"automation-science-pack","logistic-science-pack","iron-stick","assembling-machine-1"} do local m = (S.by[key] or {})[#(S.by[key] or {1})]; if m then
+    local ps = {}; for _, key in ipairs{"automation-science-pack","logistic-science-pack","iron-stick","assembling-machine-1"} do ps[#ps+1] = {key, (S.by[key] or {})[#(S.by[key] or {1})]} end
+    if P.probe then local nm = {}; for k, v in pairs(defines.entity_status) do nm[v] = k end
+      for _, r in ipairs{P.probe, "rocket-silo"} do for _, m in pairs(S.by[r] or {}) do local c = {}; for _, x in pairs(m.e.get_inventory(defines.inventory.crafter_input).get_contents()) do c[#c+1] = x.count .. " " .. x.name end
+        lg(string.format("PROBE %s (%.1f,%.1f) %s made %d: ", r, m.e.position.x, m.e.position.y, nm[m.e.status] or "?", m.e.products_finished) .. table.concat(c, ", ")) end end end
+    if P.probe then ps = {}; for _, m in pairs(S.by[P.probe] or {}) do if m.e.status == defines.entity_status.item_ingredient_shortage then ps[#ps+1] = {string.format("%s (%.1f,%.1f)", P.probe, m.e.position.x, m.e.position.y), m} end end end
+    for _, pair in ipairs(ps) do local key, m = pair[1], pair[2]; if m then
       for _, i in pairs(s.find_entities_filtered{type="inserter", position=m.e.position, radius=3}) do if i.drop_target == m.e and i.pickup_target and i.pickup_target.type:find("belt") then
         local b, o, last = i.pickup_target, {}, nil
         for n = 1, 900 do local h = has(b); if h ~= last then o[#o+1] = string.format("%d,%d %s %s", b.position.x, b.position.y, b.type:sub(1,3), h == "" and "empty" or h); last = h end
@@ -664,7 +670,7 @@ script.on_event(defines.events.on_tick, function(ev)
             local dx, dy = ({[0]=0,[4]=-1,[8]=0,[12]=1})[b.direction], ({[0]=1,[4]=0,[8]=-1,[12]=0})[b.direction]
             for k = 1, 9 do local z = s.find_entities_filtered{name=b.name, position={b.position.x+dx*k, b.position.y+dy*k}, radius=0.3}[1]; if z and z.belt_to_ground_type == "input" and z.direction == b.direction then nx = {z}; break end end end
           b = nx and nx[1]; if not b then break end end
-        lg("PATH " .. key .. " " .. (#o > 25 and #o or "") .. " " .. table.concat(o, " < "):sub(1, 1500))
+        lg("PATH " .. key .. " " .. (#o > 25 and #o or "") .. " " .. table.concat(o, " < "):sub(1, P.probe and 3000 or 1500))
       end end end end
   end); if not ok then lg("PATH failed " .. er) end end
   -- machines that have never made anything: what their inserters see
@@ -683,7 +689,7 @@ script.on_event(defines.events.on_tick, function(ev)
       local m, k, no = 0, 0, {}; for i, n in pairs(P.circuit.want) do m = m + 1; if (have[i] or 0) >= n * 0.9 then k = k + 1 else no[#no+1] = i .. " " .. (have[i] or 0) end end; local w = {}; for i, n in pairs(have) do if not P.circuit.want[i] then w[#w+1] = i .. " " .. n end end
       lg("AUTO " .. k .. " of " .. m .. " stocked; not " .. table.concat(no, ", ") .. " | materials " .. table.concat(w, ", ")) end
     do local c = {}; for _, m in pairs(S.by.smelt or {}) do if m.e.valid then local x = math.floor(m.x/12)*12 .. "," .. math.floor(m.y/60)*60; c[x] = c[x] or {}; local q = m.e.status; c[x][q] = (c[x][q] or 0) + 1 end end
-      local w = {}; for x, l in pairs(c) do local z = {}; for q, n in pairs(l) do z[#z+1] = q .. "=" .. n end; w[#w+1] = x .. " " .. table.concat(z, " ") end; lg("SMELT " .. table.concat(w, "; ")) end
+      local w = {}; for x, l in pairs(c) do local z = {}; for q, n in pairs(l) do for k, v in pairs(defines.entity_status) do if v == q then q = k break end end z[#z+1] = q .. "=" .. n end; w[#w+1] = x .. " " .. table.concat(z, " ") end; lg("SMELT " .. table.concat(w, "; ")) end
     do local w = {}; for _, i in ipairs{"advanced-circuit", "speed-module", "productivity-module", "electric-furnace", "rail", "processing-unit", "concrete", "low-density-structure", "assembling-machine-3", "beacon", "roboport", "construction-robot", "electric-engine-unit", "steel-plate", "plastic-bar"} do w[#w+1] = i .. " " .. st.get_input_count(i) end; lg("MADE " .. table.concat(w, ", ")) end
     if game.tick % 180000 < 18000 and S.trips then local w = {}; for k, n in pairs(S.trips) do if n > 20 then w[#w+1] = k .. " " .. math.floor(n) end end; lg("TRIPS " .. table.concat(w, "; ")); S.trips = {} end
     lg(string.format("RATE %s | nil " .. (S.nbad or 0) .. " | orders %d/%d pieces %d machines %d | ore %d hand %d belt %d | kW %d load %.2f | drills %d+%d | %s | coal by hand %d times, %d s of walking | flown %d | time: %s", table.concat(l, " "), S.done, #O, S.placed, #S.mach, S.mined, S.hand, S.belt, S.supply or 0, S.load or 0, S.drills, S.burners, f.current_research and f.current_research.name or "-", S.coals or 0, S.coal or 0, S.flown or 0, names()))
