@@ -302,6 +302,41 @@ local function think()
   -- orders first in line whose things are all in hand can be placed
   agg = {}; local q = 0
   for j = S.k, #O do if not O[j].done and known(O[j]) then q = q + 1; if q > AHEAD then break end; for i, c in pairs(wants(O[j])) do agg[i] = (agg[i] or 0) + c end end end
+  local function research_first()                         -- packs and trigger items
+      isres = true
+      local t = current()
+      if t and P.T[t].trig.item then
+        local i, c = P.T[t].trig.item, P.T[t].trig.count or 1
+        local have = f.get_item_production_statistics(s).get_input_count(i)
+        if have < c then need(i, c - have + (S.inv[i] or 0)) end
+      end
+      -- packs for labs without belts
+      local r = f.current_research; isres = true
+      if r and S.by.LAB then
+        local left = math.ceil((1 - f.research_progress) * r.research_unit_count)
+        local labs = {}; for _, m in ipairs(S.by.LAB) do local short = m.c > S.conn
+          if not short and S.done < 17 then local iv = m.e.get_inventory(defines.inventory.lab_input); for _, p in pairs(r.research_unit_ingredients) do if iv.get_item_count(p.name) == 0 then short = true end end end
+          if short then labs[#labs+1] = m end end
+        table.sort(labs, function(a, b) return a.k < b.k end); while #labs > 24 do labs[#labs] = nil end
+        if #labs > 0 then
+          local per = math.max(1, math.min(math.ceil(left/#labs), math.ceil(600/(r.research_unit_energy/60)))); local pack = 0; for _, p in pairs(r.research_unit_ingredients) do pack = p.name; if (S.inv[p.name] or 0) < math.min(left, per*#labs)*(P.early and S.done < 8 and 0.2 or 0.8) then pack = false; need(p.name, math.min(left, per*#labs)); res[p.name] = 0; break end end
+          table.sort(labs, function(a, b) return a.k < b.k end)
+          local give = {}
+          for _, p in pairs(r.research_unit_ingredients) do give[p.name] = 0 end
+          for q, m in ipairs(labs) do
+            local inv = m.e.get_inventory(defines.inventory.lab_input); local g, full = {}, true
+            if left > 0 and pack then
+              for p in pairs(give) do
+                local c = inv.get_item_count(p)
+                if c < math.max(1, per/2) then local x = need(p, per); if x > 0 then g[p] = x end; if x + c < 1 then full = false end end
+              end
+              if next(g) and full then job{what="feed", m=m, give=g, x=m.x, y=m.y, lab=true} end
+              left = left - per
+            end
+          end
+        end
+      end
+  end
   local place
   local n = 0
   for j = S.k, #O do
@@ -324,6 +359,7 @@ local function think()
           if go then S.collect = j; S.collectt = game.tick end
         end
       end
+      local early = n == 1 and P.early and S.done < 12 and not known(o); if early then research_first(); isres = false end      -- a step that waits for its technology: packs before parts
       direct = not go
       local l = {}; for i, c in pairs(w) do l[#l+1] = {i, c, math.min(1, ((S.inv[i] or 0) + (S.stock[i] and S.stock[i].n or 0))/c)} end
       table.sort(l, function(a, b) if a[3] ~= b[3] then return a[3] < b[3] end return a[1] < b[1] end)       -- what is furthest behind first
@@ -332,41 +368,7 @@ local function think()
       if n == 1 and not place and #jobs > 0 then
         -- trigger technologies and packs come right after the first order
       end
-      if n == 1 then
-        isres = true
-        local t = current()
-        if t and P.T[t].trig.item then
-          local i, c = P.T[t].trig.item, P.T[t].trig.count or 1
-          local have = f.get_item_production_statistics(s).get_input_count(i)
-          if have < c then need(i, c - have + (S.inv[i] or 0)) end
-        end
-        -- packs for labs without belts
-        local r = f.current_research; isres = true
-        if r and S.by.LAB then
-          local left = math.ceil((1 - f.research_progress) * r.research_unit_count)
-          local labs = {}; for _, m in ipairs(S.by.LAB) do local short = m.c > S.conn
-            if not short and S.done < 17 then local iv = m.e.get_inventory(defines.inventory.lab_input); for _, p in pairs(r.research_unit_ingredients) do if iv.get_item_count(p.name) == 0 then short = true end end end
-            if short then labs[#labs+1] = m end end
-          table.sort(labs, function(a, b) return a.k < b.k end); while #labs > 24 do labs[#labs] = nil end
-          if #labs > 0 then
-            local per = math.max(1, math.min(math.ceil(left/#labs), math.ceil(600/(r.research_unit_energy/60)))); local pack = 0; for _, p in pairs(r.research_unit_ingredients) do pack = p.name; if (S.inv[p.name] or 0) < math.min(left, per*#labs)*0.8 then pack = false; need(p.name, math.min(left, per*#labs)); res[p.name] = 0; break end end
-            table.sort(labs, function(a, b) return a.k < b.k end)
-            local give = {}
-            for _, p in pairs(r.research_unit_ingredients) do give[p.name] = 0 end
-            for q, m in ipairs(labs) do
-              local inv = m.e.get_inventory(defines.inventory.lab_input); local g, full = {}, true
-              if left > 0 and pack then
-                for p in pairs(give) do
-                  local c = inv.get_item_count(p)
-                  if c < math.max(1, per/2) then local x = need(p, per); if x > 0 then g[p] = x end; if x + c < 1 then full = false end end
-                end
-                if next(g) and full then job{what="feed", m=m, give=g, x=m.x, y=m.y, lab=true} end
-                left = left - per
-              end
-            end
-          end
-        end
-      end
+      if n == 1 and not early then research_first() end
     end
   end
   -- coal for furnaces that a drill feeds, and for the drill

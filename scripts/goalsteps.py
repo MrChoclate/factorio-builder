@@ -103,7 +103,7 @@ def cut(b, cap=3300, ring=False):
             if k == "plant": continue                              # document() gives each step the engines that it needs
             if k == "boot":                                      # its own small steps, because each pair of drill and furnace pays for the next
                 n0 = min(n for n, q in b.part.items() if q == "boot") - 1; step = b.site["boot"][0].bp.order; by_step = defaultdict(list)
-                for e in l: by_step[step.get(e["entity_number"] - n0, 3 if "pole" in e["name"] else 10)].append(e)
+                for e in l: by_step[plan.get("boot", {}).get(e["entity_number"] - n0, step.get(e["entity_number"] - n0, plan.get("boot poles", 3) if "pole" in e["name"] else 10))].append(e)
                 parts += [(f"bootstrap {i + 1}: {BOOT.get(q, 'belts and belt makers')}", by_step[q], True, q) for i, q in enumerate(sorted(by_step))]
             else: parts.append((k, l, False, 0 if k == "power" and s > 1 else 11))
         if s == 1: parts.sort(key=lambda p: p[3])
@@ -207,7 +207,7 @@ def supply_power(b, cuts, last):
     todo = sorted((e for e in b.ents if "_k" in e), key=lambda e: e["_k"]); kw = Counter(); belts = []
     for n, (s, names, l, hand) in enumerate(cuts):
         end = not any(c[0] == s for c in cuts[n + 1:]); kw["now"] += sum(KW.get(e["name"], 0) for e in l)
-        if s > last or hand and n < 4: continue
+        if s > last or hand and n < getattr(b, "plan", {}).get("dark", 4): continue
         goal = 10 ** 9 if end else math.ceil((kw["now"] * G.load(s) + (0 if hand else G.power_need(b, s) - G.power_need(b, s, False))) / 900)
         new = [e for e in todo if e["_s"] <= s and e["_k"] <= goal]; todo = [e for e in todo if e not in new]
         if hand: belts += [e for e in new if "belt" in e["name"] or "inserter" in e["name"]]; new = [e for e in new if e not in belts]
@@ -237,7 +237,7 @@ def document(b, cap=3300, silo=99):
                     if any(abs(x + .5 - q[0]) <= 1 and abs(y + .5 - q[1]) < 2 for q in boxes): st["burner"][ore] += 1; st["drills"].append(["burner-mining-drill", ore, x - ox, y - oy])
         if hand:
             st["hand_fed"] = True
-            for ore, c in LOOSE.get(n + 1, {}).items(): st.setdefault("burner", Counter())[ore] += c; extra["burner-mining-drill"] += c
+            for ore, c in getattr(b, "plan", {}).get("loose", LOOSE).get(n + 1, {}).items(): st.setdefault("burner", Counter())[ore] += c; extra["burner-mining-drill"] += c
         if s <= last:
             for (k, ore), r in need[s].items():                   # drills come with the step that brings their belt, or with the first of a later stage that needs more
                 c = math.ceil(r / PER_DRILL)
