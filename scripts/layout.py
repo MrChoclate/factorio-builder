@@ -142,7 +142,7 @@ def place(fixed, items, ncols, seed=0, steps=6000, gap=6, corr=16, raw=None, lin
     allowed = lambda i, c: (c <= first) == zone[id(i)]
     for i in items: min((c for n, c in enumerate(cols[1:-1], 1) if allowed(i, n)), key=lambda c: sum(j.y1 - j.y0 for j in c)).append(i)
     if start:
-        by = {i.parts[0][0]: i for c in cols for i in c}; cols = [[by[k] for k in c] for c in start]; ncols = len(cols) - 2
+        by = {p[0]: i for c in cols for i in c for p in i.parts}; cols = [[by[k] for k in c] for c in start]; ncols = len(cols) - 2
     hot = 60 if start else 600
     gaps, corrs = [gap if c else 0 for c in range(ncols + 2)], [corr] * (ncols + 2); gaps[-1] = 0; corrs[0] += WEST; corrs[-2] += WEST
     f = lambda c, o: cost(raw(put(c, gaps, corrs, o)), links); offs = [0] * (ncols + 2)
