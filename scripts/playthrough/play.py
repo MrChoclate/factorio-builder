@@ -110,7 +110,7 @@ def plan(b, r):
         q = next(q[1:] for q in free if all(max(abs(q[1] - v[0]), abs(q[2] - v[1])) >= 4 for v in spots)); spots.append(q); loose.append([n, q[0] + .5, q[1] + .5])
         v = orders[n - 1]["v"]; v["assembling-machine-1"] = v.get("assembling-machine-1", 0) + 1
     xs, ys = [e["position"]["x"] for e in E], [e["position"]["y"] for e in E]
-    return dict(ents=ents, orders=orders, techs=techs, T=T, R=recipes, RI=RI, carry=carry, belts=[q for q in starts[0] if q[0] in S.SOLID], fluids=starts[1], SA=[sa[0] + .5, sa[1] + .5], loose=loose, pri=float(os.environ.get("PRI", "5")), SF=[sf[0] + 1, sf[1] + 1],
+    return dict(ents=ents, orders=orders, techs=techs, T=T, R=recipes, RI=RI, carry=carry, belts=[q for q in starts[0] if q[0] in S.SOLID], fluids=starts[1], SA=[sa[0] + .5, sa[1] + .5], loose=loose, early=os.environ.get("EARLY", "1") == "1", pri=float(os.environ.get("PRI", "5")), SF=[sf[0] + 1, sf[1] + 1],
                 box=[min(xs), min(ys), max(xs), max(ys)], circuit=b.circuit)
 
 

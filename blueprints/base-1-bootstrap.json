@@ -3,7 +3,7 @@
  "title": "Whole base 1: bootstrap and mall",
  "stage": "start",
  "order": 1,
- "summary": "Keep the wood chest of the mall filled by hand: it makes the small poles and wooden chests. Starts with one assembler and one furnace: ten tiny steps with burner drills, whose products you collect by hand, then the first smelters on electric drills and the mall. In a full test game a scripted player had the whole base standing after 4 h 29 min.",
+ "summary": "Keep the wood chest of the mall filled by hand: it makes the small poles and wooden chests. Starts with one assembler and one furnace: ten tiny steps with burner drills, whose products you collect by hand, then the first smelters on electric drills and the mall. In a full test game a scripted player had the whole base standing after 4 h 24 min.",
  "outputs": [
   {
    "item": "automation-science-pack",
@@ -17,7 +17,7 @@
   "Every step also holds all steps before it: paste it over what already stands, and only the new pieces are added. Its description lists the materials of the new pieces; start when you have them all.",
   "The burner drills need ore under them. The ones on coal, and the first two on stone, are not in the blueprint, because they can stand on any patch. The bootstrap stands outside the ammo ring on the west side, where the ore comes in, so put that side on your ore; otherwise mine the ore elsewhere and carry it to the furnaces. No belt leads from it into the base: collect its plates and parts by hand.",
   "The first boilers need coal on the belt from the east side: three drills are enough for this book.",
-  "Place a second loose assembler beside the first one after step 6. Until the mall runs, these two make everything that has no machine of its own: chests, splitters, undergrounds, poles, drills. In the game this brought the first large smelters 8 to 15 minutes earlier.",
+  "Make the ten packs for automation before poles and pipes: everything after the first lab waits for it. Until the step with the steam engine, the lab and the loose assembler need a small power source of your own. Place a second loose assembler beside the first one as soon as automation is researched. Until the mall runs, these two make everything that has no machine of its own: chests, splitters, undergrounds, poles, drills. In the game this brought the first large smelters 8 to 15 minutes earlier.",
   "Put the parts into the five assemblers of the bootstrap by hand until their belts arrive, and wood in the chest beside the small pole assembler.",
   "The power plant is part of the steps: 12 steam engines at the end of this book, on coal from the east side."
  ],
