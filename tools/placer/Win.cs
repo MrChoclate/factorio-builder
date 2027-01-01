@@ -45,11 +45,19 @@ static class Win {
         r = Rectangle.Empty; R c; P p = new P(); if (!GetClientRect(h, out c) || !ClientToScreen(h, ref p)) return false;
         r = new Rectangle(p.X, p.Y, c.Ri - c.L, c.B - c.T); return r.Width > 200;
     }
-    static void Send(IN i) { if (SendInput(1, new[] { i }, Marshal.SizeOf(typeof(IN))) == 0) throw new Exception("Windows refused the click. If Factorio runs as administrator, start this program as administrator too."); }
-    public static P Move(double x, double y) {
+    static void Send(params IN[] i) { if (SendInput((uint)i.Length, i, Marshal.SizeOf(typeof(IN))) == 0) throw new Exception("Windows refused the click. If Factorio runs as administrator, start this program as administrator too."); }
+    [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vk);
+    [DllImport("user32.dll")] public static extern bool SetWindowDisplayAffinity(IntPtr h, uint a);
+    public static bool Held(uint scan) { return (GetAsyncKeyState((int)MapVirtualKey(scan, 1)) & 0x8000) != 0; }
+    static IN To(double x, double y) {
         int l = GetSystemMetrics(76), t = GetSystemMetrics(77), w = GetSystemMetrics(78), h = GetSystemMetrics(79);
         var i = new IN(); i.u.mi.dx = (int)Math.Ceiling((Math.Round(x) - l) * 65536.0 / w) ; i.u.mi.dy = (int)Math.Ceiling((Math.Round(y) - t) * 65536.0 / h);
-        i.u.mi.flags = 0x0001 | 0x8000 | 0x4000; Send(i);
+        i.u.mi.flags = 0x0001 | 0x8000 | 0x4000; return i;
+    }
+    public static P Move(double x, double y) { Send(To(x, y)); return new P { X = (int)Math.Round(x), Y = (int)Math.Round(y) }; }
+    // In one go: button up, mouse to here, button down.
+    public static P Press(double x, double y, bool up) {
+        var a = new IN(); a.u.mi.flags = 4; var b = new IN(); b.u.mi.flags = 2; Send(up ? new[] { a, To(x, y), b } : new[] { To(x, y), b });
         return new P { X = (int)Math.Round(x), Y = (int)Math.Round(y) };
     }
     public static void Button(bool down) { var i = new IN(); i.u.mi.flags = down ? 2u : 4u; Send(i); }
@@ -65,7 +73,7 @@ class Overlay : Form {
     }
     protected override bool ShowWithoutActivation { get { return true; } }
     protected override CreateParams CreateParams { get { var c = base.CreateParams; c.ExStyle |= 0x08000000 | 0x20 | 0x8 | 0x80 | 0x80000; return c; } }
-    protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); Opacity = 0.9; }
+    protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); Opacity = 0.9; try { Win.SetWindowDisplayAffinity(Handle, 0x11); } catch (Exception) { } }   // not in the picture that the program looks at
     public void Away() { if (Visible) Hide(); }
     public void Say(string s, Rectangle game) { l.Text = s; Location = new Point(game.Left + 12, game.Top + 12); if (!Visible) Show(); }
 }

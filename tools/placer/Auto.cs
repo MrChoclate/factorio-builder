@@ -3,17 +3,19 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Imaging;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
 
 class Screen1 : IGame {
     readonly Rectangle r; readonly ushort scan; readonly int ms; readonly Func<bool> stop; Win.P want; bool moved;
-    public Screen1(Rectangle game, ushort key, int delay, Func<bool> stopped) { r = game; scan = key; ms = delay; stop = stopped; }
+    readonly Action<string> say; bool down; string said;
+    public Screen1(Rectangle game, ushort key, int delay, Func<bool> stopped, Action<string> show) { r = game; scan = key; ms = delay; stop = stopped; say = show; }
     public int W { get { return r.Width; } } public int H { get { return r.Height; } }
     void Check() {
         Win.P now; Win.GetCursorPos(out now); Rectangle g;
-        if (stop() || (moved && Math.Abs(now.X - want.X) + Math.Abs(now.Y - want.Y) > 6)) throw new StopException("Stopped.");
+        if (stop() || (moved && Math.Abs(now.X - want.X) + Math.Abs(now.Y - want.Y) > 80)) throw new StopException(stop() ? "Stopped." : "Stopped, because you moved the mouse. F7 goes on.");
         if (!Win.Still(out g)) throw new StopException("Stopped: the game is no longer in front.");
         if (g != r) throw new StopException("Stopped: the game window moved or changed size.");
     }
@@ -27,12 +29,22 @@ class Screen1 : IGame {
         return p;
     }
     public void Move(int x, int y) { Check(); want = Win.Move(r.Left + x, r.Top + y); moved = true; }
-    public void Wait(int t) { Thread.Sleep(t); }
-    public void Key() { Check(); Win.Key(scan, true); try { Thread.Sleep(ms); } finally { Win.Key(scan, false); } }
-    public void Escape() { Check(); Win.Key(1, true); try { Thread.Sleep(ms); } finally { Win.Key(1, false); } }
+    public void Press(int x, int y) { Check(); want = Win.Press(r.Left + x, r.Top + y, down); moved = down = true; }
+    public void Release() { if (down) { down = false; Win.Button(false); } }
+    // The player may use the mouse now. Wait until they have left it alone for a second.
+    public void Free() {
+        Release(); moved = false; Win.P a, b; Win.GetCursorPos(out a); long still = Now - (Near(a, last) ? 1000 : 0);
+        while (Now - still < 1000) { Thread.Sleep(30); Check(); Win.GetCursorPos(out b); if (!Near(a, b)) { still = Now; a = b; } }
+        last = a;
+    }
+    Win.P last; static bool Near(Win.P a, Win.P b) { return Math.Abs(a.X - b.X) + Math.Abs(a.Y - b.Y) < 4; }
+    public int Walk() { int k = 0; for (int i = 0; i < 4; i++) if (Win.Held(new uint[] { 0x11, 0x1E, 0x1F, 0x20 }[i])) k |= 1 << i; return k; }   // where W, A, S and D are on a QWERTY keyboard
+    public void Wait(int t) { if (t > 0) Thread.Sleep(t); Check(); }
+    void Tap(ushort k) { Check(); Win.Key(k, true); try { Thread.Sleep(ms); } finally { Win.Key(k, false); } }
+    public void Key() { Tap(scan); } public void Escape() { Tap(1); }
     public void Click() { Check(); Win.Button(true); try { Thread.Sleep(ms); } finally { Win.Button(false); } }
     readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew(); public long Now { get { return clock.ElapsedMilliseconds; } }
-    public void Say(string s) { }
+    public void Say(string s) { if (s != said) say(said = s); }
 }
 
 class Auto : Form {
@@ -43,8 +55,8 @@ class Auto : Form {
     ushort scan = 0x10; volatile bool stop, running;
     public Auto() {
         Text = "Ghost placer for Factorio"; Font = new Font("Segoe UI", 10); ClientSize = new Size(470, 420); FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false; AutoScaleMode = AutoScaleMode.Dpi;
-        help.Text = "1. Put your blueprint down as ghosts and carry the buildings.\n\n2. Stand still near them on free natural ground (not ore, water or concrete), with no game window open.\n\n" +
-            "3. Press F7. It finds the blue ghosts within reach and builds them. Leave the mouse alone while it works.\n\n4. Walk on and press F7 again.\n\nF8, or moving the mouse, stops it.";
+        help.Text = "1. Put your blueprint down as ghosts and carry the buildings.\n\n2. Press F7 in the game, with no game window open. It builds every ghost within reach, up to one per frame, and goes on while you walk.\n\n" +
+            "3. The first time it sees a kind of building at this zoom, stand still on free natural ground (not ore, water or concrete) for about a second per kind. It remembers them, so keep the same zoom.\n\n4. Leave the mouse alone while it builds.\n\nF7 again, F8, or moving the mouse stops it.";
         var row = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 72, Padding = new Padding(10, 0, 0, 0) };
         row.Controls.AddRange(new Control[] { new Label { Text = "Pipette key (Q, or A on AZERTY):", Width = 300, Height = 26 }, key, new Label { Text = "Delay in ms (more = slower, safer):", Width = 300, Height = 26 }, delay });
         Controls.Add(help); Controls.Add(row); Controls.Add(status);
@@ -55,19 +67,24 @@ class Auto : Form {
         base.OnHandleCreated(e); KeyName();
         if (!Win.RegisterHotKey(Handle, 7, 0x4000, 0x76) | !Win.RegisterHotKey(Handle, 8, 0x4000, 0x77)) status.Text = "Another program uses F7 or F8 (perhaps the other placer). Close it and start this again.";
     }
-    protected override void WndProc(ref Message m) { if (m.Msg == 0x312) { if (m.WParam.ToInt32() == 8) stop = true; else if (!running) Go(); } base.WndProc(ref m); }
+    protected override void WndProc(ref Message m) { if (m.Msg == 0x312) { if (m.WParam.ToInt32() == 8 || running) stop = true; else Go(); } base.WndProc(ref m); }
     void Say(string s) { status.Text = s; Rectangle g; if (Win.Game(out g)) over.Say(s, g); else over.Away(); }
     void Go() {
         Rectangle g; if (!Win.Game(out g)) { Say("Click on the Factorio window first, then press F7."); return; }
-        if (knownFor != g.Size || known.Count > 150) { known = new List<Template>(); knownFor = g.Size; }
+        if (knownFor != g.Size) { known = new List<Template>(); knownFor = g.Size; try { if (File.Exists(Store)) known = Finder.Load(Store); } catch (Exception) { } }
+        if (known.Count > 150) known.RemoveRange(0, known.Count - 150);
         int ms = (int)delay.Value; running = true; stop = false; over.Away(); status.Text = "Working...";
-        new Thread(() => {
-            string end; Finder f = null;
-            try { Win.timeBeginPeriod(1); Thread.Sleep(200); f = new Finder(new Screen1(g, scan, ms, () => stop), ms, known); end = f.Run(); }
-            catch (StopException e) { end = e.Message + (f == null ? "" : " " + f.Built + " built."); }
+        work = new Thread(() => {
+            string end; Finder f = null; Screen1 s = null;
+            try { Win.timeBeginPeriod(1); Thread.Sleep(150); s = new Screen1(g, scan, ms, () => stop, t => BeginInvoke((Action)(() => { if (running) Say(t); }))); f = new Finder(s, ms, known); f.Live(); end = ""; }
+            catch (StopException e) { end = e.Message + (f == null ? "" : " " + f.Built + " built." + (f.Missing > 0 ? " Skipped what you do not carry." : "")); }
             catch (Exception e) { end = e.Message; }
-            running = false; BeginInvoke((Action)(() => Say(end)));
-        }) { IsBackground = true }.Start();
+            finally { if (s != null) s.Release(); }
+            try { Directory.CreateDirectory(Path.GetDirectoryName(Store)); Finder.Save(Store, known); } catch (Exception) { }
+            running = false; try { BeginInvoke((Action)(() => Say(end))); } catch (InvalidOperationException) { }
+        }) { IsBackground = true }; work.Start();
     }
+    Thread work; string Store { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GhostPlacer", knownFor.Width + "x" + knownFor.Height + ".bin"); } }
+    protected override void OnFormClosing(FormClosingEventArgs e) { stop = true; if (work != null) work.Join(1500); base.OnFormClosing(e); }
     [STAThread] static void Main() { Win.DpiAware(); Application.EnableVisualStyles(); Application.Run(new Auto()); }
 }
