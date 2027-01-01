@@ -7,7 +7,7 @@ using System.Linq;
 public class WalkedException : Exception { }
 
 public partial class Finder {
-    class Entry { public int X, Y; public Template T; public bool Sure, Clicked; public long When, Again; public int Tries; }
+    class Entry { public int[] Before; public int X, Y; public Template T; public bool Sure, Clicked; public long When, Again; public int Tries; }
     class Cell { public Entry E; public long Next; public bool Unknown; public Template Ban; }
     readonly Dictionary<long, Cell> cells = new Dictionary<long, Cell>(); readonly List<Entry> all = new List<Entry>();
     double camX, camY, vx, vy, gx, gy;   // a fixed point of the ground is at (point - cam) on the screen; gx, gy: where tiles start on the ground
@@ -15,7 +15,8 @@ public partial class Finder {
     Kind hand; bool full, learning, spot; long still, turned, acted; int keys, badRow, pace = 1, goodRow, windows; double due;
     public int Learned; public long Time { get { return g.Now; } }
     public static Action<string> Trace;
-    public static Func<string> Peek, Cam;
+    public static Func<string> Peek, Cam; public static Action<Pic, string> Shot; Kind suspect; int shots;
+    void Keep(Pic p, string s) { if (Shot != null && shots++ < 24) Shot(p, shots.ToString("00") + " " + s); }
     void Note(string s) { if (Trace != null) Trace(g.Now + " " + s); }
     static long Key(int x, int y) { return ((long)x << 32) ^ (uint)y; }
 
@@ -27,14 +28,14 @@ public partial class Finder {
         while (true) {
             try {
                 if (g.Now - acted > 60000) throw new StopException("Stopped after a minute without ghosts.");
-                if (!grid) { learning = false; Keys(); if (keys == 0 && g.Now - still > 300) { learning = true; if (!Start()) { learning = false; g.Free(); Pause(500); } learning = false; } else Pause(40); continue; }
-                Watch();
+                if (!grid) { learning = false; Keys(); if (keys == 0 && g.Now - still > 300) { learning = true; if (!Start()) { learning = false; while (!g.Free()) Pause(50); Pause(500); } learning = false; } else Pause(40); continue; }
+                Watch(); if (busy) { busy = !g.Free(); Pause(17); continue; }
                 if (Act()) { acted = g.Now; g.Say("Building..."); continue; }
                 g.Release();
                 if (keys == 0 && g.Now - still > 300 && Math.Abs(vx) + Math.Abs(vy) < 0.005 && Learn()) { acted = g.Now; continue; }
                 if (full && g.Now - acted > 150) { g.Key(); full = false; hand = null; }
-                if (g.Now - acted > 200) { g.Free(); g.Say(all.Any(e => e.T.K != null && e.T.K.Hand == null) ? "Nothing left here that you carry. Walk on, or press F8 to stop." : "Nothing left within reach. Walk on, or press F8 to stop."); }
-                Pause(25);
+                if (g.Now - acted > 200) { busy = !g.Free(); g.Say(all.Any(e => e.T.K != null && e.T.K.Hand == null) ? "Nothing left here that you carry. Walk on, or press F8 to stop." : "Nothing left within reach. Walk on, or press F8 to stop."); }
+                Pause(17);
             } catch (WalkedException) { Note("walked"); learning = false; g.Release(); hand = null; full = true; }
         }
     }
@@ -44,7 +45,7 @@ public partial class Finder {
         pic = g.Grab(0, 0, g.W, g.H); var sum = Sums(pic); var seeds = new List<int>();
         for (int y = 6; y < g.H; y += 5) for (int x = 6; x < g.W; x += 5) if (!Covered(x, y) && Density(pic, sum, x, y, 4) > 0.6) seeds.Add(y * g.W + x);
         seeds = seeds.OrderBy(s => Math.Pow(s % g.W - cx, 2) + Math.Pow(s / g.W - cy, 2)).ToList(); if (seeds.Count == 0) return false;
-        camX = camY = vx = vy = 0; path.Clear(); frame0 = null; cells.Clear(); all.Clear();
+        camX = camY = vx = vy = 0; path.Clear(); frame0 = null; cells.Clear(); all.Clear(); best0.Clear(); fitA = fitB = 0;
         if (!Recall(seeds)) {
             boxes.Clear(); if (!Spot()) { g.Say("Stand on natural ground (not ore, water or concrete) for a moment."); return false; }
             spot = true; Clear(); full = false; Pause(look); pic = g.Grab(0, 0, g.W, g.H); Calibrate(seeds, Sums(pic)); if (!grid) { g.Say("No ghosts that I can pick near you."); return false; }
@@ -82,7 +83,7 @@ public partial class Finder {
         if (frame0 == null) { Anchor(p); path.Clear(); path.Add(new[] { t, camX, camY }); vx = vy = 0; return; }
         var prev = path[path.Count - 1]; double dt = t - prev[0], px = camX + vx * dt, py = camY + vy * dt, sh, sv; int votes = Shift(p, px, py, 12, 1, out sh, out sv);
         if (votes < Math.Max(3, marks.Count * 0.3)) { int v2; double a, b; v2 = Shift(p, camX, camY, 40, 1, out a, out b); if (v2 > votes) { votes = v2; sh = camX + a - px; sv = camY + b - py; } }
-        if (votes < 3) { Note("lost " + votes);  if (++lost > 12) { grid = false; frame0 = null; lost = 0; still = g.Now; } return; }
+        if (votes < Math.Max(3, marks.Count * 0.22)) { Note("lost " + votes);  if (++lost > 12) { grid = false; frame0 = null; lost = 0; still = g.Now; } return; }
         lost = 0; camX = px + sh; camY = py + sv; if (Peek != null) Note("cam " + camX.ToString("0.0") + "," + camY.ToString("0.0") + " by " + sh.ToString("0.0") + "," + sv.ToString("0.0") + " votes " + votes + "/" + marks.Count + " v " + vx.ToString("0.00") + Cam()); path.Add(new[] { t, camX, camY }); while (path.Count > 2 && t - path[0][0] > 320) path.RemoveAt(0);
         // only the part of the path since the walking keys last changed counts
         var part = path.Where(q => q[0] > turned + raw).ToList(); if (part.Count < 2) part = path.Skip(path.Count - 2).ToList();
@@ -137,10 +138,10 @@ public partial class Finder {
             if (d > 14 * tile) { Drop(e); continue; }
             if (ex < x0 || ey < y0 || ex + w > x1 || ey + h > y1 || (e.Clicked && g.Now - e.When < raw * 1.3 + 50) || Touched(e.X, e.Y, e.T.NW, e.T.NH)) continue;
             double blue = Share(ex, ey, w, h); bool gone = blue < e.T.Share * 0.45;
-            if (gone) { if (e.Clicked) { Built++; badRow = 0; if (++goodRow > 25) { goodRow = 0; pace = Math.Max(1, pace - 1); } if (e.T.K != null) e.T.K.Fails = 0; } Drop(e); }
-            else if (e.Clicked) { Note("still there " + e.X + "," + e.Y + " share " + blue.ToString("0.00") + "/" + e.T.Share.ToString("0.00")); e.Clicked = false; badRow++; goodRow = 0; if (++e.Tries >= 3) { e.Tries = 0; e.Again = g.Now + 4000; } }
+            if (gone) { if (e.Clicked) { Built++; badRow = 0; if (++goodRow > 25) { goodRow = 0; pace = Math.Max(1, pace - 1); } if (e.T.K != null) { e.T.K.Fails = 0; e.T.K.Good = true; wrongs = 0; } } Drop(e); }
+            else if (e.Clicked) { Note("still there " + e.X + "," + e.Y + " share " + blue.ToString("0.00") + "/" + e.T.Share.ToString("0.00")); e.Clicked = false; if (e.T.K != null && !e.T.K.Good) suspect = e.T.K; else badRow++; goodRow = 0; if (++e.Tries >= 3) { e.Tries = 0; e.Again = g.Now + 4000; } }
         }
-        int budget = 70; double ax = (cx + camX - gx) / tile, ay = (cy + camY - gy) / tile;
+        wide = vx == 0 && vy == 0 ? 6 : 0; int budget = 70; double ax = (cx + camX - gx) / tile, ay = (cy + camY - gy) / tile;
         for (int ty = (int)Math.Floor(ay - 11); ty <= ay + 11; ty++) for (int tx = (int)Math.Floor(ax - 11); tx <= ax + 11; tx++) {
             double sxx = gx + tx * tile - camX, syy = gy + ty * tile - camY; if (sxx < x0 || syy < y0 || sxx + tile > x1 || syy + tile > y1 || Covered(sxx + tile / 2, syy + tile / 2)) continue;
             Cell c; bool has = cells.TryGetValue(Key(tx, ty), out c); if (has && (c.E != null || c.Next > g.Now)) continue;
@@ -161,11 +162,12 @@ public partial class Finder {
         for (int i = mice.Count - 1; i >= 0; i--) { var m = mice[i]; if (!full && i < mice.Count - 1) continue; if (m[1] > x - n / 2.0 - 0.3 && m[1] < x + w + n / 2.0 + 0.3 && m[2] > y - k / 2.0 - 0.3 && m[2] < y + h + k / 2.0 + 0.3 && (i == mice.Count - 1 ? full || g.Now - m[0] < raw + 120 : g.Now - m[0] < raw + 90)) return true; }
         return false;
     }
+    readonly Dictionary<Template, double[]> best0 = new Dictionary<Template, double[]>(); double fitA, fitB; int wide;
     // Finds which known kind a ghost is.
     bool Name(int tx, int ty, Template ban) {
-        Template best = null; double top = 0.78, second = 0; int bx = 0, by = 0, px = 0, py = 0; Kind first = null;
+        Template best = null; double top = 0.68, second = 0; int bx = 0, by = 0, px = 0, py = 0; Kind first = null;
         foreach (var t in known) {
-            if (Math.Abs(t.Tile - tile) > tile * 0.012 || t == ban) continue; double mine = 0; int mx = 0, my = 0, qx = 0, qy = 0;
+            if (Math.Abs(t.Tile - tile) > tile * 0.012 || (ban != null && t.K == ban.K)) continue; double mine = 0; int mx = 0, my = 0, qx = 0, qy = 0;
             for (int j = 0; j < t.NH; j++) for (int i = 0; i < t.NW; i++) {
                 int x = (int)Math.Round(gx + (tx - i) * tile - camX + (t.NW * tile - t.W) / 2), y = (int)Math.Round(gy + (ty - j) * tile - camY + (t.NH * tile - t.H) / 2);
                 double v = t.Like(now, x, y); if (v > mine) { mine = v; mx = tx - i; my = ty - j; qx = qy = 0; }
@@ -175,17 +177,42 @@ public partial class Finder {
             if (mine > top) { if (best != null && t.K != first) second = Math.Max(second, top); top = mine; best = t; first = t.K; bx = mx; by = my; px = qx; py = qy; }
             else if (best == null || t.K != first) second = Math.Max(second, mine);
         }
+        if (best == null && wide > 0) {   // perhaps the grid is a few pixels off here
+            wide--;
+            foreach (var t in known) {
+                if (Math.Abs(t.Tile - tile) > tile * 0.012 || (ban != null && t.K == ban.K)) continue;
+                for (int j = 0; j < t.NH; j++) for (int i = 0; i < t.NW; i++) {
+                    int x = (int)Math.Round(gx + (tx - i) * tile - camX + (t.NW * tile - t.W) / 2), y = (int)Math.Round(gy + (ty - j) * tile - camY + (t.NH * tile - t.H) / 2), reach = Math.Max(3, (int)(tile * 0.12)), qx = 0, qy = 0; double mine = 0.3;
+                    for (int b = -reach; b <= reach; b += 2) for (int a = -reach; a <= reach; a += 2) { double v = t.Like(now, x + a, y + b); if (v > mine) { mine = v; qx = a; qy = b; } }
+                    if (mine <= 0.3) continue;
+                    int kx = qx, ky = qy; for (int b = -1; b <= 1; b++) for (int a = -1; a <= 1; a++) { double v = t.Like(now, x + kx + a, y + ky + b); if (v > mine) { mine = v; qx = kx + a; qy = ky + b; } }
+                    if (mine > top) { if (best != null && t.K != first) second = Math.Max(second, top); top = mine; best = t; first = t.K; bx = tx - i; by = ty - j; px = qx; py = qy; } else if (best == null || t.K != first) second = Math.Max(second, mine);
+                }
+            }
+        }
         if (best == null) return false;
         for (int j = 0; j < best.NH; j++) for (int i = 0; i < best.NW; i++) { Cell c; if (cells.TryGetValue(Key(bx + i, by + j), out c) && c.E != null) return false; }
-        var e = new Entry { X = bx, Y = by, T = best, Sure = top - second > 0.05 }; all.Add(e);
+        var e = new Entry { X = bx, Y = by, T = best, Sure = top - second > 0.05 && top > 0.8 }; all.Add(e); if (!e.Sure) e.Before = Under(e);
         for (int j = 0; j < best.NH; j++) for (int i = 0; i < best.NW; i++) { Cell c; if (!cells.TryGetValue(Key(bx + i, by + j), out c)) cells[Key(bx + i, by + j)] = c = new Cell(); c.E = e; c.Unknown = false; }
-        gx += px * 0.1; gy += py * 0.1; return true;   // keep the grid on the ghosts
+        // Keep the grid on the ghosts. Two places where the same kind sits tell how wrong the size of a tile is.
+        double[] z; if (!best0.TryGetValue(best, out z)) best0[best] = new[] { px + gx + bx * tile, (double)bx, py + gy + by * tile, by };
+        else {
+            double ux = bx - z[1], uy = by - z[3]; fitA += ux * (px + gx + bx * tile - z[0]) + uy * (py + gy + by * tile - z[2]); fitB += ux * ux + uy * uy;
+            double size = fitA / fitB; if (fitB > 60 && Math.Abs(size - tile) < tile * 0.02 && Math.Abs(size - tile) > 0.004) {
+                double mx = (cx + camX - gx) / tile, my = (cy + camY - gy) / tile; gx += mx * (tile - size); gy += my * (tile - size); foreach (var t in known) if (Math.Abs(t.Tile - tile) < tile * 0.012) t.Tile = size; Note("tile " + tile.ToString("0.000") + " is " + size.ToString("0.000")); tile = size;
+            }
+        }
+        gx += px * 0.1; gy += py * 0.1; return true;
     }
 
     // --- building ---
     bool Act() {
         if (!grid) return false; Keys();
         foreach (var t in known.Where(t => t.K != null && t.K.Hand == null && t.K.Until < g.Now).ToList()) { known.Remove(t); foreach (var e in all.Where(e => e.T == t).ToList()) Drop(e); }   // look again at what was not carried
+        if (suspect != null) {   // the first click with a new kind built nothing
+            var k = suspect; suspect = null; hand = null; g.Release(); bool window = Grey(g.Grab(cx - 150, cy - 100, 300, 200)) > 0.5; Note("nothing built, window " + window);
+            if (window) { g.Escape(); Pause(look); full = false; } if (window || ++k.Fails >= 2) { k.Fails = 0; k.Hand = null; k.Until = g.Now + 120000; Missing++; } return true;
+        }
         if (badRow >= 4) {
             badRow = 0; g.Release(); pace = Math.Min(4, pace + 1); var k = hand; hand = null;
             if (Grey(g.Grab(cx - 150, cy - 100, 300, 200)) > 0.5) { g.Escape(); Pause(look); if (k != null) k.Until = g.Now + 15000; if (++windows >= 4) throw new StopException("Stopped: clicks open windows instead of building."); return true; }
@@ -196,16 +223,24 @@ public partial class Finder {
         var mineNow = hand == null || hand.Flips ? new List<Entry>() : ready.Where(e => e.T.K == hand && e.Sure).ToList();
         if (mineNow.Count == 0) {
             var fast = ready.Where(e => e.Sure && !e.T.K.Flips).GroupBy(e => e.T.K).OrderByDescending(q => q.Count()).FirstOrDefault();
-            var one = Order(fast != null ? fast.ToList() : ready)[0]; if (Take(one)) Hit(one); return true;
+            var one = Order(fast != null ? fast.ToList() : ready)[0]; if (one.Sure) { if (Take(one)) Hit(one); return true; }
+            // Not sure what it is: so this one is picked and checked on its own.
+            var guess = one.T.K; if (!Take(one)) return true; bool right = HandLike(one, guess) > 0.9; Hit(one);
+            if (!right) hand = null; else if (one.T.K == guess && known.Count < 400) { var t = new Template { W = one.T.W, H = one.T.H, NW = one.T.NW, NH = one.T.NH, Tile = tile, P = one.Before, K = guess }; t.Ready(); known.Add(t); Note("another look of T" + known.IndexOf(one.T)); }   // known for next time
+            return true;
         }
         int open = all.Count(e => e.Clicked), n = Math.Min(4, (hand.Look.NW * hand.Look.NH > 1 ? 4 : 9) - open); var list = Order(mineNow);
+        if (!hand.Good && open > 0) {   // look at the first one without the hand over it
+            var c = all.First(q => q.Clicked); var far = list.OrderByDescending(q => Math.Abs(q.X - c.X) + Math.Abs(q.Y - c.Y)).First(); if (Math.Max(Math.Abs(far.X - c.X), Math.Abs(far.Y - c.Y)) < hand.Look.NW + hand.Look.NH) return false;
+            Aim(far, false); Pause(17); return true;
+        }
         if (!hand.Checked) {   // does the hand still hold it the same way round after one was built? Undergrounds turn.
             if (vx != 0 || vy != 0) { if (Take(list[0])) Hit(list[0]); return true; }
             var e = list[0]; Hold(e, (int)raw + 45); Watch(); if (!grid || !all.Contains(e)) return true; var had = Under(e);
             if (!Take(e)) return true; var fresh = Under(e); var k = e.T.K; var t = new Template { W = e.T.W, H = e.T.H, P = fresh }; t.Ready();
             double alike = t.Like(new Pic { W = t.W, H = t.H, P = had }, 0, 0); k.Checked = true; k.Flips = alike < 0.93; Note("alike " + alike.ToString("0.000")); Hit(e); return true;
         }
-        if (n <= 0) { Pause(10); return true; }
+        if (!hand.Good) n = 1 - open; if (n <= 0) { Pause(10); return true; }
         foreach (var e in list.Take(n)) { Keys(); if (g.Now - turned < 50) break; if (Ready(e)) Hit(e); }
         return true;
     }
@@ -240,10 +275,11 @@ public partial class Finder {
             Note("take " + e.X + "," + e.Y + " " + InHand(e) + " go " + go + " v " + vx.ToString("0.00")); if (InHand(e) && HandLike(e, k) < 0.75) { Misread(e); full = true; return false; }   // some other item: this ghost was taken for the wrong kind
             if (InHand(e)) { hand = k; full = true; return true; }
         }
-        full = false; if (++k.Fails >= 2) { k.Until = g.Now + 15000; k.Fails = 0; Missing++; } return false;
+        full = false; if (!e.Sure) { Misread(e); return false; } if (++k.Fails >= 2) { k.Until = g.Now + 15000; k.Fails = 0; Missing++; } return false;
     }
-    void Misread(Entry e) { Note("misread " + e.X + "," + e.Y + " like " + HandLike(e, e.T.K).ToString("0.00") + " T" + known.IndexOf(e.T) + " " + e.T.W + "x" + e.T.H + " K" + known.FindIndex(t => t.K == e.T.K) + (Peek == null ? "" : Peek())); int x = e.X, y = e.Y; Drop(e); cells[Key(x, y)] = new Cell { Unknown = true, Next = g.Now + 400, Ban = e.T }; }
-    public int Missing;
+    void Misread(Entry e) { if (++wrongs >= 5) { Note("lost the grid"); wrongs = 0; grid = false; }
+        Note("misread " + e.X + "," + e.Y + " like " + HandLike(e, e.T.K).ToString("0.00") + " T" + known.IndexOf(e.T) + " " + e.T.W + "x" + e.T.H + " K" + known.FindIndex(t => t.K == e.T.K) + (Peek == null ? "" : Peek())); int x = e.X, y = e.Y; Drop(e); cells[Key(x, y)] = new Cell { Unknown = true, Next = g.Now + 400, Ban = e.T }; }
+    public int Missing; bool busy; int wrongs;
     void Corner(Entry e, out int x, out int y) { x = (int)Math.Round(gx + e.X * tile - camX + (e.T.NW * tile - e.T.W) / 2); y = (int)Math.Round(gy + e.Y * tile - camY + (e.T.NH * tile - e.T.H) / 2); }
     int[] Under(Entry e) { int x, y; Corner(e, out x, out y); return Cut(now, new Box { X = x, Y = y, W = e.T.W, H = e.T.H }); }
     bool InHand(Entry e) {
@@ -262,35 +298,42 @@ public partial class Finder {
         double ax = (cx + camX - gx) / tile, ay = (cy + camY - gy) / tile; long bestKey = 0; double near = 9.3 * 9.3; int tx = 0, ty = 0; Cell cell = null;
         foreach (var q in cells) if (q.Value.Unknown && q.Value.E == null && q.Value.Next < g.Now + 1000) { int x = (int)(q.Key >> 32), y = (int)(uint)q.Key; double d = (x + 0.5 - ax) * (x + 0.5 - ax) + (y + 0.5 - ay) * (y + 0.5 - ay); if (d < near) { near = d; bestKey = q.Key; cell = q.Value; tx = x; ty = y; } }
         if (cell == null) return false;
-        if (Name(tx, ty, cell.Ban)) return true;   // learned a moment ago
-        Note("learn " + tx + "," + ty); learning = true; g.Say("Learning a new kind of building. Stand still for a moment.");
+        wide = 1; if (Name(tx, ty, cell.Ban)) return true;   // learned a moment ago
+        if (Trace != null) {   // how close is the best known one? That tells why this has to be learned
+            double z = 0; int w = -1, xx = (int)Math.Round(gx + tx * tile - camX), yy = (int)Math.Round(gy + ty * tile - camY); foreach (var t in known) for (int j = 0; j < t.NH; j++) for (int i = 0; i < t.NW; i++) for (int o = 0; o < 25; o++) { double v = t.Like(now, xx - (int)Math.Round(i * tile) + o % 5 - 2, yy - (int)Math.Round(j * tile) + o / 5 - 2); if (v > z) { z = v; w = known.IndexOf(t); } }
+            Note("learn " + tx + "," + ty + " tile " + tile.ToString("0.00") + " nearest T" + w + " " + z.ToString("0.00") + " look " + look + " raw " + raw);
+        } learning = true; g.Say("Learning a new kind of building. Stand still for a moment.");
         try {
             if (!spot) { if (full) { g.Key(); Pause(34); } if (!Spot()) { g.Say("Stand on natural ground (not ore, water or concrete) for a moment."); still = g.Now + 1000; return true; } spot = true; }
             Clear(); full = false; hand = null; Pause(look); pic = g.Grab(0, 0, g.W, g.H); var sum = Sums(pic); ox = gx - camX; oy = gy - camY;
             int px = (int)(ox + (tx + 0.5) * tile), py = (int)(oy + (ty + 0.5) * tile); cell.Next = g.Now + 20000;
             if (px < 7 || py < 7 || px > g.W - 8 || py > g.H - 8 || Density(pic, sum, px, py, (int)(tile * 0.35)) < 0.12) return true;
             var b = Measure(px, py, (u, v) => Density(pic, sum, u, v, (int)(tile * 0.4)) > 0.12);
-            Note("measured " + (b == null ? "nothing" : b.W + "x" + b.H)); if (b == null) { if (++dull > 6 && known.Count(t => Math.Abs(t.Tile - tile) < 0.3) == 0) { grid = false; dull = 0; } return true; }   // water, or the top of something tall
+            Note("measured " + (b == null ? "nothing" : b.W + "x" + b.H)); if (b == null) { Keep(pic.Near(px, py, (int)(tile * 2)), "not measured"); if (++dull > 6 && known.Count(t => Math.Abs(t.Tile - tile) < 0.3) == 0) { grid = false; dull = 0; } return true; }   // water, or the top of something tall
             dull = 0; Snap(b); var n = new Template { W = b.W, H = b.H, NW = Math.Max(1, (int)Math.Round(b.W / tile)), NH = Math.Max(1, (int)Math.Round(b.H / tile)), Tile = tile, P = Cut(pic, b) }; n.Ready(); Learned++; Measured++;
             int x = (int)Math.Round(b.Cx), y = (int)Math.Round(b.Cy), rx = (int)(b.W * 1.1), ry = (int)(b.H * 1.1);
-            Clear(); g.Move(x, y); Pause(look); var h = g.Grab(x - rx, y - ry, 2 * rx, 2 * ry); g.Key(); Pause(look); var c = g.Grab(x - rx, y - ry, 2 * rx, 2 * ry); Clear(); g.Move(x, y); Pause(look); var back = Cut(g.Grab(x - rx, y - ry, 2 * rx, 2 * ry), b); full = false; hand = null;
+            Clear(); g.Move(x, y); Pause(look); var h = g.Grab(x - rx, y - ry, 2 * rx, 2 * ry); g.Key(); Pause(look); var c = g.Grab(x - rx, y - ry, 2 * rx, 2 * ry); full = true; hand = null;
             // With the item in the hand, the game draws the building over the ghost. Only the key may have made the difference.
             var start = Part(c); int inside = 0, outside = 0, ni = 0, no = 0;
             for (int i = 0; i < c.P.Length; i++) {
                 double u = Math.Abs(c.X + i % c.W - b.Cx) / b.W, v = Math.Abs(c.Y + i / c.W - b.Cy) / b.H; bool ch = Diff(h.P[i], c.P[i]) > 30;
                 if (u < 0.5 && v < 0.5) { if (u > 0.25 && v > 0.25) continue; ni++; if (ch) inside++; } else if (u > 0.65 || v > 0.65) { if (Blue(start.P[i])) continue; no++; if (ch) outside++; }
             }
-            { var hov = Cut(h, b); var had = Cut(c, b); int toH = 0, toC = 0; for (int i = 0; i < back.Length; i++) if (Diff(hov[i], had[i]) > 30) { if (Diff(back[i], hov[i]) < Diff(back[i], had[i])) toH++; else toC++; } if (toC > toH) inside = 0; }   // with an empty hand again it must look like before; if not, the hand was not empty before
             n.K = new Kind(); Note("inside " + inside + "/" + ni + " outside " + outside + "/" + no);
-            if (inside < 0.15 * ni) { n.K.Until = g.Now + 20000; Missing++; known.Add(n); }   // not carried
-            else if (outside > 0.45 * no) { n.K.Until = g.Now + 60000; known.Add(n); }   // something bigger than the ghost is in the hand, such as a drill picked from ore
+            if (inside < 0.15 * ni) { n.K.Until = g.Now + 120000; Missing++; known.Add(n); full = false; Keep(h, "hover"); Keep(c, "no item"); }   // not carried
+            else if (outside > 0.45 * no) { n.K.Until = g.Now + 60000; known.Add(n); Keep(h, "hover"); Keep(c, "too big"); }   // something bigger than the ghost is in the hand, such as a drill picked from ore
             else {
                 var k = n.K; k.Hover = Cut(h, b); k.Hand = Cut(c, b); k.Look = new Template { W = b.W, H = b.H, NW = n.NW, NH = n.NH, Tile = tile, P = k.Hand }; k.Look.Ready();
                 var shown = new Pic { W = b.W, H = b.H, P = k.Hand };
                 foreach (var o in known.Where(t => t.K != null && t.K.Hand != null && t.W == n.W && t.H == n.H).Select(t => t.K).Distinct()) { long diff = 0; for (int i = 0; i < k.Hand.Length; i++) diff += Diff(k.Hand[i], o.Hand[i]); if (o.Look.Like(shown, 0, 0) > 0.97 && diff < 18L * k.Hand.Length) { n.K = o; break; } }
-                known.Add(n);
+                known.Add(n); hand = n.K;
+                // the item is in the hand already, so build it: that is also the proof that this works
+                int ex = (int)Math.Round((b.X - ox) / tile), ey = (int)Math.Round((b.Y - oy) / tile); var e = new Entry { X = ex, Y = ey, T = n, Sure = true }; all.Add(e);
+                for (int v = 0; v < n.NH; v++) for (int u = 0; u < n.NW; u++) { Cell q; if (!cells.TryGetValue(Key(ex + u, ey + v), out q)) cells[Key(ex + u, ey + v)] = q = new Cell(); q.E = e; q.Unknown = false; }
+                if (Ready(e)) { g.Move(x, y); Hit(e); }
             }
             foreach (var q in cells.Values) if (q.Unknown && q.Next < g.Now + 15000) q.Next = 0;   // perhaps they are this kind
+            Keep(pic.Near(x, y, Math.Max(rx, ry)), "learned T" + (known.Count - 1));
             Note("learned T" + (known.Count - 1) + " K" + known.FindIndex(t => t.K == n.K) + (Peek == null ? "" : Peek())); return true;
         } finally { learning = false; }
     }
@@ -298,7 +341,7 @@ public partial class Finder {
     // --- remembering ---
     public static void Save(string file, List<Template> l) {
         using (var w = new BinaryWriter(File.Create(file))) {
-            var ok = l.Where(t => t.K != null && t.K.Hand != null).ToList(); var kinds = ok.Select(t => t.K).Distinct().ToList(); w.Write(1); w.Write(kinds.Count);
+            var ok = l.Where(t => t.K != null && t.K.Hand != null && t.K.Good).ToList(); var kinds = ok.Select(t => t.K).Distinct().ToList(); w.Write(1); w.Write(kinds.Count);
             foreach (var k in kinds) { w.Write(k.Look.W); w.Write(k.Look.H); w.Write(k.Look.NW); w.Write(k.Look.NH); w.Write(k.Look.Tile); w.Write(k.Flips); w.Write(k.Checked); foreach (int p in k.Hover) w.Write(p); foreach (int p in k.Hand) w.Write(p); }
             w.Write(ok.Count); foreach (var t in ok) { w.Write(t.W); w.Write(t.H); w.Write(t.NW); w.Write(t.NH); w.Write(t.Tile); w.Write(kinds.IndexOf(t.K)); foreach (int p in t.P) w.Write(p); }
         }
@@ -308,7 +351,7 @@ public partial class Finder {
         using (var r = new BinaryReader(File.OpenRead(file))) {
             if (r.ReadInt32() != 1) return l; var kinds = new List<Kind>(); int n = r.ReadInt32();
             Func<int, int[]> px = c => { var a = new int[c]; for (int i = 0; i < c; i++) a[i] = r.ReadInt32(); return a; };
-            for (int i = 0; i < n; i++) { var t = new Template { W = r.ReadInt32(), H = r.ReadInt32(), NW = r.ReadInt32(), NH = r.ReadInt32(), Tile = r.ReadDouble() }; var k = new Kind { Flips = r.ReadBoolean(), Checked = r.ReadBoolean(), Look = t }; k.Hover = px(t.W * t.H); k.Hand = t.P = px(t.W * t.H); t.Ready(); kinds.Add(k); }
+            for (int i = 0; i < n; i++) { var t = new Template { W = r.ReadInt32(), H = r.ReadInt32(), NW = r.ReadInt32(), NH = r.ReadInt32(), Tile = r.ReadDouble() }; var k = new Kind { Flips = r.ReadBoolean(), Checked = r.ReadBoolean(), Good = true, Look = t }; k.Hover = px(t.W * t.H); k.Hand = t.P = px(t.W * t.H); t.Ready(); kinds.Add(k); }
             n = r.ReadInt32(); for (int i = 0; i < n; i++) { var t = new Template { W = r.ReadInt32(), H = r.ReadInt32(), NW = r.ReadInt32(), NH = r.ReadInt32(), Tile = r.ReadDouble() }; t.K = kinds[r.ReadInt32()]; t.P = px(t.W * t.H); t.Ready(); l.Add(t); }
         }
         return l;

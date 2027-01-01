@@ -9,7 +9,8 @@ using System.Linq;
 class Sim : IGame {
     public int W { get { return 1280; } } public int H { get { return 900; } }
     readonly Blueprint bp; public readonly double z; readonly Bitmap ground; readonly int[] soil; readonly int gw, gh; readonly HashSet<string> none;
-    public bool Live; public int Lag = 40, Opened, Clicks; public double Dirty; public HashSet<int> Built = new HashSet<int>(); public int Wrong; public long T, End = long.MaxValue; int mx, my; Ent hand; bool turned, down; readonly bool first;
+    public bool Live; public int Lag = 40, Opened, Clicks; public double Dirty; public static int Rough = Environment.GetEnvironmentVariable("ROUGH") != null ? 1 : 0;   // the corners are not exactly where the building ends
+    public HashSet<int> Built = new HashSet<int>(); public int Wrong; public long T, End = long.MaxValue; int mx, my; Ent hand; bool turned, down; readonly bool first;
     public double px, py, qx, qy; public long From, To; public double Dx, Dy;   // where the player is (in the game, and on the screen), and when and how fast they walk
     readonly Dictionary<string, int[]> tex = new Dictionary<string, int[]>(); public readonly double x0, y0; readonly Dictionary<long, int> at = new Dictionary<long, int>(); public Dictionary<int, long> When = new Dictionary<int, long>();
     readonly Queue<Tuple<long, int, int, Ent, bool>> past = new Queue<Tuple<long, int, int, Ent, bool>>(); int sx, sy; Ent sh; bool st; long pressed = -99; public string Log = "";
@@ -46,14 +47,14 @@ class Sim : IGame {
                 double u = (x - l) / w, v = (y - t) / h; int q = (y - p.Y) * p.W + x - p.X, a = Math.Max(0, Math.Min(31, (int)(v * 32))) * 32 + Math.Max(0, Math.Min(31, (int)(u * 32))), c = tx[flip ? 1023 - a : a]; bool rim = e.W == 1 && (u < 0.06 || u > 0.94);
                 if (line) c = Math.Min(255, c * 14 / 10); if (sel && kind == 0) c = Math.Min(255, c + 70);   // the one under the mouse lights up
                 if (!rim) p.P[q] = kind == 0 ? Mix(p.P[q], c / 4, 30 + c * 6 / 10, 60 + c * 7 / 10, 0.63) : kind == 1 ? Mix(0, c, c * 9 / 10, c * 7 / 10, 1) : Mix(p.P[q], c / 4, 60 + c * 7 / 10, c / 4, 0.8);
-                if (sel) { double m = Math.Min(x - l, l + w - x), b = Math.Min(y - t, t + h - y), n = Math.Max(5, z * 0.25); if (m < n && b < n && Math.Min(m, b) < Math.Max(2, z * 0.07)) p.P[q] = 255 << 16 | 190 << 8 | 60; }
+                if (sel) { double m = Math.Min(x - l - Rough * (int)(Math.Abs(ex * 7 + ey) % 3), l + w - x - Rough * (int)(Math.Abs(ex + ey * 5) % 3)), b = Math.Min(y - t - Rough * (int)(Math.Abs(ex * 3 + ey) % 3), t + h - y), n = Math.Max(5, z * 0.25); if (m >= 0 && m < n && b >= 0 && b < n && Math.Min(m, b) < Math.Max(2, z * 0.07)) p.P[q] = 255 << 16 | 190 << 8 | 60; }
             }
         }
     }
     long moved; int ox, oy; public void Move(int x, int y) { if (x == mx && y == my) return; if (T - moved >= 33) { ox = mx; oy = my; } moved = T; mx = x; my = y; Note(); }
     void Seen(out int x, out int y) { bool old = !Live && T - moved < 33 && Math.Abs(ox - mx) + Math.Abs(oy - my) > 12; x = old ? ox : mx; y = old ? oy : my; }   // the game notices the mouse a frame later
     bool Player(Ent e) { return Math.Abs(e.X - px) < e.W / 2 + 0.3 && Math.Abs(e.Y - py) < e.H / 2 + 0.3; }
-    public void Escape() { } public void Say(string s) { Log = s; } public long Now { get { return T; } } public void Free() { } public void Release() { down = false; }
+    public void Escape() { } public void Say(string s) { Log = s; } public long Now { get { return T; } } public bool Free() { return true; } public void Release() { down = false; }
     public void Wait(int ms) { T += ms; if (T > End) throw new StopException(""); Go(); }
     public void Key() { Go(); int kx, ky; Seen(out kx, out ky); if (!Live) T += 25; int i = At(kx, ky, px, py); turned = false; hand = hand != null && (first || i < 0) ? null : i < 0 ? (Math.Abs(kx - W / 2) < Dirty * z && Math.Abs(ky - H / 2) < Dirty * z ? new Ent { Name = "landfill" } : null) : none.Contains(bp.Ents[i].Name) ? null : bp.Ents[i]; Note(); }
     public string Peek() { int i = At(mx, my, px, py); return " hand " + (hand == null ? "-" : hand.Name + hand.Dir) + (turned ? " turned" : "") + " over " + (i < 0 ? "-" : bp.Ents[i].Name + bp.Ents[i].Dir) + " at " + ((mx - W / 2) / z + px).ToString("0.00") + "," + ((my - H / 2) / z + py).ToString("0.00"); }
@@ -82,7 +83,7 @@ static class Test2 {
                 if (Environment.GetEnvironmentVariable("SKIP") != null && what.StartsWith("walk")) { n += 2; continue; }
                 Sim s; var miss = new HashSet<string>(what == "item missing" ? new[] { bp.Ents.GroupBy(e => e.Name).OrderByDescending(q => q.Count()).ElementAt(1).Key } : new string[0]); bool walk = what.StartsWith("walk");
                 for (; ; n++) { var r = new Random(n); s = new Sim(bp, what == "other zoom" ? 24.3 : 32, bp.Ents[r.Next(bp.Ents.Count)].X + r.NextDouble() * 6 - 3, bp.Ents[r.Next(bp.Ents.Count)].Y + r.NextDouble() * 6 - 3, ground, what != "item missing", miss); if (s.Free(what == "second place")) break; } n++;
-                s.Lag = what == "other zoom" ? 90 : 60; s.Dirty = walk ? 0 : 1.2; if (walk) { s.From = 2000; s.To = 6000; s.Dx = what == "walking" ? 1 : -0.7; s.Dy = what == "walking" ? 0 : 0.7; } s.End = what == "first time" || what == "other zoom" ? 45000 : walk ? 9000 : 25000;
+                s.Lag = what == "other zoom" ? 90 : 60; s.Dirty = walk ? 0 : 1.2; if (walk) { s.From = 2000; s.To = 6000; s.Dx = what == "walking" ? 1 : -0.7; s.Dy = what == "walking" ? 0 : 0.7; } s.End = what == "first time" || what == "other zoom" ? 45000 : walk ? 9000 : 30000;
                 Finder.Cam = () => " real " + ((s.qx - s.x0) * s.z).ToString("0.0") + "," + ((s.qy - s.y0) * s.z).ToString("0.0"); Finder.Peek = () => s.Peek(); var clock = System.Diagnostics.Stopwatch.StartNew(); var fi = new Finder(s, 34, known); string m = ""; try { fi.Live(); } catch (StopException e) { m = e.Message; }
                 var want = s.InReach(); int got = want.Count(s.Built.Contains); var order = s.When.Where(q => want.Contains(q.Key)).Select(q => q.Value).OrderBy(q => q).ToList(); long done = order.Count == 0 ? 0 : order[(int)(order.Count * 0.95)];
                 bool ok = got >= want.Count * (walk ? 0.6 : 0.95) && s.Wrong <= (walk ? 2 : 0); bad |= !ok;
