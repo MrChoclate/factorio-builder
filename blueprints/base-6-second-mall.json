@@ -213,7 +213,7 @@
   "The second mall is a circuit: six assemblers around a loop of belt take their recipe from the circuit network, always the first thing that is missing. Constant combinators hold the amounts, so change them there if you want more of something.",
   "One mixed belt feeds it. The inserters that fill this belt all over the base work only while the mall is short of their item. If you place pieces by hand, paste the blueprint once more at the end, so that all wires and conditions are there.",
   "It fills slowly, over several hours, and stops by itself.",
-  "The power plant is part of the steps: 255 steam engines at the end of this book, on coal from the east side."
+  "The power plant is part of the steps: 267 steam engines at the end of this book, on coal from the east side."
  ],
  "expansion": "Next step: better modules, and foundries from Vulcanus.",
  "inputs": [
@@ -239,7 +239,7 @@
   },
   {
    "item": "water",
-   "per_min": 46080,
+   "per_min": 48240,
    "where": "south side, pipe, for the power plant"
   },
   {
@@ -253,6 +253,6 @@
    "where": "north side, pipe"
   }
  ],
- "power_kw": 155833,
+ "power_kw": 157408,
  "tested": "calculated"
 }

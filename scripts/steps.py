@@ -177,6 +177,8 @@ class Base:
                 t = got[m["ent"]].get(i)
                 if t is None: return (math.inf, 0.0)
                 if t[0] > best[0] or t[0] == best[0] and t[1] > best[1]: best = t if t[0] >= own else best
+            t = got[m["ent"]].get("coal") if m["kind"] == "furnace" else None      # a smelter stands cold until its coal comes, often through the column beside it
+            if t and t[0] > best[0]: best = t
             return best
         for i in sorted(f.items, key=lambda i: (depth(i), S.OIL.index(i) if i in S.OIL else 0)):
             bit = f.b(i); best = {}; heap = []
@@ -197,7 +199,7 @@ class Base:
                     if mask & bit and f.have[w] & bit:
                         push(w, t, d + math.dist(f.where[v], f.where[w]))
             for m in f.mach:
-                if m["in"] in best and (m["kind"] == "lab" or i in m["_need"]): got[m["ent"]][i] = best[m["in"]]
+                if m["in"] in best and (m["kind"] == "lab" or i in m["_need"] or i == "coal" and m["kind"] == "furnace"): got[m["ent"]][i] = best[m["in"]]
         for m in f.mach:
             if m["kind"] == "lab": b.conn[m["ent"]] = got[m["ent"]].get(S.SCIENCES[0], (math.inf, 0.0))
             elif m["ent"] not in b.conn: b.conn[m["ent"]] = settle(m)
@@ -346,7 +348,7 @@ def run(b, rate=60, par=None):
                 m = next(m for m in b.mach if m[0] == i); s.q[m[3]].add(end, -g.M[m[1]]["speed"] * (par["hand_share"] if m[8] and i not in b.drilled and m[1] != "lab" else 1.0)); byhand[m[3]] -= m[8]
         log.append(dict(step=k, name=st.get("name", st.get("id")), ready=ready, why=why, start=start, end=end, pieces=sum(need.values()), **{a: round(c, 1) for a, c in t.items()}))
         robots += st.get("robots", 0)
-        if st.get("robots"): ports += [(e["position"]["x"], e["position"]["y"]) for e in new if e["name"] == "roboport"]
+        ports += [(e["position"]["x"], e["position"]["y"]) for e in new if e["name"] == "roboport"]
         issue, prev = max(now, prev), start; P = end; pos = p2
     s.q["steel"].log = [x for x in s.q["steel"].log if x not in cuts]; s.q["steel"].total += cut      # the rates of the sciences below count what they take themselves
     while s.techs:

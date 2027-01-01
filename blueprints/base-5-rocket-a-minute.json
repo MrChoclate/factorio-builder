@@ -3,8 +3,13 @@
  "title": "Whole base 5: one rocket a minute",
  "stage": "space",
  "order": 2,
- "summary": "Adds the rocket silo with four productivity modules and six beacons, and rocket fuel, for one rocket a minute, while all sciences go on at 60 a minute.",
+ "summary": "Adds yellow science, so that all sciences but the white one run at 60 a minute after an estimated 5 h 3 min, and the rocket silo with four productivity modules and six beacons, and rocket fuel, for one rocket a minute.",
  "outputs": [
+  {
+   "item": "utility-science-pack",
+   "per_min": 60,
+   "where": "straight into the labs"
+  },
   {
    "item": "rocket",
    "per_min": 1,
@@ -18,6 +23,7 @@
  ],
  "requires": [
   "rocket-silo",
+  "utility-science-pack",
   "speed-module",
   "productivity-module",
   "effect-transmission",
@@ -29,8 +35,9 @@
  ],
  "steps": [
   "Every step also holds all steps before it, so paste it over what already stands, in the order of the book. Hold Ctrl+Shift when you paste: later steps replace stone furnaces and yellow belts of the smelters by steel furnaces and red belts on the same spot.",
+  "Yellow science comes this late on purpose: it takes every electric engine, and the silo needs 200 of them first.",
   "Four productivity modules go into the silo, two speed modules into each beacon, and speed modules into the machines for rocket fuel; put them in by hand if you have no robots.",
-  "The power plant is part of the steps: 243 steam engines at the end of this book, on coal from the east side."
+  "The power plant is part of the steps: 255 steam engines at the end of this book, on coal from the east side."
  ],
  "expansion": "Go on with the last book.",
  "inputs": [
@@ -56,7 +63,7 @@
   },
   {
    "item": "water",
-   "per_min": 43920,
+   "per_min": 46080,
    "where": "south side, pipe, for the power plant"
   },
   {
@@ -70,6 +77,6 @@
    "where": "north side, pipe"
   }
  ],
- "power_kw": 149918,
+ "power_kw": 151493,
  "tested": "calculated"
 }
