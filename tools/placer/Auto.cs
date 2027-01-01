@@ -53,9 +53,9 @@ class Auto : Form {
     readonly Overlay over = new Overlay(); List<Template> known = new List<Template>(); Size knownFor;
     ushort scan = 0x10; volatile bool stop, running;
     public Auto() {
-        Text = "Ghost placer 4 for Factorio"; Font = new Font("Segoe UI", 10); ClientSize = new Size(470, 420); FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false; AutoScaleMode = AutoScaleMode.Dpi;
+        Text = "Ghost placer 5 for Factorio"; Font = new Font("Segoe UI", 10); ClientSize = new Size(470, 420); FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false; AutoScaleMode = AutoScaleMode.Dpi;
         help.Text = "1. Put your blueprint down as ghosts and carry the buildings.\n\n2. Press F7 in the game, with no game window open. It builds every ghost within reach, up to one per frame, and goes on while you walk.\n\n" +
-            "3. The first time it sees a kind of building at this zoom, stand still on free natural ground (not ore, water or concrete) for about a second per kind. It remembers them, so keep the same zoom.\n\n4. Leave the mouse alone while it builds.\n\nF7 again, F8, or moving the mouse stops it.";
+            "3. The first time it sees a kind of building at this zoom, stand still for a moment. It remembers them, so keep the same zoom.\n\n4. Leave the mouse alone while it builds.\n\nF7 again, F8, or moving the mouse stops it.";
         var row = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 72, Padding = new Padding(10, 0, 0, 0) };
         row.Controls.AddRange(new Control[] { new Label { Text = "Pipette key (Q, or A on AZERTY):", Width = 300, Height = 26 }, key, new Label { Text = "Delay in ms (more = slower, safer):", Width = 300, Height = 26 }, delay });
         Controls.Add(help); Controls.Add(row); Controls.Add(status);
@@ -77,7 +77,7 @@ class Auto : Form {
             string end; Finder f = null; Screen1 s = null; StreamWriter log = null; string dir = Path.GetDirectoryName(Store), pics = Path.Combine(dir, "pictures");
             try {   // stays on this computer: what was learned in the last run, and why
                 Directory.CreateDirectory(pics); foreach (var old in Directory.GetFiles(pics, "*.png")) File.Delete(old);
-                string l = Path.Combine(dir, "log.txt"); if (File.Exists(l)) File.Copy(l, Path.Combine(dir, "log-before.txt"), true); log = new StreamWriter(l) { AutoFlush = true }; log.WriteLine("version 4, " + DateTime.Now + ", " + g.Size + ", " + known.Count + " known");
+                string l = Path.Combine(dir, "log.txt"); if (File.Exists(l)) File.Copy(l, Path.Combine(dir, "log-before.txt"), true); log = new StreamWriter(l) { AutoFlush = true }; log.WriteLine("version 5, " + DateTime.Now + ", " + g.Size + ", " + known.Count + " known");
                 Finder.Trace = t => { if (!t.Contains(" hit ")) log.WriteLine(t); if (t.Contains(" learned ")) Finder.Save(Store, known); }; Finder.Shot = (p, n) => Png(p, Path.Combine(pics, n + ".png"));
             } catch (Exception) { Finder.Trace = null; Finder.Shot = null; }
             try { Win.timeBeginPeriod(1); Thread.Sleep(150); if (Finder.Shot != null) using (var b = new Bitmap(g.Width, g.Height)) { using (var c = Graphics.FromImage(b)) c.CopyFromScreen(g.Left, g.Top, 0, 0, b.Size); b.Save(Path.Combine(pics, "00 screen.png")); }

@@ -72,40 +72,35 @@ public partial class Finder {
     }
     bool Covered(double x, double y) { return x < 4 || y < 4 || x > g.W - 4 || y > g.H - 4 || (y > g.H * 0.88 && Math.Abs(x - cx) < g.W * 0.33) || (x > g.W * 0.85 && y < g.H * 0.33); }
 
-    // Empties the hand over the character, where there is nothing to pick up, and looks at what the last click did.
-    void Clear() { g.Move(sx, sy); Pause(d); g.Key(); Pause(d); }
-    int sx, sy;
-    // Looks for a spot where the key only empties the hand. On ore, water, concrete and so on it picks something up, and the next press would drop it again.
-    bool Spot() {
-        int a = Math.Max(24, g.H / 16); g.Move(cx, cy); Pause(look); var all = g.Grab(0, 0, g.W, g.H); var sum = Sums(all); var l = new List<int[]> { new[] { cx, cy } };
-        for (int v = a; v < g.H - a; v += a / 2) for (int u = a; u < g.W - a; u += a / 2) if (!Covered(u, v) && Density(all, sum, u, v, 11) < 0.01) l.Add(new[] { u, v });
-        l = l.OrderBy(q => (q[0] - cx) * (q[0] - cx) + (q[1] - cy) * (q[1] - cy)).ToList(); var tried = new List<int[]>();
-        foreach (var o in l) {
-            if (tried.Count > 9) break; if (tried.Any(q => Math.Abs(q[0] - o[0]) + Math.Abs(q[1] - o[1]) < a)) continue; tried.Add(o);
-            sx = o[0]; sy = o[1]; g.Move(sx, sy); Pause(look); var p = g.Grab(sx - 8, sy - 8, 17, 17);
-            if (p.P.Count(Blue) > 15) { Note("spot " + o[0] + "," + o[1] + " blue"); continue; }
-            Clear(); Pause(look); var one = g.Grab(sx - a, sy - a, 2 * a, 2 * a); g.Key(); Pause(look); var two = g.Grab(sx - a, sy - a, 2 * a, 2 * a); g.Key(); Pause(look); var three = g.Grab(sx - a, sy - a, 2 * a, 2 * a);
-            int ab = Changed(one, two, 30), ac = Changed(one, three, 30);
-            if (ab < 40 || ab < 2 * ac) {   // nor does anything follow the mouse: no building under it, nothing in the hand
-                int ux = sx < cx ? sx + 3 * a : sx - 3 * a; var near = g.Grab(sx - a / 2, sy - a / 2, a, a); g.Move(ux, sy); Pause(look); var gone = g.Grab(sx - a / 2, sy - a / 2, a, a); g.Move(sx, sy); Pause(d);
-                if (Changed(near, gone, 30) < 40) return true;
-            } Note("spot " + o[0] + "," + o[1] + " ab " + ab + " ac " + ac); // nothing comes and goes with the key
+    // Empties the hand. Where nothing moves and nothing stands, only an item in the hand makes a difference, so the picture tells whether there is one.
+    void Spot() {
+        int w = (int)Math.Max(24, grid ? tile * 1.5 : 36), tries = 0; var a = g.Grab(0, 0, g.W, g.H); Pause(130); var b = g.Grab(0, 0, g.W, g.H); var blue = Sums(a); var move = new int[(g.W + 1) * (g.H + 1)];
+        for (int y = 0; y < g.H; y++) { int row = 0; for (int x = 0; x < g.W; x++) { if (Diff(a.P[y * g.W + x], b.P[y * g.W + x]) > 24) row++; move[(y + 1) * (g.W + 1) + x + 1] = move[y * (g.W + 1) + x + 1] + row; } }
+        var l = new List<int[]>(); for (int v = w; v < g.H - w; v += w / 2) for (int u = w; u < g.W - w; u += w / 2) if (!Covered(u, v) && Math.Max(Math.Abs(u - cx), Math.Abs(v - cy)) > w && Density(a, move, u, v, w) < 0.01 && Density(a, blue, u, v, w / 2) < 0.01) l.Add(new[] { u, v });
+        var used = new List<int[]>();
+        foreach (var o in l.OrderBy(q => (q[0] - cx) * (q[0] - cx) + (q[1] - cy) * (q[1] - cy))) {
+            if (used.Any(q => Math.Abs(q[0] - o[0]) + Math.Abs(q[1] - o[1]) < 2 * w)) continue; if (++tries > 6) break; used.Add(o); int n = Math.Max(14, w * w / 50);
+            g.Move(o[0], o[1]); Pause(look); var zero = g.Grab(o[0] - w, o[1] - w, 2 * w, 2 * w); g.Key(); Pause(look); var one = g.Grab(o[0] - w, o[1] - w, 2 * w, 2 * w); g.Key(); Pause(look); var two = g.Grab(o[0] - w, o[1] - w, 2 * w, 2 * w); var bare = Part(a, one);
+            int d0 = Changed(bare, zero, 30), d1 = Changed(bare, one, 30), d2 = Changed(bare, two, 30); Note("spot " + o[0] + "," + o[1] + " " + d0 + " " + d1 + " " + d2);
+            if (d1 < n && d2 < n) return;          // nothing to pick here: the hand is empty
+            if (d2 < n) return;                     // the key picks something here, but the second press dropped it
+            if (d1 < n) { g.Key(); Pause(look); return; }
         }
-        return false;
+        Note("no calm spot"); g.Key(); Pause(look);
     }
     // A click with an empty hand opens the building's window. Close it again.
     static double Grey(Pic p) { int n = 0; foreach (int v in p.P) { int r = v >> 16 & 255, q = v >> 8 & 255, b = v & 255; if (r > 28 && r < 72 && Math.Abs(r - q) < 4 && Math.Abs(r - b) < 4) n++; } return n / (double)p.P.Length; }
     Pic pic;   // the screen at the start of this round
-    Pic Part(Pic like) { var p = new Pic { X = like.X, Y = like.Y, W = like.W, H = like.H, P = new int[like.P.Length] }; for (int j = 0; j < p.H; j++) Array.Copy(pic.P, (p.Y + j) * pic.W + p.X, p.P, j * p.W, p.W); return p; }
+    Pic Part(Pic from, Pic like) { var p = new Pic { X = like.X, Y = like.Y, W = like.W, H = like.H, P = new int[like.P.Length] }; for (int j = 0; j < p.H; j++) for (int i = 0; i < p.W; i++) { int x = p.X + i - from.X, y = p.Y + j - from.Y; if (x >= 0 && y >= 0 && x < from.W && y < from.H) p.P[j * p.W + i] = from.P[y * from.W + x]; } return p; }
     static int Changed(Pic a, Pic b, int level) { int n = 0; for (int i = 0; i < Math.Min(a.P.Length, b.P.Length); i++) if (Diff(a.P[i], b.P[i]) > level) n++; return n; }
 
     // Once three buildings are measured and their edges agree on one grid of tiles, later ones need far fewer looks.
-    readonly List<Box> boxes = new List<Box>(); bool exact, grid; double ox, oy;
+    readonly List<Box> boxes = new List<Box>(); bool grid; double ox, oy;
     void Grid() {
         grid = false; double t = Tile(); if (boxes.Count < 4) return;
         int most = 0; double least = 9, small = boxes.Min(q => Math.Max(q.W, q.H));
-        for (int k = 1; k <= 5 && most < boxes.Count; k++)   // the smallest one measured may itself be several tiles wide
-            for (double s = small / k * 0.98; s < small / k * 1.3 && s > 9; s += 0.05) foreach (var a in boxes) {
+        for (int k = 1; k <= 3 && most < boxes.Count * 0.8; k++)   // the smallest one measured may itself be several tiles wide
+            for (double s = small / k * 0.94; s < small / k * 1.3 && s > 9; s += 0.05) foreach (var a in boxes) {
                 double ax = a.Cx - Half(a.W, s), ay = a.Cy - Half(a.H, s), sx = 0, sy = 0, off = 0; int n = 0;
                 foreach (var b in boxes) {
                     double u = (b.Cx - Half(b.W, s) - ax) / s, v = (b.Cy - Half(b.H, s) - ay) / s; u -= Math.Round(u); v -= Math.Round(v);
@@ -141,68 +136,44 @@ public partial class Finder {
     // Measures a few ghosts that stand apart, to learn the size of a tile and where tiles start.
     void Calibrate(List<int> seeds, int[] sum) {
         Func<int, int, int, int, double> far = (a, b, c, e) => Math.Sqrt((a - c) * (double)(a - c) + (b - e) * (double)(b - e));
-        var good = seeds.Where(s => Density(pic, sum, s % g.W, s / g.W, 8) > 0.85).ToList(); var used = new List<int>();
-        for (int n = 0; n < 12 && !grid && good.Count > 0; n++) {
-            double near = good.Min(s => far(s % g.W, s / g.W, cx, cy)), size = boxes.Count == 0 ? 0 : boxes.Min(q => Math.Max(q.W, q.H));
-            var pool = used.Count == 0 ? good : good.Where(s => far(s % g.W, s / g.W, cx, cy) < near + Math.Max(40, Math.Min(size * 5, g.H * 0.3))).ToList();
-            int pick = used.Count == 0 ? good.OrderBy(s => far(s % g.W, s / g.W, cx, cy)).First() : pool.OrderByDescending(s => used.Min(u => far(s % g.W, s / g.W, u % g.W, u / g.W))).First();
-            int x = pick % g.W, y = pick / g.W; used.Add(pick); Clear(); Pause(look); var b = Measure(x, y, null);
+        var good = seeds.Where(s => Density(pic, sum, s % g.W, s / g.W, 5) > 0.7 && far(s % g.W, s / g.W, cx, cy) < g.H * 0.4).ToList(); var used = new List<int>();
+        for (int n = 0; n < 24 && good.Count > 0 && !(grid && boxes.Count > 5); n++) {
+            double near = good.Min(s => far(s % g.W, s / g.W, cx, cy)); var pool = good.Where(s => far(s % g.W, s / g.W, cx, cy) < near + g.H * 0.15).ToList();
+            int pick = used.Count == 0 ? pool.OrderBy(s => far(s % g.W, s / g.W, cx, cy)).First() : pool.OrderByDescending(s => used.Min(u => far(s % g.W, s / g.W, u % g.W, u / g.W))).First();
+            int x = pick % g.W, y = pick / g.W; used.Add(pick); var b = Measure(x, y); Note("box " + x + "," + y + (b == null ? " none" : " " + b.X + "," + b.Y + " " + b.W + "x" + b.H) + " lag " + raw);
             if (b == null) { good.RemoveAll(s => far(s % g.W, s / g.W, x, y) < 12); continue; }
-            Measured++; good.RemoveAll(s => s % g.W >= b.X && s % g.W < b.X + b.W && s / g.W >= b.Y && s / g.W < b.Y + b.H);
-            boxes.Add(b); Grid();
+            good.RemoveAll(s => s % g.W >= b.X && s % g.W < b.X + b.W && s / g.W >= b.Y && s / g.W < b.Y + b.H);
+            if (boxes.All(q => q.X != b.X || q.Y != b.Y)) { boxes.Add(b); Grid(); }
         }
     }
     static int[] Cut(Pic p, Box b) { var r = new int[b.W * b.H]; for (int j = 0; j < b.H; j++) for (int i = 0; i < b.W; i++) { int x = Math.Max(0, Math.Min(p.W - 1, b.X - p.X + i)), y = Math.Max(0, Math.Min(p.H - 1, b.Y - p.Y + j)); r[j * b.W + i] = p.P[y * p.W + x]; } return r; }
 
-    // Moves the mouse out from the ghost until the game selects something else. That gives its exact edges.
-    Box Measure(int x, int y, Func<int, int, bool> blue) {
-        int r = Math.Min(420, Math.Max(Math.Max(150, g.H / 6), (int)(Tile() * 5)));
-        exact = true; var park = g.Grab(x - r, y - r, 2 * r, 2 * r);
-        g.Move(x, y);
-        Pause(look); var on = g.Grab(x - r, y - r, 2 * r, 2 * r); Pause(look); var again = g.Grab(x - r, y - r, 2 * r, 2 * r);
-        // What the game draws around the selected building: it differs from before, and it stays.
-        var mark = new List<int>();
-        for (int i = 0; i < on.P.Length; i++) if (Diff(on.P[i], park.P[i]) > 60 && Diff(on.P[i], again.P[i]) < 30) mark.Add(i);
-        if (mark.Count < 24) return null;
-        Func<Pic, bool> marked = p => mark.Count(i => Diff(p.P[i], on.P[i]) < Diff(p.P[i], park.P[i])) > mark.Count * 0.6;
-        g.Move(sx, sy);
-        if (timed) { Pause(look); if (marked(g.Grab(x - r, y - r, 2 * r, 2 * r))) return null; }   // only something that flickers
-        else {   // see how long the mark takes to go away
-            long start = g.Now, t = 0;
-            do { Pause(5); t = g.Now - start; } while (t < 400 && marked(g.Grab(x - r, y - r, 2 * r, 2 * r)));
-            if (t >= 400) return null;
-            raw = t; look = (int)Math.Min(300, Math.Max(d, t) * 1.25 + 15); timed = true;
+    // Points at something and waits for the yellow corners that the game draws around it. They give its size and place, and how far the screen is behind.
+    Box Measure(int x, int y) {
+        if (Covered(x, y)) return null; int r = (int)(grid ? tile * 5.5 : 300); g.Move(x, y); long start = g.Now;
+        while (true) {
+            Pause(5); var b = Corners(g.Grab(x - r, y - r, 2 * r, 2 * r), x, y); double t = g.Now - start;
+            if (b != null) { raw = Math.Max(20, Math.Max(t, timed ? raw * 0.9 : 0)); look = (int)Math.Min(300, raw * 1.25 + 20); timed = true; return b; }
+            if (t > (timed ? Math.Max(200, raw * 2.5) : 400)) return null;
         }
-        Func<int, int, bool> same = (px, py) => {
-            if (Covered(px, py)) return false;
-            g.Move(px, py); Pause(look); return marked(g.Grab(x - r, y - r, 2 * r, 2 * r));
-        };
-        Func<int, int, int> edge = (dx, dy) => {
-            int lo = 0, hi = 6; while (hi < r && same(x + dx * hi, y + dy * hi)) { lo = hi; hi *= 2; }
-            hi = Math.Min(hi, r); while (hi - lo > 1) { int m = (lo + hi) / 2; if (same(x + dx * m, y + dy * m)) lo = m; else hi = m; }
-            return lo;
-        };
-        // the mark's corners are usually where the building ends: check that a few pixels to both sides
-        int ax = 9999, ay = 9999, bx = -1, by = -1; foreach (int i in mark) { int u = i % on.W, v = i / on.W; ax = Math.Min(ax, u); bx = Math.Max(bx, u); ay = Math.Min(ay, v); by = Math.Max(by, v); }
-        ax += on.X; bx += on.X; ay += on.Y; by += on.Y; int cxx = (ax + bx) / 2, cyy = (ay + by) / 2;
-        if (grid) {   // the size of a tile and where tiles start are known: whole tiles are enough
-            double t = Tile(), tx = ox + (Math.Floor((x - ox) / t) + 0.5) * t, ty = oy + (Math.Floor((y - oy) / t) + 0.5) * t; int q = (int)(t * 0.28);
-            double ww = (bx - ax + 1) / t, hh = (by - ay + 1) / t, nw = Math.Max(1, Math.Ceiling(ww - 0.3)), nh = Math.Max(1, Math.Ceiling(hh - 0.3));
-            if (Whole(ww) && Whole(hh) && ax < x && bx > x && ay < y && by > y && nw < 10 && nh < 10) {   // the mark has the size of whole tiles: two corners are enough to be sure
-                double lx = ox + Math.Round(((ax + bx + 1) / 2.0 - nw * t / 2 - ox) / t) * t, ly = oy + Math.Round(((ay + by + 1) / 2.0 - nh * t / 2 - oy) / t) * t;
-                if ((nw == 1 && nh == 1) || (same((int)(lx + t / 2), (int)(ly + t / 2)) && same((int)(lx + (nw - 0.5) * t), (int)(ly + (nh - 0.5) * t)))) return new Box { X = (int)Math.Round(lx), Y = (int)Math.Round(ly), W = (int)Math.Round(nw * t), H = (int)Math.Round(nh * t) };
-            }
-            if (same((int)tx - q, (int)ty - q) && same((int)tx + q, (int)ty + q)) {
-                Func<int, int, int> go = (dx, dy) => { int n = 0; while (n < 9 && blue((int)(tx + dx * t * (n + 1)), (int)(ty + dy * t * (n + 1))) && same((int)(tx + dx * t * (n + 1)), (int)(ty + dy * t * (n + 1)))) n++; return n; };
-                int a = go(-1, 0), e = go(1, 0), u = go(0, -1), v = go(0, 1);
-                exact = false; return new Box { X = (int)Math.Round(tx - (a + 0.5) * t), Y = (int)Math.Round(ty - (u + 0.5) * t), W = (int)Math.Round((a + e + 1) * t), H = (int)Math.Round((u + v + 1) * t) };
-            }
-        }
-        if (ax < x && bx > x && ay < y && by > y && bx - ax > 9 && by - ay > 9 && same(ax + 4, cyy) && same(bx - 4, cyy) && same(cxx, ay + 4) && same(cxx, by - 4) && !same(ax - 4, cyy) && !same(bx + 4, cyy) && !same(cxx, ay - 4) && !same(cxx, by + 4))
-            return new Box { X = ax, Y = ay, W = bx - ax + 1, H = by - ay + 1 };
-        int left = edge(-1, 0), right = edge(1, 0), up = edge(0, -1), down = edge(0, 1);
-        var b = new Box { X = x - left, Y = y - up, W = left + right + 1, H = up + down + 1 };
-        return b.W < 7 || b.H < 7 || b.W > 6 * b.H || b.H > 6 * b.W || Math.Max(Math.Max(left, right), Math.Max(up, down)) >= r - 2 ? null : b;
     }
-
+    public static string Seen(Pic p, int x, int y) { var b = Corners(p, x, y); return b == null ? "none" : b.X + "," + b.Y + " " + b.W + "x" + b.H; }
+    static bool Yellow(int p) { int r = p >> 16 & 255, q = p >> 8 & 255, b = p & 255; return r > 200 && q > r * 0.74 && q <= r + 12 && b < 95; }
+    static Box Corners(Pic p, int mx, int my) {
+        var seen = new bool[p.W * p.H]; var q = new Queue<int>(); var at = new List<int[]>[4]; for (int i = 0; i < 4; i++) at[i] = new List<int[]>();   // top left, top right, bottom left, bottom right
+        for (int s = 0; s < p.P.Length; s++) {
+            if (seen[s] || !Yellow(p.P[s])) continue; var l = new List<int>(); seen[s] = true; q.Enqueue(s); int x0 = p.W, x1 = 0, y0 = p.H, y1 = 0;
+            while (q.Count > 0) { int i = q.Dequeue(), x = i % p.W, y = i / p.W; l.Add(i); x0 = Math.Min(x0, x); x1 = Math.Max(x1, x); y0 = Math.Min(y0, y); y1 = Math.Max(y1, y); for (int v = Math.Max(0, y - 1); v <= Math.Min(p.H - 1, y + 1); v++) for (int u = Math.Max(0, x - 1); u <= Math.Min(p.W - 1, x + 1); u++) { int k = v * p.W + u; if (!seen[k] && Yellow(p.P[k])) { seen[k] = true; q.Enqueue(k); } } }
+            int w = x1 - x0 + 1, h = y1 - y0 + 1; if (Math.Min(w, h) < 4 || Math.Max(w, h) > 70 || Math.Abs(w - h) > Math.Max(2, w / 4) || l.Count < 6) continue;
+            var n = new double[4]; foreach (int i in l) n[((i / p.W - y0) * 2 >= h ? 2 : 0) + ((i % p.W - x0) * 2 >= w ? 1 : 0)]++;
+            for (int k = 0; k < 4; k++) if (n[3 - k] < 0.12 * l.Count && n[k] > 0.2 * l.Count && n[k ^ 1] > 0.08 * l.Count && n[k ^ 2] > 0.08 * l.Count) at[k].Add(new[] { x0 + p.X, y0 + p.Y, x1 + p.X + 1, y1 + p.Y + 1 });
+        }
+        Box best = null; Func<List<int[]>, int, int, bool, bool, bool> has = (l, x, y, right, low) => l.Any(c => Math.Abs((right ? c[2] : c[0]) - x) < 4 && Math.Abs((low ? c[3] : c[1]) - y) < 4);
+        for (int side = 0; side < 2; side++) foreach (var a in at[side]) foreach (var b in at[3 - side]) {
+            int l = side == 0 ? a[0] : b[0], r = side == 0 ? b[2] : a[2], t = a[1], m = b[3], arm = a[2] - a[0]; if (r - l < arm * 1.7 || m - t < arm * 1.7 || mx < l - 2 || mx > r + 2 || my < t - 2 || my > m + 2 || Math.Abs(arm - (b[2] - b[0])) > 3) continue;
+            if (!(side == 0 ? has(at[1], r, t, true, false) || has(at[2], l, m, false, true) : has(at[0], l, t, false, false) || has(at[3], r, m, true, true))) continue;
+            if (best == null || (r - l) * (m - t) < best.W * best.H) best = new Box { X = l, Y = t, W = r - l, H = m - t };
+        }
+        return best;
+    }
 }
