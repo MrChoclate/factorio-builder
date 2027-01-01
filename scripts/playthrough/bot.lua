@@ -2,6 +2,7 @@
 local P = helpers.json_to_table(require("plan"))
 local WALK, REACH, CLICK, DRAG, GRAB, DETOUR, TURN = 9, 10, 0.35, 0.10, 0.5, 1.3, 2
 local AHEAD = 14
+local FAR = 4                      -- seconds of turning against seconds of walking: the next piece that faces the same way may lie a few tiles further; walking counts more, because what stays behind costs a second way
 local JOIN = 12                    -- before this step, belts that join what already runs go down last; later the walk back costs more than it saves
 local CLICKED = {["furnace"]=1,["assembling-machine"]=1,["lab"]=1,["rocket-silo"]=1,["mining-drill"]=1,["boiler"]=1,["generator"]=1,["storage-tank"]=1,["offshore-pump"]=1,["underground-belt"]=1,["splitter"]=1}
 local ORE = {["iron-ore"]=1,["copper-ore"]=1,["coal"]=1,["stone"]=1}
@@ -18,7 +19,7 @@ local function walk(x, y, reach)
   local d = dist(x, y); reach = reach or REACH
   if d <= reach then return end
   local k = (d - reach*0.7)/d; S.x, S.y = S.x + (x-S.x)*k, S.y + (y-S.y)*k
-  spend((d - reach*0.7)*DETOUR/WALK, "walking")
+  spend((d - reach*0.7)*DETOUR/WALK, S.now and "walking" or "fetching")
 end
 
 local function setup()
@@ -412,7 +413,7 @@ local function act()
   if S.now then                                        -- go on placing the order in hand
     local o = O[S.now]; local best, bd
     local left = S.left
-    for n = 1, #left do local q = E[left[n]]; local d = (q.x-S.x)^2 + (q.y-S.y)^2; d = d + (d > REACH^2 and 1e4 or q.f and S.turned and q.f ~= S.turned and 1e3 or 0) + ((q.pr and S.now < JOIN) and 1e8 or 0) + ((q.mk and not ent[q.mk] or q.mk2 and not ent[q.mk2]) and 1e6 or 0); if not best or d < bd then best, bd = n, d end end
+    for n = 1, #left do local q = E[left[n]]; local d = math.sqrt((q.x-S.x)^2 + (q.y-S.y)^2); d = math.max(0, d - REACH)*DETOUR/WALK*FAR + (q.f and S.turned and q.f ~= S.turned and TURN or 0) + d*0.01 + ((q.pr and S.now < JOIN) and 1e8 or 0) + ((q.mk and not ent[q.mk] or q.mk2 and not ent[q.mk2]) and 1e6 or 0); if not best or d < bd then best, bd = n, d end end
     if not best and #S.air > 0 then spend(0.5, "robots"); return end
     if not best then
       for i, n in pairs(o.v) do add(i, -n); local p = prototypes.entity[i]; spend(n * ((not p or CLICKED[p.type]) and CLICK or DRAG), "placing") end
@@ -461,9 +462,10 @@ local function act()
     return
   end
   S.idle2 = math.max(0, (S.idle2 or 0) - 5)
-  local w0 = S.used.walking or 0
+  local w0 = S.used.fetching or 0
   if best.x then walk(best.x, best.y) end; S.dirty = true
-  if best.name == "refuel" then S.coal = (S.coal or 0) + (S.used.walking or 0) - w0; S.coals = (S.coals or 0) + 1 end
+  S.trips = S.trips or {}; local tk = S.k .. " " .. best.what .. " " .. (best.i or best.name or best.key); S.trips[tk] = (S.trips[tk] or 0) + (S.used.fetching or 0) - w0      -- where the walking for materials goes
+  if best.name == "refuel" then S.coal = (S.coal or 0) + (S.used.fetching or 0) - w0; S.coals = (S.coals or 0) + 1 end
   local moved = best.what == "ore" and 1 or 0      -- ore: infinite and everywhere, so it is at hand
   if best.what == "ore" then
     local n = math.min(best.n, math.floor(S.hand)); S.hand = S.hand - n; add(best.i, n); spend(GRAB, "taking")
@@ -590,15 +592,19 @@ script.on_event(defines.events.on_tick, function(ev)
         end
       end
       if f.technologies["oil-gathering"].researched and not f.technologies["oil-processing"].researched and ((S.inv.pumpjack or 0) > 0 or S.stock and S.stock.pumpjack) then f.technologies["oil-processing"].researched = true; spend(40, "walking"); lg("tech oil-processing, first pumpjack set") end
-      if not f.current_research then
+      if not f.current_research then                         -- what the labs can work on at once comes first, in the order of the plan; purple science starts late, so its small technologies come before the big ones
+        local st = f.get_item_production_statistics(s); local first, late
         for _, n in ipairs(P.techs) do
           local T, q = P.T[n], f.technologies[n]
           if not q.researched and not T.trig then
             local ok = true; for _, p in pairs(T.pre) do if not f.technologies[p].researched then ok = false end end
-            for p in pairs(T.packs) do if not f.recipes[p].enabled then ok = false end end
-            if ok and f.add_research(n) then break end
+            local scarce = false
+            for p in pairs(T.packs) do if not f.recipes[p].enabled then ok = false end; if (p == "production-science-pack" or p == "utility-science-pack") then scarce = scarce or st.get_input_count(p) < 30 end end
+            if ok and not scarce and (not first or T.packs["production-science-pack"] and P.T[first].packs["production-science-pack"] and T.count < P.T[first].count) then first = n end
+            if ok and (not late or T.count < P.T[late].count) then late = n end
           end
         end
+        if first or late then f.add_research(first or late); lg("research " .. (first or late)) end
       end
       if t % 3600 == 0 and (S.idle2 or 0) > 120 then local w = {}; for i, b in pairs(P.carry) do local c = onbelts(i); if c.n > 0 then w[#w+1] = i .. " " .. c.n end end
         local fc, fi, fo = 0, 0, 0; for _, m in pairs(S.by.smelt) do if m.e.is_crafting() then fc = fc + 1 end; if not m.e.get_inventory(defines.inventory.crafter_input)[1].valid_for_read then fi = fi + 1 end; if m.e.get_fuel_inventory() and m.e.get_fuel_inventory().is_empty() then fo = fo + 1 end end
@@ -667,6 +673,10 @@ script.on_event(defines.events.on_tick, function(ev)
     if S.auto and S.auto[1] then local have = {}; for _, c in pairs(s.find_entities_filtered{name="steel-chest", position=S.auto[1].position, radius=45}) do for _, x in pairs(c.get_inventory(defines.inventory.chest).get_contents()) do have[x.name] = (have[x.name] or 0) + x.count end end
       local m, k, no = 0, 0, {}; for i, n in pairs(P.circuit.want) do m = m + 1; if (have[i] or 0) >= n * 0.9 then k = k + 1 else no[#no+1] = i .. " " .. (have[i] or 0) end end; local w = {}; for i, n in pairs(have) do if not P.circuit.want[i] then w[#w+1] = i .. " " .. n end end
       lg("AUTO " .. k .. " of " .. m .. " stocked; not " .. table.concat(no, ", ") .. " | materials " .. table.concat(w, ", ")) end
+    do local c = {}; for _, m in pairs(S.by.smelt or {}) do if m.e.valid then local x = math.floor(m.x/12)*12 .. "," .. math.floor(m.y/60)*60; c[x] = c[x] or {}; local q = m.e.status; c[x][q] = (c[x][q] or 0) + 1 end end
+      local w = {}; for x, l in pairs(c) do local z = {}; for q, n in pairs(l) do z[#z+1] = q .. "=" .. n end; w[#w+1] = x .. " " .. table.concat(z, " ") end; lg("SMELT " .. table.concat(w, "; ")) end
+    do local w = {}; for _, i in ipairs{"advanced-circuit", "speed-module", "productivity-module", "electric-furnace", "rail", "processing-unit", "concrete", "low-density-structure", "assembling-machine-3", "beacon", "roboport", "construction-robot", "electric-engine-unit", "steel-plate", "plastic-bar"} do w[#w+1] = i .. " " .. st.get_input_count(i) end; lg("MADE " .. table.concat(w, ", ")) end
+    if game.tick % 180000 < 18000 and S.trips then local w = {}; for k, n in pairs(S.trips) do if n > 20 then w[#w+1] = k .. " " .. math.floor(n) end end; lg("TRIPS " .. table.concat(w, "; ")); S.trips = {} end
     lg(string.format("RATE %s | nil " .. (S.nbad or 0) .. " | orders %d/%d pieces %d machines %d | ore %d hand %d belt %d | kW %d load %.2f | drills %d+%d | %s | coal by hand %d times, %d s of walking | flown %d | time: %s", table.concat(l, " "), S.done, #O, S.placed, #S.mach, S.mined, S.hand, S.belt, S.supply or 0, S.load or 0, S.drills, S.burners, f.current_research and f.current_research.name or "-", S.coals or 0, S.coal or 0, S.flown or 0, names()))
     if S.done < 14 then local z = {}; for _, m in pairs(S.by.smelt or {}) do if m.dr then local o = m.e.get_output_inventory()[1]; local i = m.e.get_inventory(defines.inventory.crafter_input)[1]; local u = m.e.get_fuel_inventory()[1]
       z[#z+1] = string.format("%s %d>%s%d f%d s%d", m.dr:sub(1, 2), i.valid_for_read and i.count or 0, o.valid_for_read and o.name:sub(1, 2) or "", o.valid_for_read and o.count or 0, u.valid_for_read and u.count or 0, m.e.status) end end; lg("  furnaces " .. table.concat(z, ", ")) end

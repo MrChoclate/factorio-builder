@@ -32,8 +32,9 @@
  ],
  "steps": [
   "Every step also holds all steps before it, so paste it over what already stands, in the order of the book. Hold Ctrl+Shift when you paste: later steps replace stone furnaces and yellow belts of the smelters by steel furnaces and red belts on the same spot.",
+  "Place by hand in one direction at a time: put down everything that faces the same way over several screens, then turn and go back. In the game this saves about twenty minutes compared with finishing every spot before moving on.",
   "The refineries start on basic oil. Step 20 switches them to advanced oil, which the robots need, so research advanced oil processing before you paste it.",
-  "Collect construction robots while you build: the next book starts by placing eighteen roboports, and 150 robots then place most pieces for you.",
+  "Collect construction robots while you build: the second step of the next book places the first nine roboports, and 100 robots then place most pieces for you.",
   "The power plant is part of the steps: 70 steam engines at the end of this book, on coal from the east side."
  ],
  "expansion": "Go on with the last book.",

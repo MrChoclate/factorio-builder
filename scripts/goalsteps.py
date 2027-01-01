@@ -44,6 +44,41 @@ def order(b, keys, s):
 def stacks(c): return sum(math.ceil(n / STACK.get(k, 100 if "belt" in k or "wall" in k or "pipe" in k else 50)) for k, n in c.items())
 
 
+QUICK = "speed-module", "concrete"
+
+
+def quick(b):
+    """The makers of modules and concrete get the fastest assembler and modules themselves, before everything else."""
+    for e in b.ents:
+        if e.get("recipe") in QUICK and group(b, e) in ("workshop", "space") and "_up" not in e:
+            e["_up"] = (G.FASTER, "assembling-machine-3"); e["_ms"] = G.FASTER; e["items"] = [{"id": {"name": "speed-module", "quality": "normal"}, "items": {"in_inventory": [{"inventory": 4, "stack": i} for i in range(4)]}}]
+
+
+def split(net, bots, out, n):
+    """The first roboports come as soon as possible, the others bots["gap"] steps later, because all of them together wait for advanced circuits and steel."""
+    k = bots.get("ports", 99); seen = 0; now, rest = [], []
+    for e in net:                                              # each port is followed by the poles that lead to it
+        seen += e["name"] == "roboport"; (now if e["name"] == "passive-provider-chest" or seen <= k else rest).append(e)
+    out.insert(n, [net[0]["_s"], ["roboports"], now, False])
+    if rest: out.insert(n + bots.get("gap", 2), [net[0]["_s"], ["more roboports"], rest, False])
+
+
+def lit(b, parts):
+    """Coal for a smelter column comes through the columns between it and its coal belt, so those of the same step or an earlier one have to stand first. Without this rule a whole column stood cold for 30 minutes."""
+    ways = defaultdict(list)
+    for k, v in b.site.items():
+        if k.startswith(("iron-plate", "copper-plate", "steel", "stone-brick")) and not k.endswith(" coal"): ways[v[1] > 200].append((v[2], k))
+    before = {}
+    for east, l in ways.items():
+        l = [k for _, k in sorted(l, reverse=not east)]
+        for i, k in enumerate(l): before[k] = l[:i]
+    have = {p[0]: p for p in parts}; out, done = [], set()
+    for p in parts:
+        for k in (*before.get(p[0], ()), p[0]):
+            if k in have and k not in done or k == p[0] and p[2]: done.add(k); out.append(p if k == p[0] else have[k])
+    return out
+
+
 def cut(b, cap=3300, ring=False):
     """[(stage, name, entities, hand fed)]. b.plan, found by schedule.py for one layout, can change the order inside a stage and where a step starts:
     {"move": {"stage:part": places earlier or later}, "break": ["stage:part"], "join": ["stage:part"]}."""
@@ -72,18 +107,31 @@ def cut(b, cap=3300, ring=False):
         if s == 2: parts.sort(key=lambda p: (p[0] not in ("power", "pipes"), not plates(p[0])))      # the first real smelters are a step of their own: they feed the mall while the player places the rest
         parts = [p for p in parts if p[1]]; cur = None
         if move: parts = [p for _, _, p in sorted((i + move.get(f"{s}:{p[0]}", 0), i, p) for i, p in enumerate(parts))]
+        if s > 5: parts = lit(b, parts)                       # the first hours are proven in games
         b.parts = getattr(b, "parts", {}); b.parts[s] = [p[0] for p in parts if not p[2]]
         for k, l, hand, _ in parts:
             here = f"{s}:{k}"
             if cur and not hand and here not in starts and (here in joins or not (s <= 2 and not plates(k) and any(map(plates, cur[1])))) and not cur[3] and len(cur[2]) + len(l) <= cap and stacks(Counter(e["name"] for e in cur[2] + l)) <= 70: cur[1].append(k); cur[2].extend(l)
             else: cur = [s, [k], list(l), hand]; out.append(cur)
         for fast in (True, False):
-            l = sorted(ups[s, fast], key=lambda e: (e["position"]["y"] // 12, e["position"]["x"]))
+            l = sorted(ups[s, fast], key=lambda e: (e["position"]["y"] // 12, e["position"]["x"])); first = [e for e in l if fast and e.get("recipe") in (*QUICK, *plan.get("quick", ())) and group(b, e) in ("workshop", "space", "advanced", "frames")]
+            if first: out.append([s, ["faster workshop"], first, False]); l = [e for e in l if e not in first]      # it makes the modules for all the others
             for i in range(0, len(l), cap): out.append([s, ["fastest assemblers and modules" if fast else "upgrade smelters"], l[i:i + cap], False])
     late = [c for c in out if c[0] == G.FASTER]                # the shops make modules, beacons and steel furnaces while the player builds the next stage
     if G.FASTER + 1 in by: out = [c for c in out if c[0] != G.FASTER]; n = max(i for i, c in enumerate(out) if c[0] <= G.FASTER + 1 and c[1] != ["upgrade smelters"]) + 1; out[n:n] = [[G.FASTER + 1, *c[1:]] for c in late]
+    for late_one in plan.get("last", ()):                      # a site that stands just before the silo, at once with its fastest machines: yellow science takes the electric engines that the silo itself needs
+        spots = {}
+        for c in out:
+            for e in c[2]:
+                if group(b, e) == late_one: spots[e["position"]["x"], e["position"]["y"]] = e
+            c[2][:] = [e for e in c[2] if group(b, e) != late_one]; c[1][:] = [k for k in c[1] if k != late_one] or c[1]
+        out = [c for c in out if c[2]]; out.insert(next(i for i, c in enumerate(out) if "silo" in c[1]), [G.ROCKET, [late_one], [{**e, "_s": G.ROCKET} for e in spots.values()], False])
+    if plan.get("first modules"):                              # advanced circuits hold up everything between the robots and automation 3: their makers get the first modules while they are still assemblers 2
+        l = [{**{k: v for k, v in e.items() if k not in ("_up", "_ms")}, "_s": 6, "items": [{"id": {"name": "speed-module", "quality": "normal"}, "items": {"in_inventory": [{"inventory": 4, "stack": i} for i in range(2)]}}]}
+             for e in b.ents if e.get("recipe") in plan.get("boost", ("advanced-circuit",)) and "_up" in e and group(b, e) in ("advanced", "frames")]
+        n = max(i for i, c in enumerate(out) if c[0] == 6 and "advanced" in c[1]); out.insert(n + plan["first modules"], [6, ["first modules"], l, False])
     if soon: n = next(i for i, c in enumerate(out) if c[0] == bots["steel"]); out.insert(n, [bots["steel"], ["faster steel"], [{**e, "_s": bots["steel"]} for e in soon], False])
-    if net: b.parts["ports"] = True; n = next(i for i, c in enumerate(out) if c[0] == net[0]["_s"]) + bots["at"]; out.insert(n, [net[0]["_s"], ["roboports"], net, False])
+    if net: b.parts["ports"] = True; n = next(i for i, c in enumerate(out) if c[0] == net[0]["_s"]) + bots["at"]; split(net, bots, out, n)
     return out
 
 
