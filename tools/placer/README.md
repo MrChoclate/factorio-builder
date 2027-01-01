@@ -1,7 +1,12 @@
-# Blueprint placer for Windows
+# Placers for Windows
 
-Clicks a blueprint's ghosts into place with the mouse. It is not a mod, so achievements stay on. Instructions are in its window.
+Both build a blueprint's ghosts with the mouse. They are not mods, so achievements stay on. Instructions are in their windows.
 
-- `Core.cs`: reads the blueprint and plans the clicks. `App.cs`: window, hotkeys, mouse and keyboard.
-- Build: `mcs -target:winexe -out:BlueprintPlacer.exe Core.cs App.cs -r:System.Web.Extensions,System.Windows.Forms,System.Drawing`
-- Test: `mcs -out:Test.exe Core.cs Test.cs -r:System.Web.Extensions && mono Test.exe ../../blueprints/*.txt`
+- **GhostPlacer**: no setup. Press F7 and it finds the blue ghosts around the character on the screen. `Finder.cs` does the work, `Auto.cs` is the window.
+- **BlueprintPlacer**: several times faster, but needs the blueprint string and two points to aim. `Core.cs` plans the clicks, `App.cs` is the window.
+
+`Win.cs` holds the mouse, keyboard and window calls for both. Compile against the .NET Framework 4.7.2 reference assemblies (NuGet `Microsoft.NETFramework.ReferenceAssemblies.net472`), not Mono's own libraries:
+
+    mcs -nostdlib -noconfig -target:winexe -out:GhostPlacer.exe Finder.cs Win.cs Auto.cs -r:REF/mscorlib.dll,REF/System.dll,REF/System.Core.dll,REF/System.Windows.Forms.dll,REF/System.Drawing.dll
+
+Tests: `Test.cs` (with Core.cs) and `Test2.cs` (with Core.cs and Finder.cs) play them against a model of the game.
