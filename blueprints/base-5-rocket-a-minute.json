@@ -3,7 +3,7 @@
  "title": "Whole base 5: one rocket a minute",
  "stage": "space",
  "order": 2,
- "summary": "Adds yellow science, so that all sciences but the white one run at 60 a minute after an estimated 5 h 3 min, and the rocket silo with four productivity modules and six beacons, and rocket fuel, for one rocket a minute.",
+ "summary": "Adds yellow science, so that all sciences but the white one run at 60 a minute, in the test game after 4 h 45 min, and the rocket silo with four productivity modules and six beacons, and rocket fuel, for one rocket a minute.",
  "outputs": [
   {
    "item": "utility-science-pack",
@@ -35,7 +35,7 @@
  ],
  "steps": [
   "Every step also holds all steps before it, so paste it over what already stands, in the order of the book. Hold Ctrl+Shift when you paste: later steps replace stone furnaces and yellow belts of the smelters by steel furnaces and red belts on the same spot.",
-  "Yellow science comes this late on purpose: it takes every electric engine, and the silo needs 200 of them first.",
+  "Yellow science comes after the silo on purpose: it takes every electric engine, and the silo needs 200 of them first.",
   "Four productivity modules go into the silo, two speed modules into each beacon, and speed modules into the machines for rocket fuel; put them in by hand if you have no robots.",
   "The power plant is part of the steps: 255 steam engines at the end of this book, on coal from the east side."
  ],

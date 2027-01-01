@@ -45,6 +45,7 @@ def stacks(c): return sum(math.ceil(n / STACK.get(k, 100 if "belt" in k or "wall
 
 
 QUICK = "speed-module", "concrete"
+SLOW = {"fast-transport-belt": "transport-belt", "fast-splitter": "splitter", "steel-furnace": "stone-furnace"}      # what the blue stage gets at first
 
 
 def quick(b):
@@ -84,7 +85,10 @@ def cut(b, cap=3300, ring=False):
     {"move": {"stage:part": places earlier or later}, "break": ["stage:part"], "join": ["stage:part"]}."""
     plan = getattr(b, "plan", {}); bots = {**robotnet.PLAN, **plan.get("robots", {})}; move, starts, joins = (plan.get(k, ()) for k in ("move", "break", "join"))
     by = defaultdict(lambda: defaultdict(list)); out = []; ups = defaultdict(list); net, soon = [], []
+    red = []
     for e in b.ents:
+        if plan.get("yellow first") and e["_s"] == 4 and e["name"] in SLOW and "_up" not in e:      # the step after red and green science waited 14 minutes for 600 red belts that nothing needs before the robots
+            red.append({**e, "_s": 6}); e = {**e, "name": SLOW[e["name"]]}
         by[e["_s"]][group(b, e)].append(e)
         if "_up" in e or "_ms" in e:                           # replaces the piece on the same spot, or brings its modules
             s, name = e.get("_up", (e.get("_ms"), e["name"])); fast = "furnace" not in name and "belt" not in name and "splitter" not in name; s = s if fast else max(s, G.FASTER)      # the mall makes the red belts and steel furnaces meanwhile
@@ -119,13 +123,16 @@ def cut(b, cap=3300, ring=False):
             for i in range(0, len(l), cap): out.append([s, ["fastest assemblers and modules" if fast else "upgrade smelters"], l[i:i + cap], False])
     late = [c for c in out if c[0] == G.FASTER]                # the shops make modules, beacons and steel furnaces while the player builds the next stage
     if G.FASTER + 1 in by: out = [c for c in out if c[0] != G.FASTER]; n = max(i for i, c in enumerate(out) if c[0] <= G.FASTER + 1 and c[1] != ["upgrade smelters"]) + 1; out[n:n] = [[G.FASTER + 1, *c[1:]] for c in late]
-    for late_one in plan.get("last", ()):                      # a site that stands just before the silo, at once with its fastest machines: yellow science takes the electric engines that the silo itself needs
+    for late_one in plan.get("last", ()):                      # a site that stands right after the silo, at once with its fastest machines: yellow science takes the electric engines that the silo itself needs
         spots = {}
         for c in out:
             for e in c[2]:
                 if group(b, e) == late_one: spots[e["position"]["x"], e["position"]["y"]] = e
             c[2][:] = [e for e in c[2] if group(b, e) != late_one]; c[1][:] = [k for k in c[1] if k != late_one] or c[1]
-        out = [c for c in out if c[2]]; out.insert(next(i for i, c in enumerate(out) if "silo" in c[1]), [G.ROCKET, [late_one], [{**e, "_s": G.ROCKET} for e in spots.values()], False])
+        out = [c for c in out if c[2]]; out.insert(next(i for i, c in enumerate(out) if "silo" in c[1]) + 1, [G.ROCKET, [late_one], [{**e, "_s": G.ROCKET} for e in spots.values()], False])
+    if red: n = [i for i, c in enumerate(out) if c[0] == 6][plan["yellow first"]]; out.insert(n, [6, ["red belts"], red, False])
+    if plan.get("labs first"):                                 # the drills for the first large smelters take ten minutes: meanwhile the player places red and green science and the labs
+        n = [i for i, c in enumerate(out) if c[0] == 2]; assert len(n) == 2, [out[i][1] for i in n]; out[n[0]], out[n[1]] = out[n[1]], out[n[0]]
     if plan.get("first modules"):                              # advanced circuits hold up everything between the robots and automation 3: their makers get the first modules while they are still assemblers 2
         l = [{**{k: v for k, v in e.items() if k not in ("_up", "_ms")}, "_s": 6, "items": [{"id": {"name": "speed-module", "quality": "normal"}, "items": {"in_inventory": [{"inventory": 4, "stack": i} for i in range(2)]}}]}
              for e in b.ents if e.get("recipe") in plan.get("boost", ("advanced-circuit",)) and "_up" in e and group(b, e) in ("advanced", "frames")]
@@ -181,7 +188,7 @@ def wire(b, cuts, silo):
 def place_silo(l, silo, name, stage):
     """The steps with the silo later, because its materials take long to make. Only the stages after its own come after it."""
     l = list(l); i = next((i for i, x in enumerate(l) if "silo" in (name(x).split(", ") if isinstance(name(x), str) else name(x))), None)
-    if i is not None: x = l.pop(i); l.insert(min(next((n for n, q in enumerate(l) if stage(q) > stage(x)), len(l)), i + silo), x)
+    if i is not None: x = l.pop(i); l.insert(min(next((n for n, q in enumerate(l) if stage(q) > stage(x) or n >= i and name(q) in ("yellow", ["yellow"])), len(l)), i + silo), x)
     return l
 
 
