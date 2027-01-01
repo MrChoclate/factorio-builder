@@ -9,22 +9,25 @@ public class Pic { public int X, Y, W, H; public int[] P; public int At(int x, i
 public interface IGame {
     int W { get; } int H { get; }
     Pic Grab(int x, int y, int w, int h);   // the picture of this part of the game, clipped to it
-    void Move(int x, int y); void Key(); void Click(); void Wait(int ms);
+    void Move(int x, int y); void Key(); void Click(); void Escape(); void Wait(int ms);
     void Say(string s); long Now { get; }   // ms
 }
 public class StopException : Exception { public StopException(string s) : base(s) { } }
 
-public class Template { public int W, H, Fails; public int[] P; public bool Missing; }
+public class Template { public int W, H, Fails; public int[] P, Hover, Hand;   // Hover and Hand: how it looks under the mouse with an empty hand, and with its item in the hand
+    public bool Missing; }
 
 public class Finder {
     readonly IGame g; readonly int d, cx, cy; readonly List<Template> known;
     int look = 200; bool timed;   // how long the screen needs to show what the mouse did; measured on the first ghost
     public int Lag { get { return look; } }
+    readonly HashSet<int> under = new HashSet<int>();
     public int Built, Measured; public int NoItem;
     class Box { public int X, Y, W, H; public Template T; public double Cx { get { return X + W / 2.0; } } public double Cy { get { return Y + H / 2.0; } } }
     Box last; double farthest; int badRow; bool outOfReach;
 
-    public Finder(IGame game, int delay, List<Template> templates) { g = game; d = delay; known = templates; cx = g.W / 2; cy = g.H / 2; }
+    public Finder(IGame game, int delay, List<Template> templates) { g = game; d = Math.Max(34, delay);   // at least two frames of the game between any two things it has to notice
+        known = templates; cx = g.W / 2; cy = g.H / 2; }
 
     // Ghosts are drawn through a blue filter that takes most of the red away.
     public static bool Blue(int p) { int r = p >> 16 & 255, q = p >> 8 & 255, b = p & 255; return b > r * 1.25 + 12 && q > r * 1.1 + 6 && b > 45; }
@@ -42,14 +45,31 @@ public class Finder {
     bool Covered(double x, double y) { return x < 4 || y < 4 || x > g.W - 4 || y > g.H - 4 || (y > g.H * 0.88 && Math.Abs(x - cx) < g.W * 0.33) || (x > g.W * 0.85 && y < g.H * 0.33); }
 
     // Empties the hand over the character, where there is nothing to pick up, and looks at what the last click did.
-    void Clear() { g.Move(cx, cy); g.Wait(d); g.Key(); g.Wait(d); }
+    void Clear() { g.Move(sx, sy); g.Wait(d); g.Key(); g.Wait(d); }
+    int sx, sy, windows;
+    // Looks for a spot where the key only empties the hand. On ore, water, concrete and so on it picks something up, and the next press would drop it again.
+    bool Spot() {
+        int a = Math.Max(24, g.H / 16);
+        foreach (var o in new[] { new[] { 0, 0 }, new[] { 0, 1 }, new[] { 0, -1 }, new[] { 1, 0 }, new[] { -1, 0 }, new[] { 2, 2 }, new[] { -2, 2 }, new[] { 2, -2 }, new[] { -2, -2 }, new[] { 4, 0 }, new[] { -4, 0 }, new[] { 0, 4 }, new[] { 0, -4 } }) {
+            sx = cx + o[0] * a; sy = cy + o[1] * a; g.Move(sx, sy); g.Wait(look); var p = g.Grab(sx - 8, sy - 8, 17, 17);
+            if (Density(p, Sums(p), sx, sy, 8) > 0.05) continue;
+            Clear(); g.Wait(look); var one = g.Grab(sx - a, sy - a, 2 * a, 2 * a); g.Key(); g.Wait(look); var two = g.Grab(sx - a, sy - a, 2 * a, 2 * a); g.Key(); g.Wait(look); var three = g.Grab(sx - a, sy - a, 2 * a, 2 * a);
+            int ab = Changed(one, two, 30), ac = Changed(one, three, 30);
+            if (ab < 40 || ab < 2 * ac) return true;   // nothing comes and goes with the key
+        }
+        return false;
+    }
+    // A click with an empty hand opens the building's window. Close it again.
+    static double Grey(Pic p) { int n = 0; foreach (int v in p.P) { int r = v >> 16 & 255, q = v >> 8 & 255, b = v & 255; if (r > 28 && r < 72 && Math.Abs(r - q) < 4 && Math.Abs(r - b) < 4) n++; } return n / (double)p.P.Length; }
+    bool Window() { var p = g.Grab(cx - 150, cy - 100, 300, 200); return Grey(p) > Grey(Part(p)) + 0.3; }
     void Check() {
         if (last == null) return;
         var b = last; last = null; var now = g.Grab(b.X, b.Y, b.W, b.H);
         double size = Tile(), dist = Math.Sqrt((b.Cx - cx) * (b.Cx - cx) + (b.Cy - cy) * (b.Cy - cy));
         if (Changed(Part(now), now, 30) > 0.15 * now.W * now.H) { Built++; b.T.Fails = 0; farthest = Math.Max(farthest, dist); badRow = 0; }
         else {
-            b.T.Fails++; int f; tried.TryGetValue(Spot(b), out f); tried[Spot(b)] = f + (size > 0 && dist > 9.5 * size ? 2 : 1);
+            if (Window()) { g.Escape(); g.Wait(look); b.T.Missing = true; if (++windows >= 2) throw new StopException("Stopped: clicks open windows instead of building. Check the pipette key, and that you carry the buildings."); }
+            b.T.Fails++; int f; tried.TryGetValue(Place(b, 0), out f); tried[Place(b, 0)] = f + (size > 0 && dist > 9.5 * size ? 2 : 1);
             if (dist > farthest && ++badRow >= 4) outOfReach = true;
         }
     }
@@ -91,10 +111,12 @@ public class Finder {
 
     public string Run() {
         for (int round = 0; round < 4; round++) {
-            outOfReach = false; badRow = 0; foreach (var t in known) { t.Fails = 0; if (round == 0) t.Missing = false; }
+            outOfReach = false; badRow = 0; foreach (var t in known) { if (round == 0) t.Hover = t.Hand = null; t.Fails = 0; if (round == 0) t.Missing = false; }
+            if (round == 0) {
+                if (!Spot()) return "I can't find a spot to empty the hand on. Stand on natural ground (not ore, water or concrete) and press the key again.";
+            }
             Clear(); g.Wait(look); Check();
             pic = g.Grab(0, 0, g.W, g.H); var sum = Sums(pic); int before = Built, tries = 0, empty = 0;
-            if (round == 0 && Density(pic, sum, cx, cy, 5) > 0.5) return "You are standing on a ghost. Step onto free ground and press the key again.";
             var gone = new bool[g.W * g.H]; var seeds = new List<int>();
             for (int y = 6; y < g.H; y += 5) for (int x = 6; x < g.W; x += 5) if (!Covered(x, y) && Density(pic, sum, x, y, 4) > 0.6) seeds.Add(y * g.W + x);
             if (!grid) Calibrate(seeds, sum);
@@ -116,14 +138,16 @@ public class Finder {
                 if (!Inside(gone, b)) { Blank(gone, x - 4, y - 4, 9, 9); continue; }   // the rim of one that is done already
                 Blank(gone, b.X, b.Y, b.W, b.H);
                 if (b.T.Missing || b.T.Fails >= 3 || Covered(b.Cx, b.Cy)) continue;
-                int f; if (tried.TryGetValue(Spot(b), out f) && f > 1 && grid) continue;
+                if (size > 0 && Math.Abs(b.Cx - cx) < b.W / 2.0 + size * 0.5 && Math.Abs(b.Cy - cy) < b.H / 2.0 + size * 0.5) { under.Add(((int)b.Cy << 16) + (int)b.Cx); continue; }   // where the player stands
+                int f; if (tried.TryGetValue(Place(b, 0), out f) && f > 1 && grid) continue;
                 tries++; Place(b);
             }
             Clear(); g.Wait(look); Check();
             if (tries == 0 || Built == before) break;
         }
-        string items = NoItem > 0 ? " Some were left because you do not seem to carry the item." : "";
-        return Built == 0 && Measured == 0 ? "No ghosts found near you." : Built + " built." + items;
+        string items = NoItem > 0 ? " Some were left: pressing the pipette key on them gave no item, so you probably do not carry it." : "";
+        if (under.Count > 0) items += " " + under.Count + " left where you stand: step aside and press the key again.";
+        return Built == 0 && Measured == 0 && NoItem == 0 ? "No ghosts found near you." : Built + " built." + items;
     }
     bool Inside(bool[] gone, Box b) { int i = (int)b.Cy * g.W + (int)b.Cx; return i >= 0 && i < gone.Length && !gone[i]; }
     // Measures a few ghosts that stand apart, to learn the size of a tile and where tiles start.
@@ -141,22 +165,30 @@ public class Finder {
         }
     }
     readonly Dictionary<int, int> tried = new Dictionary<int, int>();
-    int Spot(Box b) { double t = Math.Max(8, Tile()); return grid ? (int)Math.Floor((b.Cy - oy) / t + 0.25) * 1000 + (int)Math.Floor((b.Cx - ox) / t + 0.25) : -1; }
+    int Place(Box b, int unused) { double t = Math.Max(8, Tile()); return grid ? (int)Math.Floor((b.Cy - oy) / t + 0.25) * 1000 + (int)Math.Floor((b.Cx - ox) / t + 0.25) : -1; }
     void Blank(bool[] m, int x, int y, int w, int h) { for (int j = Math.Max(0, y); j < Math.Min(g.H, y + h); j++) for (int i = Math.Max(0, x); i < Math.Min(g.W, x + w); i++) m[j * g.W + i] = true; }
-    static int[] Cut(Pic p, Box b) { var r = new int[b.W * b.H]; for (int j = 0; j < b.H; j++) for (int i = 0; i < b.W; i++) { int x = Math.Max(0, Math.Min(p.W - 1, b.X + i)), y = Math.Max(0, Math.Min(p.H - 1, b.Y + j)); r[j * b.W + i] = p.P[y * p.W + x]; } return r; }
+    static int[] Cut(Pic p, Box b) { var r = new int[b.W * b.H]; for (int j = 0; j < b.H; j++) for (int i = 0; i < b.W; i++) { int x = Math.Max(0, Math.Min(p.W - 1, b.X - p.X + i)), y = Math.Max(0, Math.Min(p.H - 1, b.Y - p.Y + j)); r[j * b.W + i] = p.P[y * p.W + x]; } return r; }
 
     void Place(Box b) {
         Clear(); int x = (int)Math.Round(b.Cx), y = (int)Math.Round(b.Cy), rx = (int)(b.W * 1.1), ry = (int)(b.H * 1.1);
-        g.Move(x, y); g.Wait(d); g.Key(); g.Wait(look); var c = g.Grab(x - rx, y - ry, 2 * rx, 2 * ry); var a = Part(c); Check();
-        // With the item in the hand, the game draws the building over the ghost.
-        int inside = 0, outside = 0, ni = 0, no = 0;
-        for (int i = 0; i < a.P.Length; i++) {
-            double u = Math.Abs(a.X + i % a.W - b.Cx) / b.W, v = Math.Abs(a.Y + i / a.W - b.Cy) / b.H; bool ch = Diff(a.P[i], c.P[i]) > 30;
-            if (u < 0.5 && v < 0.5) { if (u > 0.25 && v > 0.25) continue;   // the corners are marked as soon as the mouse is there
-                ni++; if (ch) inside++; } else if (u > 0.65 || v > 0.65) { if (Blue(a.P[i])) continue; no++; if (ch) outside++; }   // other ghosts may have been built since
+        g.Move(x, y); Pic h = null;
+        if (b.T.Hand == null) { g.Wait(look); h = g.Grab(x - rx, y - ry, 2 * rx, 2 * ry); } else g.Wait(d);
+        g.Key(); g.Wait(Math.Max(d, look)); var c = g.Grab(x - rx, y - ry, 2 * rx, 2 * ry); Check();
+        if (b.T.Hand == null) {
+            // With the item in the hand, the game draws the building over the ghost. Only the key may have made the difference.
+            var start = Part(c); int inside = 0, outside = 0, ni = 0, no = 0;
+            for (int i = 0; i < c.P.Length; i++) {
+                double u = Math.Abs(c.X + i % c.W - b.Cx) / b.W, v = Math.Abs(c.Y + i / c.W - b.Cy) / b.H; bool ch = Diff(h.P[i], c.P[i]) > 30;
+                if (u < 0.5 && v < 0.5) { if (u > 0.25 && v > 0.25) continue; ni++; if (ch) inside++; }
+                else if (u > 0.65 || v > 0.65) { if (Blue(start.P[i])) continue; no++; if (ch) outside++; }   // other ghosts may have been built since
+            }
+            if (inside < 0.15 * ni) { b.T.Missing = ++b.T.Fails >= 2; NoItem++; return; }
+            if (outside > 0.45 * no) { b.T.Fails = 3; return; }   // something bigger than the ghost is in the hand, such as a drill picked from ore
+            b.T.Hover = Cut(h, b); b.T.Hand = Cut(c, b);
+        } else {
+            var now = Cut(c, b); long hover = 0, hand = 0; for (int i = 0; i < now.Length; i++) { hover += Diff(now[i], b.T.Hover[i]); hand += Diff(now[i], b.T.Hand[i]); }
+            if (hover <= hand) { b.T.Missing = ++b.T.Fails >= 2; NoItem++; return; }
         }
-        if (inside < 0.15 * ni) { b.T.Missing = ++b.T.Fails >= 2; NoItem++; return; }
-        if (outside > 0.45 * no) { b.T.Fails = 3; return; }   // something bigger than the ghost is in the hand, such as a drill picked from ore
         g.Click(); last = b;
     }
 
@@ -171,7 +203,7 @@ public class Finder {
         for (int i = 0; i < on.P.Length; i++) if (Diff(on.P[i], park.P[i]) > 60 && Diff(on.P[i], again.P[i]) < 30) mark.Add(i);
         if (mark.Count < 24) return null;
         Func<Pic, bool> marked = p => mark.Count(i => Diff(p.P[i], on.P[i]) < Diff(p.P[i], park.P[i])) > mark.Count * 0.6;
-        g.Move(cx, cy);
+        g.Move(sx, sy);
         if (timed) { g.Wait(look); if (marked(g.Grab(x - r, y - r, 2 * r, 2 * r))) return null; }   // only something that flickers
         else {   // see how long the mark takes to go away
             long start = g.Now, t = 0;

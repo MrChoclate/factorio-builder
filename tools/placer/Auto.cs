@@ -29,6 +29,7 @@ class Screen1 : IGame {
     public void Move(int x, int y) { Check(); want = Win.Move(r.Left + x, r.Top + y); moved = true; }
     public void Wait(int t) { Thread.Sleep(t); }
     public void Key() { Check(); Win.Key(scan, true); try { Thread.Sleep(ms); } finally { Win.Key(scan, false); } }
+    public void Escape() { Check(); Win.Key(1, true); try { Thread.Sleep(ms); } finally { Win.Key(1, false); } }
     public void Click() { Check(); Win.Button(true); try { Thread.Sleep(ms); } finally { Win.Button(false); } }
     readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew(); public long Now { get { return clock.ElapsedMilliseconds; } }
     public void Say(string s) { }
@@ -37,12 +38,12 @@ class Screen1 : IGame {
 class Auto : Form {
     readonly Label help = new Label { Dock = DockStyle.Fill, Padding = new Padding(14) }, status = new Label { Dock = DockStyle.Bottom, Height = 56, Padding = new Padding(10), BackColor = Color.FromArgb(150, 75, 0), ForeColor = Color.White, Text = "Ready. Go to the game and press F7." };
     readonly TextBox key = new TextBox { Width = 60, ReadOnly = true, TextAlign = HorizontalAlignment.Center };
-    readonly NumericUpDown delay = new NumericUpDown { Width = 60, Minimum = 10, Maximum = 200, Value = 20 };
+    readonly NumericUpDown delay = new NumericUpDown { Width = 60, Minimum = 34, Maximum = 200, Value = 34 };
     readonly Overlay over = new Overlay(); List<Template> known = new List<Template>(); Size knownFor;
     ushort scan = 0x10; volatile bool stop, running;
     public Auto() {
         Text = "Ghost placer for Factorio"; Font = new Font("Segoe UI", 10); ClientSize = new Size(470, 420); FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false; AutoScaleMode = AutoScaleMode.Dpi;
-        help.Text = "1. Put your blueprint down as ghosts and carry the buildings.\n\n2. Stand still near them on free natural ground (not on a ghost, ore or concrete), with no game window open.\n\n" +
+        help.Text = "1. Put your blueprint down as ghosts and carry the buildings.\n\n2. Stand still near them on free natural ground (not ore, water or concrete), with no game window open.\n\n" +
             "3. Press F7. It finds the blue ghosts within reach and builds them. Leave the mouse alone while it works.\n\n4. Walk on and press F7 again.\n\nF8, or moving the mouse, stops it.";
         var row = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 72, Padding = new Padding(10, 0, 0, 0) };
         row.Controls.AddRange(new Control[] { new Label { Text = "Pipette key (Q, or A on AZERTY):", Width = 300, Height = 26 }, key, new Label { Text = "Delay in ms (more = slower, safer):", Width = 300, Height = 26 }, delay });

@@ -51,7 +51,7 @@ class App : Form {
     readonly Label help = new Label { Width = 330, Height = 262 }, status = new Label { Dock = DockStyle.Bottom, Height = 46, Padding = new Padding(8), BackColor = Color.FromArgb(150, 75, 0), ForeColor = Color.White };
     readonly CheckedListBox items = new CheckedListBox { Width = 330, Height = 190, CheckOnClick = true };
     readonly TextBox key = new TextBox { Width = 60, ReadOnly = true, TextAlign = HorizontalAlignment.Center };
-    readonly NumericUpDown delay = new NumericUpDown { Width = 60, Minimum = 10, Maximum = 200, Value = 25 };
+    readonly NumericUpDown delay = new NumericUpDown { Width = 60, Minimum = 20, Maximum = 200, Value = 34 };
     readonly Map map = new Map { Dock = DockStyle.Fill }; readonly Overlay over = new Overlay();
     List<Blueprint> all = new List<Blueprint>(); Blueprint bp; View view; readonly HashSet<int> done = new HashSet<int>();
     Win.P first; bool haveFirst; int anchor = -1; ushort scan = 0x10; volatile bool stop, running; readonly List<string> names = new List<string>();
@@ -117,9 +117,10 @@ class App : Form {
         }
         if (anchor >= 0) { Say("Point at the same " + bp.Ents[anchor].Name + " as before and press F9 first."); return; }
         if (f == 10) { double tx, ty; view.Tile(g.Left + g.Width / 2.0, g.Top + g.Height / 2.0, out tx, out ty); done.RemoveWhere(i => Math.Pow(bp.Ents[i].X - tx, 2) + Math.Pow(bp.Ents[i].Y - ty, 2) < 100); }
-        int hidden; var skip = new HashSet<string>(names.Where((n, i) => !items.GetItemChecked(i)));
-        var steps = Planner.Plan(bp, view, g.Left, g.Top, g.Width, g.Height, done, skip, out hidden);
+        int hidden, under; var skip = new HashSet<string>(names.Where((n, i) => !items.GetItemChecked(i)));
+        var steps = Planner.Plan(bp, view, g.Left, g.Top, g.Width, g.Height, done, skip, out hidden, out under);
         string note = hidden > 0 ? " " + hidden + " are behind the game's panels: walk a little or zoom out and do F6 again." : "";
+        if (under > 0) note += " " + under + " left where you stand: step aside, set the aim again with F9 and press F7.";
         if (steps.Count == 0) { Say("Nothing left to build within reach." + note); return; }
         int ms = (int)delay.Value; running = true; stop = false; over.Away();
         new Thread(() => {

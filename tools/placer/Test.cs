@@ -12,11 +12,11 @@ static class Test {
             double zoom = mode < 2 ? 32 : 21.7; int W = 1920, H = 1080; int turn = mode;
             int a, b; bp.Points(out a, out b);
             var truth = new View { Scale = zoom, Turn = turn };
-            var built = new HashSet<int>(); var done = new HashSet<int>(); int wrong = 0, clicks = 0, hidden; View v = null;
+            var built = new HashSet<int>(); var done = new HashSet<int>(); int wrong = 0, clicks = 0, hidden, under; View v = null;
             double x0 = bp.Ents.Min(e => e.X), x1 = bp.Ents.Max(e => e.X), y0 = bp.Ents.Min(e => e.Y), y1 = bp.Ents.Max(e => e.Y);
             if (bp.Ents.Count > 4000) continue;
             Func<double> jit = () => (rnd.NextDouble() - 0.5) * 0.4 * zoom;   // the player points up to 0.2 tile off
-            for (double px = x0; px <= x1 + 12; px += 12) for (double py = y0; py <= y1 + 12; py += 12) {
+            for (double px = x0; px <= x1 + 12; px += 7.3) for (double py = y0; py <= y1 + 12; py += 7.3) {
                 double ox, oy, sx, sy; truth.OX = truth.OY = 0; truth.Screen(px, py, out ox, out oy); truth.OX = W / 2 - ox; truth.OY = H / 2 - oy;
                 if (v == null) {
                     double ax, ay, bx, by; truth.Screen(bp.Ents[a].X, bp.Ents[a].Y, out ax, out ay); truth.Screen(bp.Ents[b].X, bp.Ents[b].Y, out bx, out by);
@@ -26,7 +26,7 @@ static class Test {
                 var c = bp.Ents.OrderBy(e => Math.Pow(e.X - px, 2) + Math.Pow(e.Y - py, 2)).First();
                 truth.Screen(c.X, c.Y, out sx, out sy); v.Pin(c, sx + jit(), sy + jit());
                 List<Step> steps;
-                try { steps = Planner.Plan(bp, v, 0, 0, W, H, done, new HashSet<string>(), out hidden); } catch (Exception) { continue; }
+                try { steps = Planner.Plan(bp, v, 0, 0, W, H, done, new HashSet<string>(), out hidden, out under); } catch (Exception) { continue; }
                 Ent hand = null; int flipped = 0;
                 var near = Enumerable.Range(0, bp.Ents.Count).Where(i => Math.Abs(bp.Ents[i].X - px) < 30 && Math.Abs(bp.Ents[i].Y - py) < 30).ToList();
                 foreach (var s in steps) {
